@@ -25,12 +25,12 @@ const FLOOR = M + 24;
 const LOGO_W = 140;
 const LOGO_H = 56;
 
-const round = (n: number): number => Math.round(n * 100) / 100;
-const width = (text: string, size: number, bold = false): number =>
+export const round = (n: number): number => Math.round(n * 100) / 100;
+export const width = (text: string, size: number, bold = false): number =>
   (textUnits(text, bold) / 1000) * size;
 
 /** Splits text into lines no wider than `max` points, honouring line breaks. */
-function wrap(text: string, max: number, size: number, bold = false): string[] {
+export function wrap(text: string, max: number, size: number, bold = false): string[] {
   const out: string[] = [];
   for (const paragraph of text.split(/\r?\n/)) {
     let line = '';
@@ -110,7 +110,7 @@ const bandOf = (sections: Section[]): Band => ({
 
 const TITLES = { QUOTATION: 'QUOTATION', INVOICE: 'INVOICE', RECEIPT: 'RECEIPT' } as const;
 
-const dateText = (iso: string | null): string => {
+export const dateText = (iso: string | null): string => {
   if (!iso) return '';
   const [y, m, d] = iso.split('-');
   const months = [
@@ -167,14 +167,14 @@ export function readJpeg(base64: string | null | undefined): Logo | null {
 }
 
 /** "#1A7F5A" becomes the PDF colour triple "0.102 0.498 0.353"; anything else is ignored. */
-function accentOf(hex: string | null | undefined): string | null {
+export function accentOf(hex: string | null | undefined): string | null {
   if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return null;
   const channel = (at: number) => (parseInt(hex.slice(at, at + 2), 16) / 255).toFixed(3);
   return `${channel(1)} ${channel(3)} ${channel(5)}`;
 }
 
 /** A very light wash of the accent, for panels: the accent mixed with white. */
-function tintOf(accent: string | null, strength = 0.92): string {
+export function tintOf(accent: string | null, strength = 0.92): string {
   if (!accent) return '0.95 0.97 0.97';
   return accent
     .split(' ')

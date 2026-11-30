@@ -1,0 +1,547 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { Button, ErrorState, Field } from '@/design-system/primitives';
+import { Select } from '@/design-system/forms';
+import {
+  WIZARD_REVIEW_HINT,
+  WizardActions,
+  WizardCard,
+  WizardQuiet,
+  WizardStep,
+  WizardSummary,
+  WizardSummaryRow,
+  useWizard,
+} from '@/design-system/wizard';
+import { PICTURE_ACCEPT, isPictureFileType, makePictureJpeg } from '../picture-image';
+import type {
+  ReleaseNoteDriverRow,
+  ReleaseNoteSignatoryRow,
+  ReleaseNoteTruckRow,
+} from '../queries';
+import type { useReleaseNoteCommand } from './use-release-note-command';
+import styles from './release-notes.module.css';
+
+type Command = ReturnType<typeof useReleaseNoteCommand>;
+
+type Common = {
+  command: Command;
+  scope: { tenantId: string; legalEntityId: string };
+  onCancel: () => void;
+  onSaved: (message: string) => void;
+};
+
+const STATUS_OPTIONS = [
+  { value: 'ACTIVE', label: 'In use' },
+  { value: 'INACTIVE', label: 'Not in use any more' },
+];
+
+const dataUrl = (jpeg: string) => `data:image/jpeg;base64,${jpeg}`;
+const statusText = (status: string) => (status === 'ACTIVE' ? 'In use' : 'Not in use any more');
+
+function SaveError({ command }: { command: Command }) {
+  return command.error ? (
+    <ErrorState title="That did not go through" message={command.error} />
+  ) : null;
+}
+
+/** Add or change a truck, one question at a time. */
+export function TruckWizard({
+  row,
+  command,
+  scope,
+  onCancel,
+  onSaved,
+}: Common & { row: ReleaseNoteTruckRow | null }) {
+  type Step = 'reg' | 'trailer' | 'transporter' | 'status' | 'review';
+  const [reg, setReg] = useState(row?.truckReg ?? '');
+  const [trailer, setTrailer] = useState(row?.trailerReg ?? '');
+  const [transporter, setTransporter] = useState(row?.transporterName ?? '');
+  const [status, setStatus] = useState<string>(row?.status ?? 'ACTIVE');
+  const sequence: Step[] = [
+    'reg',
+    'trailer',
+    'transporter',
+    ...(row ? (['status'] as const) : []),
+    'review',
+  ];
+  const wizard = useWizard<Step>({ start: 'reg', sequence, onCancel });
+  const { step, errors } = wizard;
+  const after = (from: Step): Step => sequence[sequence.indexOf(from) + 1] ?? 'review';
+
+  function save() {
+    void command.send(
+      {
+        commandType: 'SaveReleaseNoteTruck',
+        ...scope,
+        ...(row ? { truckId: row.truckId, expectedVersion: row.version } : {}),
+        truckReg: reg,
+        trailerReg: trailer,
+        transporterName: transporter,
+        status,
+      },
+      () => onSaved('Truck saved.'),
+    );
+  }
+
+  function next() {
+    switch (step) {
+      case 'reg':
+        return wizard.advance(
+          reg.trim() ? {} : { 'tw-reg': 'Type the truck registration.' },
+          'trailer',
+          'review',
+        );
+      case 'trailer':
+        return wizard.advance({}, 'transporter', 'review');
+      case 'transporter':
+        return wizard.advance({}, after('transporter'), 'review');
+      case 'status':
+        return wizard.advance({}, 'review', 'review');
+      case 'review':
+        return save();
+    }
+  }
+
+  return (
+    <WizardCard>
+      <form
+        className="form-stack"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          next();
+        }}
+      >
+        {step === 'reg' ? (
+          <WizardStep wizard={wizard} title="What is the truck's registration?">
+            <Field id="tw-reg" label="Truck registration" required error={errors['tw-reg']}>
+              <input
+                id="tw-reg"
+                value={reg}
+                onChange={(e) => setReg(e.target.value)}
+                maxLength={30}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'trailer' ? (
+          <WizardStep wizard={wizard} title="Does it pull a trailer?">
+            <Field id="tw-trailer" label="Trailer registration" optional>
+              <input
+                id="tw-trailer"
+                value={trailer}
+                onChange={(e) => setTrailer(e.target.value)}
+                maxLength={30}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'transporter' ? (
+          <WizardStep wizard={wizard} title="Which transport company owns it?">
+            <Field id="tw-transporter" label="Transporter" optional>
+              <input
+                id="tw-transporter"
+                value={transporter}
+                onChange={(e) => setTransporter(e.target.value)}
+                maxLength={120}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'status' ? (
+          <WizardStep wizard={wizard} title="Should this truck still be used on new notes?">
+            <Field id="tw-status" label="Use on new notes">
+              <Select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                options={STATUS_OPTIONS}
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'review' ? (
+          <WizardStep wizard={wizard} title="Check the truck" hint={WIZARD_REVIEW_HINT}>
+            <WizardSummary>
+              <WizardSummaryRow label="Truck" onChange={() => wizard.change('reg')}>
+                {reg.trim()}
+              </WizardSummaryRow>
+              <WizardSummaryRow label="Trailer" onChange={() => wizard.change('trailer')}>
+                {trailer.trim() || 'None'}
+              </WizardSummaryRow>
+              <WizardSummaryRow label="Transporter" onChange={() => wizard.change('transporter')}>
+                {transporter.trim() || 'Not given'}
+              </WizardSummaryRow>
+              {row ? (
+                <WizardSummaryRow label="Use on new notes" onChange={() => wizard.change('status')}>
+                  {statusText(status)}
+                </WizardSummaryRow>
+              ) : null}
+            </WizardSummary>
+            <SaveError command={command} />
+            <WizardActions
+              wizard={wizard}
+              onContinue={next}
+              continueLabel="Save truck"
+              busy={command.busy}
+            />
+          </WizardStep>
+        ) : null}
+      </form>
+    </WizardCard>
+  );
+}
+
+/** Add or change a driver, one question at a time. */
+export function DriverWizard({
+  row,
+  command,
+  scope,
+  onCancel,
+  onSaved,
+}: Common & { row: ReleaseNoteDriverRow | null }) {
+  type Step = 'name' | 'id' | 'phone' | 'status' | 'review';
+  const [name, setName] = useState(row?.fullName ?? '');
+  const [idNumber, setIdNumber] = useState(row?.idNumber ?? '');
+  const [phone, setPhone] = useState(row?.phone ?? '');
+  const [status, setStatus] = useState<string>(row?.status ?? 'ACTIVE');
+  const sequence: Step[] = ['name', 'id', 'phone', ...(row ? (['status'] as const) : []), 'review'];
+  const wizard = useWizard<Step>({ start: 'name', sequence, onCancel });
+  const { step, errors } = wizard;
+  const after = (from: Step): Step => sequence[sequence.indexOf(from) + 1] ?? 'review';
+
+  function save() {
+    void command.send(
+      {
+        commandType: 'SaveReleaseNoteDriver',
+        ...scope,
+        ...(row ? { driverId: row.driverId, expectedVersion: row.version } : {}),
+        fullName: name,
+        idNumber,
+        phone,
+        status,
+      },
+      () => onSaved('Driver saved.'),
+    );
+  }
+
+  function next() {
+    switch (step) {
+      case 'name':
+        return wizard.advance(
+          name.trim() ? {} : { 'dw-name': 'Type the driver name.' },
+          'id',
+          'review',
+        );
+      case 'id':
+        return wizard.advance({}, 'phone', 'review');
+      case 'phone':
+        return wizard.advance({}, after('phone'), 'review');
+      case 'status':
+        return wizard.advance({}, 'review', 'review');
+      case 'review':
+        return save();
+    }
+  }
+
+  return (
+    <WizardCard>
+      <form
+        className="form-stack"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          next();
+        }}
+      >
+        {step === 'name' ? (
+          <WizardStep wizard={wizard} title="What is the driver's name?">
+            <Field id="dw-name" label="Driver name" required error={errors['dw-name']}>
+              <input
+                id="dw-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={120}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'id' ? (
+          <WizardStep wizard={wizard} title="What is their ID number?">
+            <Field id="dw-id" label="ID number" optional>
+              <input
+                id="dw-id"
+                value={idNumber}
+                onChange={(e) => setIdNumber(e.target.value)}
+                maxLength={40}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'phone' ? (
+          <WizardStep wizard={wizard} title="What is their phone number?">
+            <Field id="dw-phone" label="Phone" optional>
+              <input
+                id="dw-phone"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                maxLength={40}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'status' ? (
+          <WizardStep wizard={wizard} title="Should this driver still be used on new notes?">
+            <Field id="dw-status" label="Use on new notes">
+              <Select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                options={STATUS_OPTIONS}
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'review' ? (
+          <WizardStep wizard={wizard} title="Check the driver" hint={WIZARD_REVIEW_HINT}>
+            <WizardSummary>
+              <WizardSummaryRow label="Name" onChange={() => wizard.change('name')}>
+                {name.trim()}
+              </WizardSummaryRow>
+              <WizardSummaryRow label="ID number" onChange={() => wizard.change('id')}>
+                {idNumber.trim() || 'Not given'}
+              </WizardSummaryRow>
+              <WizardSummaryRow label="Phone" onChange={() => wizard.change('phone')}>
+                {phone.trim() || 'Not given'}
+              </WizardSummaryRow>
+              {row ? (
+                <WizardSummaryRow label="Use on new notes" onChange={() => wizard.change('status')}>
+                  {statusText(status)}
+                </WizardSummaryRow>
+              ) : null}
+            </WizardSummary>
+            <SaveError command={command} />
+            <WizardActions
+              wizard={wizard}
+              onContinue={next}
+              continueLabel="Save driver"
+              busy={command.busy}
+            />
+          </WizardStep>
+        ) : null}
+      </form>
+    </WizardCard>
+  );
+}
+
+/** Add or change a person who signs, one question at a time. Owner only. */
+export function SignerWizard({
+  row,
+  command,
+  scope,
+  onCancel,
+  onSaved,
+}: Common & { row: ReleaseNoteSignatoryRow | null }) {
+  type Step = 'name' | 'title' | 'signature' | 'status' | 'review';
+  const [name, setName] = useState(row?.fullName ?? '');
+  const [title, setTitle] = useState(row?.jobTitle ?? '');
+  const [status, setStatus] = useState<string>(row?.status ?? 'ACTIVE');
+  /** undefined keeps the stored signature, null removes it, a string is a new picture. */
+  const [signature, setSignature] = useState<string | null | undefined>(undefined);
+  const [pictureError, setPictureError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const sequence: Step[] = [
+    'name',
+    'title',
+    'signature',
+    ...(row ? (['status'] as const) : []),
+    'review',
+  ];
+  const wizard = useWizard<Step>({ start: 'name', sequence, onCancel });
+  const { step, errors } = wizard;
+  const after = (from: Step): Step => sequence[sequence.indexOf(from) + 1] ?? 'review';
+  const shown = signature === undefined ? (row?.signatureJpegBase64 ?? null) : signature;
+
+  async function pick(file: File | undefined) {
+    setPictureError(null);
+    if (!file) return;
+    if (!isPictureFileType(file.type)) {
+      setPictureError('Choose a PNG, JPEG or SVG picture.');
+      return;
+    }
+    try {
+      setSignature(await makePictureJpeg(file, 'signature'));
+    } catch {
+      setPictureError('That picture could not be used. Try a smaller or clearer one.');
+    }
+  }
+
+  function save() {
+    void command.send(
+      {
+        commandType: 'SaveReleaseNoteSignatory',
+        ...scope,
+        ...(row ? { signatoryId: row.signatoryId, expectedVersion: row.version } : {}),
+        fullName: name,
+        jobTitle: title,
+        ...(signature !== undefined ? { signatureJpegBase64: signature } : {}),
+        status,
+      },
+      () => onSaved('Saved. The signature is allowed to be put on release notes.'),
+    );
+  }
+
+  function next() {
+    switch (step) {
+      case 'name':
+        return wizard.advance(
+          name.trim() ? {} : { 'sw-name': 'Type the name of the person who signs.' },
+          'title',
+          'review',
+        );
+      case 'title':
+        return wizard.advance({}, 'signature', 'review');
+      case 'signature':
+        return wizard.advance({}, after('signature'), 'review');
+      case 'status':
+        return wizard.advance({}, 'review', 'review');
+      case 'review':
+        return save();
+    }
+  }
+
+  return (
+    <WizardCard>
+      <form
+        className="form-stack"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          next();
+        }}
+      >
+        {step === 'name' ? (
+          <WizardStep wizard={wizard} title="Who signs release notes?">
+            <Field id="sw-name" label="Name" required error={errors['sw-name']}>
+              <input
+                id="sw-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={120}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'title' ? (
+          <WizardStep wizard={wizard} title="What is their job title?">
+            <Field id="sw-title" label="Job title" optional>
+              <input
+                id="sw-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={120}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'signature' ? (
+          <WizardStep
+            wizard={wizard}
+            title="Add their signature"
+            hint="Without one, this person signs by hand on the printed note."
+          >
+            <div className={styles.pictureBox}>
+              {shown ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a small stored picture, shown as is
+                <img src={dataUrl(shown)} alt="The signature" />
+              ) : (
+                <span className={styles.pictureEmpty}>No signature picture yet.</span>
+              )}
+            </div>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={PICTURE_ACCEPT}
+              hidden
+              onChange={async (e) => {
+                await pick(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+            <div className={styles.actions}>
+              <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}>
+                {shown ? 'Replace the signature' : 'Add a signature picture'}
+              </Button>
+              {shown ? (
+                <Button type="button" variant="quiet" onClick={() => setSignature(null)}>
+                  Remove the signature
+                </Button>
+              ) : null}
+            </div>
+            {pictureError ? <ErrorState title="Picture" message={pictureError} /> : null}
+            <WizardQuiet>
+              Saving a signature picture is you allowing it to be put on release notes.
+            </WizardQuiet>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'status' ? (
+          <WizardStep wizard={wizard} title="Should they still be used on new notes?">
+            <Field id="sw-status" label="Use on new notes">
+              <Select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                options={STATUS_OPTIONS}
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'review' ? (
+          <WizardStep wizard={wizard} title="Check the person" hint={WIZARD_REVIEW_HINT}>
+            <WizardSummary>
+              <WizardSummaryRow label="Name" onChange={() => wizard.change('name')}>
+                {name.trim()}
+              </WizardSummaryRow>
+              <WizardSummaryRow label="Job title" onChange={() => wizard.change('title')}>
+                {title.trim() || 'Not given'}
+              </WizardSummaryRow>
+              <WizardSummaryRow label="Signature" onChange={() => wizard.change('signature')}>
+                {shown ? 'Signature picture stored' : 'None. Signs by hand.'}
+              </WizardSummaryRow>
+              {row ? (
+                <WizardSummaryRow label="Use on new notes" onChange={() => wizard.change('status')}>
+                  {statusText(status)}
+                </WizardSummaryRow>
+              ) : null}
+            </WizardSummary>
+            <SaveError command={command} />
+            <WizardActions
+              wizard={wizard}
+              onContinue={next}
+              continueLabel="Save person"
+              busy={command.busy}
+            />
+          </WizardStep>
+        ) : null}
+      </form>
+    </WizardCard>
+  );
+}

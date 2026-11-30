@@ -27,6 +27,7 @@ export type NavigationKey =
   | 'purchasing'
   | 'expenses'
   | 'sales-documents'
+  | 'release-notes'
   | 'profitability'
   | 'fuel-deliveries'
   | 'payments-due'
@@ -201,6 +202,15 @@ export const navigationSections: readonly NavigationSection[] = [
         destination: { kind: 'route', path: '/sales-documents' },
         availability: 'active',
         match: [/^\/sales-documents(\/|$)/],
+      },
+      {
+        key: 'release-notes',
+        label: 'Release notes',
+        searchLabel: 'Release notes',
+        icon: 'truck',
+        destination: { kind: 'route', path: '/release-notes' },
+        availability: 'active',
+        match: [/^\/release-notes(\/|$)/],
       },
       {
         key: 'profitability',

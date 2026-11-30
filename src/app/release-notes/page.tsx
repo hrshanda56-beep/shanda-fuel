@@ -1,0 +1,93 @@
+import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
+import { ContextRequiredState, LoadingState } from '@/design-system/primitives';
+import { businessToday } from '@/modules/reporting/period';
+import {
+  getReleaseNoteCapabilitiesFromRequest,
+  getReleaseNoteChoicesFromRequest,
+  getReleaseNoteFromRequest,
+  getReleaseNoteLetterheadFromRequest,
+  getReleaseNoteRegisterFromRequest,
+  listReleaseNotesFromRequest,
+} from '@/modules/release-notes/queries';
+import {
+  ReleaseNotesWorkspace,
+  type ReleaseNotesInitial,
+} from '@/modules/release-notes/ui/release-notes-workspace';
+
+export const metadata = { title: 'Release notes' };
+export const dynamic = 'force-dynamic';
+
+const first = (value: string | string[] | undefined): string | undefined =>
+  Array.isArray(value) ? value[0] : value;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function Page({ searchParams }: { searchParams: Promise<PageSearch> }) {
+  const search = await searchParams;
+  const viewId = first(search.doc);
+  const editId = first(search.edit);
+  const wantsNew = first(search.new) !== undefined;
+  const tab =
+    first(search.tab) === 'register'
+      ? 'register'
+      : first(search.tab) === 'authority'
+        ? 'authority'
+        : 'notes';
+  const openId = [viewId, editId].find((id) => id && UUID.test(id));
+
+  return (
+    <ServerDataPage
+      pathname="/release-notes"
+      search={search}
+      fallback={<LoadingState label="Loading" />}
+      load={async (request, resolution): Promise<ReleaseNotesInitial | null> => {
+        const current = resolution.current;
+        if (!current?.legalEntityId) return null;
+        const scope = { tenantId: current.organisationId, legalEntityId: current.legalEntityId };
+        const capabilities = await getReleaseNoteCapabilitiesFromRequest(request, scope);
+        const mode =
+          editId && openId === editId
+            ? 'edit'
+            : viewId && openId === viewId
+              ? 'view'
+              : wantsNew
+                ? 'new'
+                : 'list';
+        const editing = mode === 'new' || mode === 'edit';
+        const [letterhead, rows, choices, register, detail] = await Promise.all([
+          getReleaseNoteLetterheadFromRequest(request, scope),
+          mode === 'list' && tab === 'notes'
+            ? listReleaseNotesFromRequest(request, { ...scope, limit: 200 })
+            : [],
+          editing ? getReleaseNoteChoicesFromRequest(request, scope) : { fuels: [], customers: [] },
+          editing || (mode === 'list' && tab !== 'notes')
+            ? getReleaseNoteRegisterFromRequest(request, scope)
+            : null,
+          openId ? getReleaseNoteFromRequest(request, { ...scope, documentId: openId }) : null,
+        ]);
+        return {
+          ...scope,
+          capabilities,
+          hasLetterhead: letterhead !== null,
+          rows,
+          fuels: choices.fuels,
+          customers: choices.customers,
+          register,
+          mode,
+          tab: capabilities.manageAuthority || tab !== 'authority' ? tab : 'notes',
+          detail,
+          today: businessToday(),
+        };
+      }}
+      render={(data, resolution) =>
+        data ? (
+          <ReleaseNotesWorkspace key={JSON.stringify(resolution.current)} initial={data} />
+        ) : (
+          <ContextRequiredState
+            title="Choose a company"
+            message="Pick a company in the selector above to make release notes."
+          />
+        )
+      }
+    />
+  );
+}

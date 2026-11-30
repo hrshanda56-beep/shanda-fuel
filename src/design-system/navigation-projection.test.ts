@@ -234,6 +234,7 @@ describe('server navigation projection', () => {
       'purchasing',
       'expenses',
       'sales-documents',
+      'release-notes',
       'profitability',
       'fuel-deliveries',
       'staff-benefit',

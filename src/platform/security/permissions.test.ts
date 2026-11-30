@@ -3,6 +3,7 @@ import {
   authorize,
   assertRoleMutationAllowed,
   DEFAULT_ROLE_PERMISSIONS,
+  ROLE_CODES,
   isAuthorized,
   isPermissionGranted,
   scopeCovers,
@@ -238,6 +239,58 @@ describe('permission authorization', () => {
       expect(
         DEFAULT_ROLE_PERMISSIONS[role].some((code) => code.startsWith('sales_document.')),
       ).toBe(false);
+    }
+  });
+
+  it('keeps release notes, trucks and the stored stamp and signatures to the right roles (DEC-059)', () => {
+    for (const role of ['OWNER', 'ADMINISTRATOR', 'FINANCE'] as const) {
+      for (const code of [
+        'release_note.view',
+        'release_note.create',
+        'release_note.issue',
+        'release_note.truck.manage',
+      ] as const) {
+        expect(DEFAULT_ROLE_PERMISSIONS[role]).toContain(code);
+      }
+    }
+    expect(DEFAULT_ROLE_PERMISSIONS.FINANCE).not.toContain('release_note.void');
+    // Only an owner or an administrator may put the stored stamp or a stored signature on a note.
+    expect(DEFAULT_ROLE_PERMISSIONS.FINANCE).not.toContain('release_note.sign');
+    expect(DEFAULT_ROLE_PERMISSIONS.ADMINISTRATOR).toContain('release_note.sign');
+    // Loading or changing the stamp and signatures is the owner's alone.
+    expect(DEFAULT_ROLE_PERMISSIONS.OWNER).toContain('release_note.authority.manage');
+    for (const role of ROLE_CODES.filter((code) => code !== 'OWNER')) {
+      expect(DEFAULT_ROLE_PERMISSIONS[role]).not.toContain('release_note.authority.manage');
+    }
+    expect(DEFAULT_ROLE_PERMISSIONS.AUDITOR).toContain('release_note.view');
+    expect(
+      DEFAULT_ROLE_PERMISSIONS.AUDITOR.filter((code) => code.startsWith('release_note.')),
+    ).toEqual(['release_note.view']);
+    for (const role of ['SUPERVISOR', 'ATTENDANT', 'CASH_COLLECTOR', 'AREA_MANAGER'] as const) {
+      expect(DEFAULT_ROLE_PERMISSIONS[role].some((code) => code.startsWith('release_note.'))).toBe(
+        false,
+      );
+    }
+  });
+
+  it('needs a fresh identity check to void, sign or load the stamp (DEC-059)', () => {
+    const owner: AuthorizationActor = {
+      ...actor,
+      strongAuthenticationVerified: false,
+      roleAssignments: [{ roleCode: 'OWNER', tenantId, scopeType: 'TENANT' }],
+    };
+    for (const permissionCode of [
+      'release_note.void',
+      'release_note.sign',
+      'release_note.authority.manage',
+    ] as const) {
+      expect(() =>
+        authorize({
+          actor: owner,
+          permissionCode,
+          requestedScope: { tenantId, scopeType: 'LEGAL_ENTITY', legalEntityId },
+        }),
+      ).toThrow();
     }
   });
 
