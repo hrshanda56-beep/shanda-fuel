@@ -226,8 +226,11 @@ describe('ZERA monthly return (PostgreSQL)', { timeout: 180_000 }, () => {
   });
 
   it('refuses to save a month that has not finished', async () => {
+    // The server decides "finished" in the station's timezone, which can be a month ahead of UTC
+    // for a few hours at month end. A month two ahead of UTC is unfinished in every timezone.
     const now = new Date();
-    const running = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const ahead = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1));
+    const running = `${ahead.getUTCFullYear()}-${String(ahead.getUTCMonth() + 1).padStart(2, '0')}`;
     const res = await call(savePost, ctx, 'admin', '/api/reports/zera/saved', {
       method: 'POST',
       body: saveBody(ctx, { month: running }),
