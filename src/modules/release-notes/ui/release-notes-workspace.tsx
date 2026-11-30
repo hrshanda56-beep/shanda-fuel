@@ -1,0 +1,186 @@
+'use client';
+
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import { Button, EmptyState, SuccessState } from '@/design-system/primitives';
+import { TabSwitcher } from '@/design-system/tabs';
+import type {
+  ReleaseNoteCapabilities,
+  ReleaseNoteDetail,
+  ReleaseNoteFuelOption,
+  ReleaseNoteListRow,
+  ReleaseNoteRegister,
+} from '../queries';
+import { AuthorityPanel } from './authority-panel';
+import { NoteDetail } from './note-detail';
+import { NoteEditor } from './note-editor';
+import { NoteList } from './note-list';
+import { RegisterPanel } from './register-panel';
+import styles from './release-notes.module.css';
+
+export type ReleaseNotesInitial = {
+  tenantId: string;
+  legalEntityId: string;
+  capabilities: ReleaseNoteCapabilities;
+  /** Whether the company details (printed at the top) have been set up. */
+  hasLetterhead: boolean;
+  rows: ReleaseNoteListRow[];
+  fuels: ReleaseNoteFuelOption[];
+  customers: { customerId: string; name: string }[];
+  register: ReleaseNoteRegister | null;
+  mode: 'list' | 'new' | 'edit' | 'view';
+  tab: 'notes' | 'register' | 'authority';
+  detail: ReleaseNoteDetail | null;
+  today: string;
+};
+
+const BASE = '/release-notes';
+
+/**
+ * Release notes: the paper a depot needs to release fuel onto a named truck. Standalone, like
+ * quotations and invoices: nothing here changes stock, cash, accounts or any report. The address
+ * (`?doc=`, `?new=`, `?edit=`, `?tab=`) says which screen is showing, so the back button and a
+ * copied link both work.
+ */
+export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitial }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const [notice, setNotice] = useState<string | null>(null);
+  const justSaved = initial.mode === 'view' && params.get('saved') === '1';
+  const shownNotice =
+    notice ?? (justSaved ? 'Saved as a draft. Check it, then issue it when it is ready.' : null);
+  const { capabilities, tenantId, legalEntityId } = initial;
+  const go = (query: string) => router.push(query ? `${BASE}?${query}` : BASE);
+  const reload = () => router.refresh();
+
+  if (initial.mode !== 'list' && !initial.hasLetterhead) {
+    return (
+      <div className={styles.page}>
+        <EmptyState
+          title="Set up your company details first"
+          message="They are printed at the top of every release note, quotation and invoice."
+          action={
+            <Button onClick={() => router.push('/sales-documents?company=1')}>
+              Add company details
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  const tabs = [
+    { value: 'notes' as const, label: 'Release notes' },
+    { value: 'register' as const, label: 'Trucks & drivers' },
+    ...(capabilities.manageAuthority
+      ? [{ value: 'authority' as const, label: 'Stamp & signatures' }]
+      : []),
+  ];
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.head}>
+        {initial.mode !== 'list' ? (
+          <Button variant="quiet" onClick={() => go('')}>
+            ← All release notes
+          </Button>
+        ) : (
+          <TabSwitcher
+            label="Release note views"
+            tabs={tabs}
+            value={initial.tab}
+            onChange={(value) => go(value === 'notes' ? '' : `tab=${value}`)}
+          />
+        )}
+        {initial.mode === 'list' && initial.tab === 'notes' && capabilities.create ? (
+          <Button
+            onClick={() =>
+              initial.hasLetterhead ? go('new=1') : router.push('/sales-documents?company=1')
+            }
+          >
+            New release note
+          </Button>
+        ) : null}
+      </div>
+      {shownNotice ? <SuccessState title="Done" message={shownNotice} /> : null}
+
+      {initial.mode === 'list' && initial.tab === 'notes' ? (
+        initial.hasLetterhead ? (
+          <NoteList rows={initial.rows} onOpen={(id) => go(`doc=${id}`)} />
+        ) : (
+          <EmptyState
+            title="Set up your company details"
+            message="Add your company name and address once. They are printed at the top of every release note."
+            action={
+              <Button onClick={() => router.push('/sales-documents?company=1')}>
+                Add company details
+              </Button>
+            }
+          />
+        )
+      ) : null}
+
+      {initial.mode === 'list' && initial.tab === 'register' && initial.register ? (
+        <RegisterPanel
+          tenantId={tenantId}
+          legalEntityId={legalEntityId}
+          register={initial.register}
+          canManage={capabilities.manageTrucks}
+          onChanged={(message) => {
+            setNotice(message);
+            reload();
+          }}
+        />
+      ) : null}
+
+      {initial.mode === 'list' &&
+      initial.tab === 'authority' &&
+      initial.register &&
+      capabilities.manageAuthority ? (
+        <AuthorityPanel
+          tenantId={tenantId}
+          legalEntityId={legalEntityId}
+          register={initial.register}
+          onChanged={(message) => {
+            setNotice(message);
+            reload();
+          }}
+        />
+      ) : null}
+
+      {(initial.mode === 'new' || initial.mode === 'edit') && initial.register ? (
+        <NoteEditor
+          key={initial.detail?.id ?? 'new'}
+          tenantId={tenantId}
+          legalEntityId={legalEntityId}
+          existing={initial.mode === 'edit' ? initial.detail : null}
+          register={initial.register}
+          fuels={initial.fuels}
+          customers={initial.customers}
+          capabilities={capabilities}
+          today={initial.today}
+          onSaved={(id) => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            go(`doc=${id}&saved=1`);
+          }}
+          onCancel={() => (initial.detail ? go(`doc=${initial.detail.id}`) : go(''))}
+        />
+      ) : null}
+
+      {initial.mode === 'view' && initial.detail ? (
+        <NoteDetail
+          key={`${initial.detail.id}-${initial.detail.version}`}
+          tenantId={tenantId}
+          legalEntityId={legalEntityId}
+          note={initial.detail}
+          capabilities={capabilities}
+          onEdit={() => go(`edit=${initial.detail!.id}`)}
+          onChanged={(message) => {
+            setNotice(message);
+            reload();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

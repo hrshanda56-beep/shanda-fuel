@@ -87,6 +87,7 @@ const NAVIGATION_PERMISSION_CANDIDATES: Readonly<Record<NavigationKey, readonly 
     purchasing: ['purchase_order.view'],
     expenses: ['expense.view'],
     'sales-documents': ['sales_document.view'],
+    'release-notes': ['release_note.view'],
     profitability: ['report.finance.view'],
     'fuel-deliveries': ['inventory.view'],
     'staff-benefit': ['customer.payment.record'],

@@ -30,7 +30,7 @@ export function isLogoFileType(type: string): boolean {
   return type === 'image/png' || type === 'image/jpeg' || type === 'image/svg+xml';
 }
 
-async function loadPicture(
+export async function loadPicture(
   file: File,
 ): Promise<{ source: CanvasImageSource; width: number; height: number }> {
   if (file.type !== 'image/svg+xml') {
@@ -53,7 +53,7 @@ async function loadPicture(
   }
 }
 
-function render(
+export function render(
   picture: { source: CanvasImageSource; width: number; height: number },
   box: { width: number; height: number },
   background: string | null,

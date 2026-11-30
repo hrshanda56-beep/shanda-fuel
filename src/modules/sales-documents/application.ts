@@ -78,12 +78,19 @@ export async function resolveSalesDocumentCommandContext(input: {
   });
 }
 
-async function runIdempotent<T>(
+/** Shared with the release notes module, which keeps its own `namespace` so keys never collide. */
+export async function runIdempotent<T>(
   transaction: SalesDocumentTransaction,
-  input: { tenantId: string; commandType: string; idempotencyKey: string; requestHash: string },
+  input: {
+    tenantId: string;
+    commandType: string;
+    idempotencyKey: string;
+    requestHash: string;
+    namespace?: string;
+  },
   effect: () => Promise<T>,
 ): Promise<T> {
-  const commandType = `SalesDocument.${input.commandType}`;
+  const commandType = `${input.namespace ?? 'SalesDocument'}.${input.commandType}`;
   const inserted = await transaction
     .insert(forecourtIdempotencyRecords)
     .values({

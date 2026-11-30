@@ -49,6 +49,7 @@ describe('navigation projection', () => {
       entry.key === 'settlements' ||
       entry.key === 'expenses' ||
       entry.key === 'sales-documents' ||
+      entry.key === 'release-notes' ||
       entry.key === 'profitability' ||
       entry.key === 'customers' ||
       entry.key === 'staff-benefit'
@@ -124,6 +125,7 @@ describe('navigation destinations', () => {
       'Provider payouts',
       'Expenses',
       'Quotes & invoices',
+      'Release notes',
       'Profits',
       'Customers',
       'Staff fuel benefit',
