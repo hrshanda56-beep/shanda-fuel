@@ -204,6 +204,11 @@
   padding: var(--space-3);
   border: 1px dashed var(--border-default);
   border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+/* Stamps and signatures are dark ink on paper, so a real picture always sits on white. */
+.pictureBox:has(img) {
   background: #fff;
 }
 
@@ -213,8 +218,62 @@
   object-fit: contain;
 }
 
+.intro {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.pictureEmpty {
+  color: var(--text-secondary);
+}
+
 .pre {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Two cards side by side on wide screens, one under the other on narrow ones. */
+.twoUp {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+  align-items: stretch;
+}
+
+@media (width <= 64rem) {
+  .twoUp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A stored stamp is dark ink on paper, so it sits on a small white tile. */
+.stampThumb {
+  display: grid;
+  place-items: center;
+  width: 7rem;
+  height: 5rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: #fff;
+}
+
+.stampThumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.numberPreview {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.numberPreview strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
