@@ -46,7 +46,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@clerk/testing": "^2.3.6",
     "@playwright/test": "^1.64.1",
     "@types/node": "^26.6.6",
