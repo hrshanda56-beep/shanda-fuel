@@ -101,14 +101,19 @@ function fit(pic: Picture, boxW: number, boxH: number): { w: number; h: number }
 }
 
 export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
-  const lh = doc.letterhead;
+  // The letterhead tick: off means plain paper (for pre-printed stationery), so no company block,
+  // closing line or board band is drawn.
+  const lh = doc.showLetterhead ? doc.letterhead : null;
   const accent = accentOf(lh?.brandColour);
   const tint = tintOf(accent);
   const p = new Sheet(accent ?? INK);
   const logo = picture(lh?.logoJpegBase64, 'Im1');
   const signature = picture(doc.authority?.signatory?.signatureJpegBase64, 'Im2');
   const stamp = picture(doc.authority?.stamp?.stampJpegBase64, 'Im3');
-  const pictures = [logo, signature, stamp].filter((pic): pic is Picture => pic !== null);
+  const signature2 = picture(doc.authority?.signatory2?.signatureJpegBase64, 'Im4');
+  const pictures = [logo, signature, stamp, signature2].filter(
+    (pic): pic is Picture => pic !== null,
+  );
 
   // ---- Letterhead (left), title and numbers (right) ----
   const top = p.y;
@@ -158,35 +163,21 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
   p.line(M, p.y, W - M, accent ?? '0.48 0.54 0.56');
   p.y -= 18;
 
-  // ---- To the depot (left) and released to (right) ----
-  const half = (USABLE - 24) / 2;
-  const rightX = M + half + 24;
-  const startY = p.y;
-  p.text(M, startY, 'To (depot)', 8, { color: MUTED, bold: true });
-  let yLeft = startY - 13;
+  // ---- Release to (the depot), with the customer's attention line ----
+  const half = USABLE * 0.6;
+  p.text(M, p.y, 'Release to', 8, { color: MUTED, bold: true });
+  p.y -= 13;
   for (const line of wrap(doc.depotName, half, 11, true)) {
-    p.text(M, yLeft, line, 11, { bold: true });
-    yLeft -= 13;
+    p.text(M, p.y, line, 11, { bold: true });
+    p.y -= 13;
   }
   if (doc.depotAttention) {
     for (const line of wrap(`Attention: ${doc.depotAttention}`, half, 9)) {
-      p.text(M, yLeft, line, 9, { color: MUTED });
-      yLeft -= 12;
+      p.text(M, p.y, line, 9, { color: MUTED });
+      p.y -= 12;
     }
   }
-  p.text(rightX, startY, 'Release to (buyer)', 8, { color: MUTED, bold: true });
-  let yRight = startY - 13;
-  for (const line of wrap(doc.buyerName, half, 11, true)) {
-    p.text(rightX, yRight, line, 11, { bold: true });
-    yRight -= 13;
-  }
-  if (doc.buyerAddress) {
-    for (const line of wrap(doc.buyerAddress, half, 9)) {
-      p.text(rightX, yRight, line, 9, { color: MUTED });
-      yRight -= 12;
-    }
-  }
-  p.y = Math.min(yLeft, yRight) - 6;
+  p.y -= 6;
 
   const statement =
     'Please release the product below, against the release orders (S-ORD) shown, onto the vehicle and driver named on this note.';
@@ -219,21 +210,7 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
     p.y -= rowHeight;
     p.line(M, p.y + 8, W - M, '0.88 0.9 0.91', 0.4);
   }
-  p.ensure(30);
-  p.y -= 4;
-  p.right(W - M - 110, p.y, 'Total quantity', 10, { bold: true });
-  const unit = doc.lines[0]?.unitLabel ?? 'Litres';
-  const sameUnit = doc.lines.every((line) => line.unitLabel === unit);
-  p.right(
-    W - M - 6,
-    p.y,
-    `${formatAmount(doc.totalQuantity, 3, 0)}${sameUnit ? ` ${unit}` : ''}`,
-    11,
-    {
-      bold: true,
-    },
-  );
-  p.y -= 26;
+  p.y -= 14;
 
   // ---- Vehicle and driver ----
   const facts: [string, string][] = [
@@ -281,30 +258,56 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
     p.y -= 8;
   }
 
-  // ---- Authorisation: signature lines and the stamp, kept together on one page ----
-  const block = Math.max(SIGN_H + 62, STAMP_BOX + 24);
+  // ---- Authorisation: signature line, contact and the stamp, kept together on one page ----
+  const block = Math.max(SIGN_H + 74, STAMP_BOX + 24);
   p.ensure(block + 12);
   p.y -= 8;
-  const sx = M;
-  const lineW = 190;
   const baseY = p.y - SIGN_H - 6;
-  p.text(sx, p.y + 2, 'Authorised by', 8.5, { bold: true, color: accent ?? MUTED });
-  if (signature) {
-    const size = fit(signature, SIGN_W, SIGN_H);
-    p.image(signature.name, sx + 4, baseY + 2, size.w, size.h);
+  p.text(M, p.y + 2, 'Authorised by', 8.5, { bold: true, color: accent ?? MUTED });
+  // One signer gets a wide line; two sit side by side, leaving room for the stamp on the right.
+  const second = Boolean(doc.authority?.signatory2 ?? doc.signatory2Id);
+  const lineW = second ? 150 : 210;
+  const slots = [
+    {
+      x: M,
+      pic: signature,
+      signer: doc.authority?.signatory ?? null,
+      draftName: doc.signatoryName ?? '',
+    },
+    ...(second
+      ? [
+          {
+            x: M + lineW + 18,
+            pic: signature2,
+            signer: doc.authority?.signatory2 ?? null,
+            draftName: doc.signatory2Name ?? '',
+          },
+        ]
+      : []),
+  ];
+  for (const slot of slots) {
+    const sx = slot.x;
+    if (slot.pic) {
+      const size = fit(slot.pic, Math.min(SIGN_W, lineW), SIGN_H);
+      p.image(slot.pic.name, sx + 4, baseY + 2, size.w, size.h);
+    } else if (doc.status === 'DRAFT' && doc.signMode === 'STORED') {
+      p.text(sx + 4, baseY + SIGN_H / 2 - 4, 'Signature added when issued', 8, { color: MUTED });
+    }
+    p.line(sx, baseY, sx + lineW, '0.3 0.34 0.36', 0.7);
+    const signerName = slot.signer?.name ?? slot.draftName;
+    p.text(sx, baseY - 12, signerName || 'Name and signature', 9, {
+      bold: Boolean(signerName),
+      color: signerName ? INK : MUTED,
+    });
+    if (slot.signer?.title) p.text(sx, baseY - 24, slot.signer.title, 8.5, { color: MUTED });
+    const contactLabel = second ? 'Contact: ' : 'Authorised signatory contact: ';
+    if (slot.signer?.contactNumber) {
+      p.text(sx, baseY - 36, `${contactLabel}${slot.signer.contactNumber}`, 8.5, { color: MUTED });
+    } else if (doc.signMode === 'HAND') {
+      p.text(sx, baseY - 36, contactLabel, 8.5, { color: MUTED });
+      p.line(sx + width(contactLabel, 8.5) + 2, baseY - 38, sx + lineW, '0.3 0.34 0.36', 0.5);
+    }
   }
-  p.line(sx, baseY, sx + lineW, '0.3 0.34 0.36', 0.7);
-  const signer = doc.authority?.signatory ?? null;
-  const signerName = signer?.name ?? doc.signatoryName ?? '';
-  p.text(sx, baseY - 12, signerName || 'Name and signature', 9, {
-    bold: Boolean(signerName),
-    color: signerName ? INK : MUTED,
-  });
-  if (signer?.title) p.text(sx, baseY - 24, signer.title, 8.5, { color: MUTED });
-  const dx = sx + lineW + 28;
-  p.text(dx, p.y + 2, 'Driver (received the load)', 8.5, { bold: true, color: accent ?? MUTED });
-  p.line(dx, baseY, dx + lineW - 40, '0.3 0.34 0.36', 0.7);
-  p.text(dx, baseY - 12, doc.driverName, 9, { bold: true });
   // The stamp sits on the right, in the space the page keeps for it.
   const stampX = W - M - STAMP_BOX;
   if (stamp) {
@@ -333,6 +336,28 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
       p.text(M, p.y, text, 8);
       p.y -= 11;
     }
+  }
+
+  // ---- Board members, a footer band like the letterhead's ----
+  const board = doc.showLetterhead ? doc.boardMembers.filter((member) => member.name.trim()) : [];
+  if (board.length) {
+    const cols = 3;
+    const colWidth = USABLE / cols;
+    const rows = Math.ceil(board.length / cols);
+    const bandHeight = 26 + rows * 26;
+    p.ensure(bandHeight + 8);
+    p.y -= 8;
+    p.rect(M, p.y - bandHeight + 12, USABLE, bandHeight, '0.9 0.91 0.92');
+    p.text(M + 8, p.y - 2, 'Board members', 8, { bold: true, color: MUTED });
+    board.forEach((member, index) => {
+      const x = M + 8 + (index % cols) * colWidth;
+      const y = p.y - 18 - Math.floor(index / cols) * 26;
+      const label = member.role ? `${member.name} (${member.role})` : member.name;
+      p.text(x, y, fitText(label, colWidth - 12, 8.5), 8.5, { bold: true });
+      if (member.email)
+        p.text(x, y - 11, fitText(member.email, colWidth - 12, 8), 8, { color: MUTED });
+    });
+    p.y -= bandHeight;
   }
 
   return assemble(p.pages, doc.docNumber ?? 'Release note', pictures);

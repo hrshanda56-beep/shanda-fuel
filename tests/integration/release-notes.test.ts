@@ -200,6 +200,8 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
         values ('${ids.tenant}', '${ids.legal}', 'Shanda Fuel (Pvt) Ltd', '1 Main Road, Harare', '${ids.adminMembership}')
         on conflict (tenant_id, legal_entity_id) do nothing;
     `);
+    // A login links to one signer per company, so a re-run frees the links an earlier run made.
+    await client`update app.release_note_signatories set membership_id = null where tenant_id = ${ids.tenant}`;
     for (const [session, token, user, tenant] of [
       [ids.ownerSession, tokens.owner, ids.owner, ids.tenant],
       [ids.financeSession, tokens.finance, ids.finance, ids.tenant],
@@ -542,6 +544,8 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
       commandType: 'SaveReleaseNoteSignatory',
       fullName: `A. Owner ${run}`,
       jobTitle: 'Director',
+      contactNumber: '0771 111 222',
+      membershipId: ids.ownerMembership,
       signatureJpegBase64: SIGNATURE,
     });
     expect(signer.status).toBe(201);
@@ -586,6 +590,19 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
     setFixtureStrongAuthentication(ids.adminSession, false);
     expect([401, 403]).toContain((await command(tokens.admin, issue)).status);
     setFixtureStrongAuthentication(ids.adminSession, true);
+    // The signer has not approved yet: the administrator cannot apply someone else's signature.
+    const waiting = await command(tokens.admin, issue);
+    expect(waiting.status).toBe(422);
+    expect(JSON.stringify(waiting.json)).toContain('must approve');
+    // Only the signer's own login can approve it; an administrator cannot approve for them.
+    const approveBody = {
+      ...entity,
+      commandType: 'ApproveReleaseNoteSignature',
+      documentId: prepared.json.documentId,
+    };
+    expect((await command(tokens.finance, approveBody)).status).toBe(403);
+    expect((await command(tokens.admin, approveBody)).status).toBe(403);
+    expect((await command(tokens.owner, approveBody)).status).toBe(200);
     const done = await command(tokens.admin, issue);
     expect(done.status).toBe(200);
     expect(done.json).toMatchObject({ stampApplied: true, signMode: 'STORED' });
@@ -601,6 +618,7 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
     expect(note.authority?.signatory).toMatchObject({
       name: `A. Owner ${run}`,
       title: 'Director',
+      contactNumber: '0771 111 222',
       signatureJpegBase64: SIGNATURE,
     });
     expect(note.authority?.stamp?.stampJpegBase64).toBe(STAMP);
@@ -673,7 +691,12 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
       undefined,
       { withPictures: true },
     );
-    expect(detail.authority).toEqual({ signMode: 'HAND', signatory: null, stamp: null });
+    expect(detail.authority).toEqual({
+      signMode: 'HAND',
+      signatory: null,
+      signatory2: null,
+      stamp: null,
+    });
   });
 
   it('voids only an issued note, with a reason, keeping its number', async () => {
@@ -753,11 +776,28 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
     const signer = (
       await getReleaseNoteRegisterFromRequest(readRequest(tokens.owner), entity)
     ).signatories.find((s) => s.fullName === `A. Owner ${run}`)!;
-    const note = await issued(tokens.admin, {
-      signMode: 'STORED',
-      signatoryId: signer.signatoryId,
-      applyStamp: true,
+    const prepared = await command(
+      tokens.admin,
+      draft({ signMode: 'STORED', signatoryId: signer.signatoryId, applyStamp: true }),
+    );
+    expect(prepared.status).toBe(201);
+    expect(
+      (
+        await command(tokens.owner, {
+          ...entity,
+          commandType: 'ApproveReleaseNoteSignature',
+          documentId: prepared.json.documentId,
+        })
+      ).status,
+    ).toBe(200);
+    const done = await command(tokens.admin, {
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: prepared.json.documentId,
+      expectedVersion: prepared.json.version,
     });
+    expect(done.status).toBe(200);
+    const note = { documentId: prepared.json.documentId as string, ...done.json } as Json;
     const { filename, pdf } = await downloadReleaseNotePdfFromRequest(readRequest(tokens.finance), {
       ...entity,
       documentId: note.documentId,
@@ -788,6 +828,432 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
     ).rejects.toThrow();
   });
 
+  it('keeps a depot register: one tap adds Msasa and Feruka, typed depots can be saved, stopped ones are refused', async () => {
+    const seeded = await command(tokens.finance, {
+      ...entity,
+      commandType: 'SeedReleaseNoteDepots',
+    });
+    expect(seeded.status).toBe(200);
+    const again = await command(tokens.finance, {
+      ...entity,
+      commandType: 'SeedReleaseNoteDepots',
+    });
+    expect(again.status).toBe(200);
+    const names = await client`
+      select lower(btrim(name)) as name, count(*)::int as n from app.release_note_depots
+      where tenant_id = ${ids.tenant} and lower(btrim(name)) in ('msasa', 'feruka') group by 1`;
+    expect(names.map((r) => [r.name, r.n]).sort()).toEqual([
+      ['feruka', 1],
+      ['msasa', 1],
+    ]);
+    const duplicate = await command(tokens.finance, {
+      ...entity,
+      commandType: 'SaveReleaseNoteDepot',
+      name: ' MSASA ',
+    });
+    expect(duplicate.status).toBe(409);
+    // A saved depot is printed as the register has it, whatever the screen sent.
+    const [msasa] = await client`
+      select id from app.release_note_depots where tenant_id = ${ids.tenant} and lower(name) = 'msasa'`;
+    const picked = await command(
+      tokens.finance,
+      draft({ depotId: msasa!.id, depotName: 'Something else' }),
+    );
+    expect(picked.status).toBe(201);
+    const detail = await getReleaseNoteFromRequest(readRequest(tokens.finance), {
+      ...entity,
+      documentId: picked.json.documentId,
+    });
+    expect(detail).toMatchObject({
+      depotId: msasa!.id,
+      depotName: expect.stringMatching(/msasa/i),
+    });
+    // A typed depot is saved only when asked, and recognised again by name.
+    const typed = await command(
+      tokens.finance,
+      draft({ depotName: `Other Depot ${run}`, rememberDepot: true }),
+    );
+    expect(typed.status).toBe(201);
+    const typedAgain = await command(
+      tokens.finance,
+      draft({ depotName: `other depot ${run.toLowerCase()}`, rememberDepot: true }),
+    );
+    expect(typedAgain.status).toBe(201);
+    const [saved] = await client`
+      select count(*)::int as n from app.release_note_depots
+      where tenant_id = ${ids.tenant} and lower(name) = ${'other depot ' + run.toLowerCase()}`;
+    expect(saved!.n).toBe(1);
+    const unsaved = await command(tokens.finance, draft({ depotName: `Not Saved ${run}` }));
+    expect(unsaved.status).toBe(201);
+    const [none] = await client`
+      select count(*)::int as n from app.release_note_depots
+      where tenant_id = ${ids.tenant} and name = ${'Not Saved ' + run}`;
+    expect(none!.n).toBe(0);
+    // Stopping a depot refuses it on new notes, by pick or by typing its name.
+    const [typedDepot] = await client`
+      select id, version from app.release_note_depots
+      where tenant_id = ${ids.tenant} and lower(name) = ${'other depot ' + run.toLowerCase()}`;
+    const stopped = await command(tokens.finance, {
+      ...entity,
+      commandType: 'SaveReleaseNoteDepot',
+      depotId: typedDepot!.id,
+      expectedVersion: Number(typedDepot!.version),
+      name: `Other Depot ${run}`,
+      status: 'INACTIVE',
+    });
+    expect(stopped.status).toBe(200);
+    expect((await command(tokens.finance, draft({ depotId: typedDepot!.id }))).status).toBe(422);
+    expect((await command(tokens.finance, draft({ depotName: `OTHER DEPOT ${run}` }))).status).toBe(
+      422,
+    );
+    // Another company's depot cannot be picked.
+    expect((await command(tokens.finance, draft({ depotId: randomUUID() }))).status).toBe(404);
+    // And the register is per company.
+    const register = await getReleaseNoteRegisterFromRequest(readRequest(tokens.financeB), {
+      tenantId: ids.tenantB,
+      legalEntityId: ids.legalB,
+    });
+    expect(register.depots).toEqual([]);
+  });
+
+  it('keeps the attention line and board list when settings are saved without them, and prints them as a letterhead band', async () => {
+    const board = [
+      { name: 'A. Director', role: 'Director', email: 'a@example.test' },
+      { name: 'B. Finance', role: 'Finance', email: '' },
+    ];
+    const saved = await command(tokens.owner, {
+      ...entity,
+      commandType: 'SaveReleaseNoteSettings',
+      ...(await settingsVersion()),
+      numberPrefix: 'RN',
+      defaultAttention: 'NOIC Depot Manager',
+      boardMembers: board,
+    });
+    expect(saved.status).toBe(200);
+    // Saving only the prefix leaves both alone.
+    expect(
+      (
+        await command(tokens.owner, {
+          ...entity,
+          commandType: 'SaveReleaseNoteSettings',
+          ...(await settingsVersion()),
+          numberPrefix: 'RN',
+        })
+      ).status,
+    ).toBe(200);
+    const register = await getReleaseNoteRegisterFromRequest(readRequest(tokens.finance), entity);
+    expect(register.settings.defaultAttention).toBe('NOIC Depot Manager');
+    expect(register.settings.boardMembers.map((m) => m.name)).toEqual([
+      'A. Director',
+      'B. Finance',
+    ]);
+    // More than nine people is refused.
+    const tooMany = Array.from({ length: 10 }, (_, i) => ({ name: `P${i}` }));
+    expect(
+      (
+        await command(tokens.owner, {
+          ...entity,
+          commandType: 'SaveReleaseNoteSettings',
+          ...(await settingsVersion()),
+          boardMembers: tooMany,
+        })
+      ).status,
+    ).toBe(400);
+
+    // The board list is copied onto an issued note, and only when the letterhead is on.
+    const withHead = await issued(tokens.finance, { showLetterhead: true });
+    const noHead = await issued(tokens.finance, { showLetterhead: false });
+    const read = (documentId: string) =>
+      getReleaseNoteFromRequest(readRequest(tokens.finance), { ...entity, documentId });
+    expect((await read(withHead.documentId)).boardMembers).toHaveLength(2);
+    expect((await read(noHead.documentId)).boardMembers).toEqual([]);
+    // Later changes to the company list never alter an issued note.
+    await command(tokens.owner, {
+      ...entity,
+      commandType: 'SaveReleaseNoteSettings',
+      ...(await settingsVersion()),
+      boardMembers: [{ name: 'Only One' }],
+    });
+    expect((await read(withHead.documentId)).boardMembers.map((m) => m.name)).toEqual([
+      'A. Director',
+      'B. Finance',
+    ]);
+    // The new printed columns are frozen once issued, even straight in the database.
+    await expect(
+      client`update app.release_notes set show_letterhead = false where id = ${withHead.documentId}`,
+    ).rejects.toThrow(/cannot be edited/);
+    await expect(
+      client`update app.release_notes set board_members = '[]'::jsonb where id = ${withHead.documentId}`,
+    ).rejects.toThrow(/cannot be edited/);
+    // The downloaded PDF has the band when the letterhead is on, and not otherwise.
+    const pdf = async (documentId: string) =>
+      (
+        await downloadReleaseNotePdfFromRequest(readRequest(tokens.finance), {
+          ...entity,
+          documentId,
+        })
+      ).pdf.toString('latin1');
+    expect(await pdf(withHead.documentId)).toContain('A. Director');
+    expect(await pdf(noHead.documentId)).not.toContain('A. Director');
+    // Put the list back for later tests.
+    await command(tokens.owner, {
+      ...entity,
+      commandType: 'SaveReleaseNoteSettings',
+      ...(await settingsVersion()),
+      boardMembers: [],
+    });
+  });
+
+  it('carries two signatures: each is approved in its own login, the owner needs no approval, and an edit clears approvals', async () => {
+    const people = await getReleaseNoteRegisterFromRequest(readRequest(tokens.owner), entity);
+    const first = people.signatories.find((s) => s.fullName === `A. Owner ${run}`)!;
+    expect(first.contactNumber).toBe('0771 111 222');
+    expect(first.membershipId).toBe(ids.ownerMembership);
+    expect(people.logins.some((l) => l.membershipId === ids.adminMembership)).toBe(true);
+    // A login can only be linked to one signer, and only a person who belongs to this company.
+    const second = await command(tokens.owner, {
+      ...entity,
+      commandType: 'SaveReleaseNoteSignatory',
+      fullName: `B. Admin ${run}`,
+      jobTitle: 'Administrator',
+      contactNumber: '0772 333 444',
+      membershipId: ids.adminMembership,
+      signatureJpegBase64: jpeg(90, 40),
+    });
+    expect(second.status).toBe(201);
+    expect(
+      (
+        await command(tokens.owner, {
+          ...entity,
+          commandType: 'SaveReleaseNoteSignatory',
+          fullName: `Dup Login ${run}`,
+          membershipId: ids.adminMembership,
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await command(tokens.owner, {
+          ...entity,
+          commandType: 'SaveReleaseNoteSignatory',
+          fullName: `Foreign Login ${run}`,
+          membershipId: ids.financeBMembership,
+        })
+      ).status,
+    ).toBe(404);
+    // The same person twice, or a second signer on a hand-signed note, is refused.
+    expect(
+      (
+        await command(
+          tokens.finance,
+          draft({
+            signMode: 'STORED',
+            signatoryId: first.signatoryId,
+            signatory2Id: first.signatoryId,
+          }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await command(
+          tokens.finance,
+          draft({ signMode: 'HAND', signatory2Id: second.json.signatoryId }),
+        )
+      ).status,
+    ).toBe(400);
+
+    const prepared = await command(
+      tokens.finance,
+      draft({
+        signMode: 'STORED',
+        signatoryId: first.signatoryId,
+        signatory2Id: second.json.signatoryId,
+      }),
+    );
+    expect(prepared.status).toBe(201);
+    const issue = (version: number) => ({
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: prepared.json.documentId,
+      expectedVersion: version,
+    });
+    const approve = (approveValue = true) => ({
+      ...entity,
+      commandType: 'ApproveReleaseNoteSignature',
+      documentId: prepared.json.documentId,
+      approve: approveValue,
+    });
+    // Nobody has approved: the owner still cannot apply the administrator's signature for them.
+    const early = await command(tokens.owner, issue(prepared.json.version));
+    expect(early.status).toBe(422);
+    expect(JSON.stringify(early.json)).toContain(`B. Admin ${run} must approve`);
+    // The administrator approves their own slot only; the other stays open.
+    expect((await command(tokens.admin, approve())).status).toBe(200);
+    const view = await getReleaseNoteFromRequest(readRequest(tokens.admin), {
+      ...entity,
+      documentId: prepared.json.documentId,
+    });
+    expect(view.signatureApprovals).toEqual({ first: false, second: true });
+    expect(view.mySignerSlots).toEqual([2]);
+    // The banner's "what is stopping me" list matches the rule the issue step enforces, per viewer.
+    expect(view.issueBlockers?.join(' ')).toMatch(/your own signature/);
+    const ownerView = await getReleaseNoteFromRequest(readRequest(tokens.owner), {
+      ...entity,
+      documentId: prepared.json.documentId,
+    });
+    // The owner needs no approval for their own signature, and the administrator has approved theirs.
+    expect(ownerView.issueBlockers).toEqual([]);
+    // The administrator, issuing, cannot apply their own signature (they are not the owner).
+    const own = await command(tokens.admin, issue(prepared.json.version));
+    expect(own.status).toBe(422);
+    expect(JSON.stringify(own.json)).toMatch(/your own signature/);
+    // An approval cannot be forged straight in the database for somebody else's slot.
+    await expect(
+      client`update app.release_notes set sig1_approved_by = ${ids.adminMembership}, sig1_approved_at = now()
+        where id = ${prepared.json.documentId}`,
+    ).rejects.toThrow(/signer's own login/);
+    // Editing the draft clears every approval, so signers approve what they will see.
+    const edited = await command(
+      tokens.finance,
+      draft({
+        documentId: prepared.json.documentId,
+        expectedVersion: prepared.json.version,
+        signMode: 'STORED',
+        signatoryId: first.signatoryId,
+        signatory2Id: second.json.signatoryId,
+        notes: 'Changed after approval',
+      }),
+    );
+    expect(edited.status).toBe(201);
+    const [cleared] = await client`
+      select sig1_approved_by, sig2_approved_by from app.release_notes where id = ${prepared.json.documentId}`;
+    expect(cleared).toMatchObject({ sig1_approved_by: null, sig2_approved_by: null });
+    // Approve again, then the owner issues: their own slot needs nothing, the other is approved.
+    expect((await command(tokens.admin, approve())).status).toBe(200);
+    expect((await command(tokens.admin, approve(false))).status).toBe(200);
+    expect((await command(tokens.owner, issue(edited.json.version))).status).toBe(422);
+    expect((await command(tokens.admin, approve())).status).toBe(200);
+    const done = await command(tokens.owner, issue(edited.json.version));
+    expect(done.status).toBe(200);
+    expect(done.json).toMatchObject({
+      signatoryId: first.signatoryId,
+      signatory2Id: second.json.signatoryId,
+    });
+    // Both signers, with their contact numbers, are on the issued note and its PDF.
+    const note = await getReleaseNoteFromRequest(
+      readRequest(tokens.finance),
+      { ...entity, documentId: prepared.json.documentId },
+      undefined,
+      { withPictures: true },
+    );
+    expect(note.authority?.signatory2).toMatchObject({
+      name: `B. Admin ${run}`,
+      contactNumber: '0772 333 444',
+    });
+    const { pdf } = await downloadReleaseNotePdfFromRequest(readRequest(tokens.finance), {
+      ...entity,
+      documentId: prepared.json.documentId,
+    });
+    const out = pdf.toString('latin1');
+    expect(out).toContain(`B. Admin ${run}`);
+    expect(out).toContain('Contact: 0772 333 444');
+    expect((out.match(/\/Subtype \/Image/g) ?? []).length).toBe(2);
+    // Once issued, approvals are part of the frozen note, and nobody can approve any more.
+    expect((await command(tokens.admin, approve(false))).status).toBe(422);
+    await expect(
+      client`update app.release_notes set sig2_approved_by = null, sig2_approved_at = null
+        where id = ${prepared.json.documentId}`,
+    ).rejects.toThrow(/cannot be edited/);
+    // A signer with no login linked can be applied by the owner, but never by anyone else.
+    const loose = await command(tokens.owner, {
+      ...entity,
+      commandType: 'SaveReleaseNoteSignatory',
+      fullName: `No Login ${run}`,
+      signatureJpegBase64: jpeg(70, 30),
+    });
+    const looseDraft = await command(
+      tokens.admin,
+      draft({ signMode: 'STORED', signatoryId: loose.json.signatoryId }),
+    );
+    const looseIssue = {
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: looseDraft.json.documentId,
+      expectedVersion: looseDraft.json.version,
+    };
+    const refused = await command(tokens.admin, looseIssue);
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.json)).toContain('only the owner');
+    expect((await command(tokens.owner, looseIssue)).status).toBe(200);
+  });
+
+  it('refuses to approve without an allowed signature, and refuses to issue a signature picture the printer cannot read', async () => {
+    // A login can be linked to one signer only, so free the administrator's login first.
+    await client`update app.release_note_signatories set membership_id = null
+      where membership_id = ${ids.adminMembership}`;
+    const noPicture = await command(tokens.owner, {
+      ...entity,
+      commandType: 'SaveReleaseNoteSignatory',
+      fullName: `C. Linked ${run}`,
+      membershipId: ids.adminMembership,
+    });
+    expect(noPicture.status).toBe(201);
+    const first = await command(
+      tokens.owner,
+      draft({ signMode: 'STORED', signatoryId: noPicture.json.signatoryId }),
+    );
+    expect(first.status).toBe(201);
+    const approve = {
+      ...entity,
+      commandType: 'ApproveReleaseNoteSignature',
+      documentId: first.json.documentId,
+      approve: true,
+    };
+    // The signer is in their own login but has no signature the owner allowed: nothing to approve.
+    const refused = await command(tokens.admin, approve);
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.json)).toContain('has not been allowed');
+
+    const readable = await command(tokens.owner, {
+      ...entity,
+      commandType: 'SaveReleaseNoteSignatory',
+      fullName: `D. Unlinked ${run}`,
+      signatureJpegBase64: SIGNATURE,
+    });
+    expect(readable.status).toBe(201);
+    const prepared = await command(
+      tokens.owner,
+      draft({ signMode: 'STORED', signatoryId: readable.json.signatoryId }),
+    );
+    expect(prepared.status).toBe(201);
+    // A picture that passes the database's shape check (it starts like a JPEG) but has no frame the
+    // printer can draw, so the PDF would print no signature at all.
+    await client`update app.release_note_signatories set signature_jpeg_base64 = ${'/9j/AAAAAAAAAAAAAAAA'}
+      where id = ${readable.json.signatoryId}`;
+    const issued = await command(tokens.owner, {
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: prepared.json.documentId,
+      expectedVersion: prepared.json.version,
+    });
+    expect(issued.status).toBe(422);
+    expect(JSON.stringify(issued.json)).toContain('cannot be read');
+    const [row] =
+      await client`select status from app.release_notes where id = ${prepared.json.documentId}`;
+    expect(row!.status).toBe('DRAFT');
+  });
+
+  it('lists notes newest first and filters by status', async () => {
+    const all = await listReleaseNotesFromRequest(readRequest(tokens.finance), entity);
+    expect(all.length).toBeGreaterThan(5);
+    const voided = await listReleaseNotesFromRequest(readRequest(tokens.finance), {
+      ...entity,
+      status: 'VOIDED',
+    });
+    expect(voided.every((row) => row.status === 'VOIDED')).toBe(true);
+  });
+
   it('never writes a stamp or signature picture into the signed audit trail', async () => {
     const rows = await client`
       select event_code, e::text as row from platform.security_events e
@@ -800,6 +1266,9 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
       'RELEASE_NOTE.STAMP_CHANGED',
       'RELEASE_NOTE.SIGNATORY_SAVED',
       'RELEASE_NOTE.TRUCK_SAVED',
+      'RELEASE_NOTE.DEPOT_SAVED',
+      'RELEASE_NOTE.DEPOTS_SEEDED',
+      'RELEASE_NOTE.SIGNATURE_APPROVED',
     ]) {
       expect(codes.has(code)).toBe(true);
     }
@@ -807,15 +1276,5 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
       expect(row.row).not.toContain(SIGNATURE);
       expect(row.row).not.toContain(STAMP);
     }
-  });
-
-  it('lists notes newest first and filters by status', async () => {
-    const all = await listReleaseNotesFromRequest(readRequest(tokens.finance), entity);
-    expect(all.length).toBeGreaterThan(5);
-    const voided = await listReleaseNotesFromRequest(readRequest(tokens.finance), {
-      ...entity,
-      status: 'VOIDED',
-    });
-    expect(voided.every((row) => row.status === 'VOIDED')).toBe(true);
   });
 });

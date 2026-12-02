@@ -28,7 +28,6 @@ import type {
   ReleaseNoteRegister,
 } from '../queries';
 import {
-  checkBuyer,
   checkDates,
   checkDepot,
   checkDriver,
@@ -45,8 +44,9 @@ const QUANTITY = /^\d+(\.\d{1,3})?$/;
 const NEW_VALUE = '__new__';
 
 type NoteStep =
-  | 'buyer'
   | 'depot'
+  | 'newDepot'
+  | 'attention'
   | 'ref'
   | 'date'
   | 'truck'
@@ -60,6 +60,7 @@ type NoteStep =
   | 'sign'
   | 'signer'
   | 'stamp'
+  | 'letterhead'
   | 'notes'
   | 'review';
 
@@ -94,7 +95,6 @@ export function NoteEditor({
   existing,
   register,
   fuels,
-  customers,
   capabilities,
   onSaved,
   onCancel,
@@ -111,6 +111,7 @@ export function NoteEditor({
   onCancel: () => void;
 }) {
   const command = useReleaseNoteCommand(tenantId);
+  const depots = register.depots.filter((d) => d.status === 'ACTIVE');
   const trucks = register.trucks.filter((t) => t.status === 'ACTIVE');
   const drivers = register.drivers.filter((d) => d.status === 'ACTIVE');
   const signers = register.signatories.filter((s) => s.status === 'ACTIVE' && s.hasSignature);
@@ -119,11 +120,21 @@ export function NoteEditor({
   const [releaseOrderRef, setReleaseOrderRef] = useState(existing?.releaseOrderRef ?? '');
   const [issueDate, setIssueDate] = useState(existing?.issueDate ?? todayInBusinessTime());
   const [validUntil, setValidUntil] = useState(existing?.validUntil ?? '');
-  const [customerId, setCustomerId] = useState(existing?.customerId ?? '');
-  const [buyerName, setBuyerName] = useState(existing?.buyerName ?? '');
-  const [buyerAddress, setBuyerAddress] = useState(existing?.buyerAddress ?? '');
+  // "Release to" is the depot: a saved one (Msasa, Feruka...) or "Other", typed.
+  const [depotId, setDepotId] = useState(
+    existing?.depotId && depots.some((d) => d.depotId === existing.depotId)
+      ? existing.depotId
+      : depots.length === 0 || existing
+        ? NEW_VALUE
+        : '',
+  );
   const [depotName, setDepotName] = useState(existing?.depotName ?? '');
-  const [depotAttention, setDepotAttention] = useState(existing?.depotAttention ?? '');
+  const [rememberDepot, setRememberDepot] = useState(false);
+  // The attention line starts from the company's default (set up once) and can change per note.
+  const [depotAttention, setDepotAttention] = useState(
+    existing ? (existing.depotAttention ?? '') : (register.settings.defaultAttention ?? ''),
+  );
+  const [showLetterhead, setShowLetterhead] = useState(existing?.showLetterhead ?? true);
 
   const [truckId, setTruckId] = useState(
     existing?.truckId && trucks.some((t) => t.truckId === existing.truckId)
@@ -165,8 +176,11 @@ export function NoteEditor({
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [signMode, setSignMode] = useState<'HAND' | 'STORED'>(existing?.signMode ?? 'HAND');
   const [signatoryId, setSignatoryId] = useState(existing?.signatoryId ?? '');
+  const [signatory2Id, setSignatory2Id] = useState(existing?.signatory2Id ?? '');
   const [applyStamp, setApplyStamp] = useState(existing?.applyStamp ?? false);
 
+  const savedDepot = depots.find((d) => d.depotId === depotId);
+  const depotIsNew = depotId === NEW_VALUE;
   const savedTruck = trucks.find((t) => t.truckId === truckId);
   const savedDriver = drivers.find((d) => d.driverId === driverId);
   const truckIsNew = truckId === NEW_VALUE;
@@ -175,8 +189,9 @@ export function NoteEditor({
   const total = quantities.length ? totalQuantity(quantities) : '0';
 
   const sequence: readonly NoteStep[] = [
-    'buyer',
     'depot',
+    ...(depotIsNew ? (['newDepot'] as const) : []),
+    'attention',
     'ref',
     'date',
     'truck',
@@ -190,11 +205,12 @@ export function NoteEditor({
     'sign',
     ...(signMode === 'STORED' ? (['signer'] as const) : []),
     ...(canStamp ? (['stamp'] as const) : []),
+    'letterhead',
     'notes',
     'review',
   ];
   const wizard = useWizard<NoteStep>({
-    start: existing ? 'review' : 'buyer',
+    start: existing ? 'review' : 'depot',
     sequence,
     onCancel,
   });
@@ -214,18 +230,14 @@ export function NoteEditor({
       setLine(line.key, { productId, description: fuel.name, unitLabel: unitText(fuel.unit) });
   }
 
-  function pickCustomer(id: string) {
-    setCustomerId(id);
-    const customer = customers.find((c) => c.customerId === id);
-    if (customer) setBuyerName(customer.name);
-  }
-
   /** The step after this one in the flow as it stands now. */
   function after(from: NoteStep): NoteStep {
     const at = sequence.indexOf(from);
     return sequence[at + 1] ?? 'review';
   }
 
+  const depotReady = () =>
+    Object.keys(checkDepot(savedDepot ? savedDepot.name : null, depotName)).length === 0;
   const truckReady = () =>
     Object.keys(checkTruck(savedTruck ? savedTruck.truckReg : null, truckReg)).length === 0;
   const driverReady = () =>
@@ -233,10 +245,8 @@ export function NoteEditor({
 
   /** Every answer, once more, before saving. Sends the person to the first screen with a mistake. */
   function findProblem(): { step: NoteStep; index?: number; found: Errors } | null {
-    const buyer = checkBuyer(buyerName);
-    if (Object.keys(buyer).length) return { step: 'buyer', found: buyer };
-    const depot = checkDepot(depotName);
-    if (Object.keys(depot).length) return { step: 'depot', found: depot };
+    const depot = checkDepot(savedDepot ? savedDepot.name : null, depotName);
+    if (Object.keys(depot).length) return { step: depotIsNew ? 'newDepot' : 'depot', found: depot };
     const dates = checkDates(issueDate, validUntil);
     if (Object.keys(dates).length) return { step: 'date', found: dates };
     const truck = checkTruck(savedTruck ? savedTruck.truckReg : null, truckReg);
@@ -255,7 +265,7 @@ export function NoteEditor({
             : checkQuantity(target.quantity);
       return { step: bad.step, index: bad.index, found };
     }
-    const signer = checkSigner(signMode, signatoryId);
+    const signer = checkSigner(signMode, signatoryId, signatory2Id);
     if (Object.keys(signer).length) return { step: 'signer', found: signer };
     return null;
   }
@@ -274,11 +284,11 @@ export function NoteEditor({
         legalEntityId,
         ...(existing ? { documentId: existing.id, expectedVersion: existing.version } : {}),
         releaseOrderRef,
-        customerId: customerId || null,
-        buyerName,
-        buyerAddress,
-        depotName,
+        depotId: savedDepot ? savedDepot.depotId : null,
+        depotName: savedDepot ? savedDepot.name : depotName,
+        rememberDepot: depotIsNew ? rememberDepot : false,
         depotAttention,
+        showLetterhead,
         issueDate,
         validUntil: validUntil || null,
         truckId: savedTruck ? savedTruck.truckId : null,
@@ -294,6 +304,7 @@ export function NoteEditor({
         notes,
         signMode,
         signatoryId: signMode === 'STORED' ? signatoryId : null,
+        signatory2Id: signMode === 'STORED' && signatory2Id ? signatory2Id : null,
         applyStamp: applyStamp && canStamp,
         lines: lines.map((item) => ({
           productId: item.productId || null,
@@ -309,10 +320,19 @@ export function NoteEditor({
 
   function next() {
     switch (step) {
-      case 'buyer':
-        return wizard.advance(checkBuyer(buyerName), 'depot', 'review');
-      case 'depot':
-        return wizard.advance(checkDepot(depotName), 'ref', 'review');
+      case 'depot': {
+        if (!depotId) {
+          return wizard.advance({ 'rn-depot-choice': 'Choose a depot.' }, 'newDepot');
+        }
+        // "Other" with nothing typed still has a screen to fill in.
+        return depotIsNew && !depotReady()
+          ? wizard.advance({}, 'newDepot')
+          : wizard.advance({}, depotIsNew ? 'newDepot' : 'attention', 'review');
+      }
+      case 'newDepot':
+        return wizard.advance(checkDepot(null, depotName), 'attention', 'review');
+      case 'attention':
+        return wizard.advance({}, 'ref', 'review');
       case 'ref':
         return wizard.advance({}, 'date', 'review');
       case 'date':
@@ -361,8 +381,14 @@ export function NoteEditor({
       case 'sign':
         return wizard.advance({}, signMode === 'STORED' ? 'signer' : after('sign'), 'review');
       case 'signer':
-        return wizard.advance(checkSigner(signMode, signatoryId), after('signer'), 'review');
+        return wizard.advance(
+          checkSigner(signMode, signatoryId, signatory2Id),
+          after('signer'),
+          'review',
+        );
       case 'stamp':
+        return wizard.advance({}, 'letterhead', 'review');
+      case 'letterhead':
         return wizard.advance({}, 'notes', 'review');
       case 'notes':
         return wizard.advance({}, 'review');
@@ -384,48 +410,48 @@ export function NoteEditor({
           next();
         }}
       >
-        {step === 'buyer' ? (
+        {step === 'depot' ? (
           <WizardStep
             wizard={wizard}
-            title="Who is the fuel released to?"
-            hint={existing ? undefined : 'You can save a draft and finish it later.'}
+            title="Which depot is the fuel released to?"
+            hint={
+              existing
+                ? undefined
+                : depots.length
+                  ? 'Pick a saved depot, or choose Other and type it. You can save a draft and finish it later.'
+                  : 'Choose Other and type the depot name. You can save a draft and finish it later.'
+            }
           >
-            {customers.length > 0 ? (
-              <Field id="rn-customer" label="Saved customer" optional>
-                <Select
-                  value={customerId}
-                  onChange={(e) => pickCustomer(e.target.value)}
-                  options={[
-                    { value: '', label: 'Not a saved customer' },
-                    ...customers.map((c) => ({ value: c.customerId, label: c.name })),
-                  ]}
-                />
-              </Field>
+            <WizardChoices label="Depot">
+              {depots.map((d) => (
+                <WizardChoice
+                  key={d.depotId}
+                  id={`rn-depot-${d.depotId}`}
+                  name="rn-depot"
+                  checked={depotId === d.depotId}
+                  onPick={() => setDepotId(d.depotId)}
+                >
+                  {d.name}
+                </WizardChoice>
+              ))}
+              <WizardChoice
+                id="rn-depot-new"
+                name="rn-depot"
+                checked={depotIsNew}
+                onPick={() => setDepotId(NEW_VALUE)}
+              >
+                Other
+              </WizardChoice>
+            </WizardChoices>
+            {errors['rn-depot-choice'] ? (
+              <ErrorState title="Choose a depot" message={errors['rn-depot-choice']} />
             ) : null}
-            <Field id="rn-buyer" label="Released to" required error={errors['rn-buyer']}>
-              <input
-                id="rn-buyer"
-                value={buyerName}
-                onChange={(e) => setBuyerName(e.target.value)}
-                maxLength={200}
-                autoComplete="off"
-              />
-            </Field>
-            <Field id="rn-address" label="Their address" optional>
-              <input
-                id="rn-address"
-                value={buyerAddress}
-                onChange={(e) => setBuyerAddress(e.target.value)}
-                maxLength={500}
-                autoComplete="off"
-              />
-            </Field>
             {actions}
           </WizardStep>
         ) : null}
 
-        {step === 'depot' ? (
-          <WizardStep wizard={wizard} title="Which depot is the fuel collected from?">
+        {step === 'newDepot' ? (
+          <WizardStep wizard={wizard} title="What is the depot called?">
             <Field id="rn-depot" label="Depot" required error={errors['rn-depot']}>
               <input
                 id="rn-depot"
@@ -435,18 +461,29 @@ export function NoteEditor({
                 autoComplete="off"
               />
             </Field>
-            <Field
-              id="rn-attn"
-              label="Attention"
-              optional
-              hint="The person at the depot, such as the Depot Manager."
-            >
+            <Checkbox
+              label="Save this depot so it can be picked next time"
+              checked={rememberDepot}
+              onChange={(e) => setRememberDepot(e.target.checked)}
+            />
+            {actions}
+          </WizardStep>
+        ) : null}
+
+        {step === 'attention' ? (
+          <WizardStep
+            wizard={wizard}
+            title="Who is the note addressed to?"
+            hint="Printed as the Attention line under the depot. Leave it empty to print none."
+          >
+            <Field id="rn-attn" label="Attention" optional>
               <input
                 id="rn-attn"
                 value={depotAttention}
                 onChange={(e) => setDepotAttention(e.target.value)}
                 maxLength={200}
                 autoComplete="off"
+                placeholder="NOIC Depot Manager"
               />
             </Field>
             {actions}
@@ -810,6 +847,29 @@ export function NoteEditor({
                 }))}
               />
             </Field>
+            <Field
+              id="rn-signatory2"
+              label="Second signature"
+              optional
+              error={errors['rn-signatory2']}
+            >
+              <Select
+                id="rn-signatory2"
+                value={signatory2Id}
+                onChange={(e) => setSignatory2Id(e.target.value)}
+                placeholder="No second signature"
+                options={signers
+                  .filter((s) => s.signatoryId !== signatoryId)
+                  .map((s) => ({
+                    value: s.signatoryId,
+                    label: `${s.fullName}${s.jobTitle ? ` · ${s.jobTitle}` : ''}`,
+                  }))}
+              />
+            </Field>
+            <WizardQuiet>
+              Each signature goes on only after that person approves it from their own login. The
+              owner can sign without approval.
+            </WizardQuiet>
             {actions}
           </WizardStep>
         ) : null}
@@ -838,6 +898,34 @@ export function NoteEditor({
           </WizardStep>
         ) : null}
 
+        {step === 'letterhead' ? (
+          <WizardStep
+            wizard={wizard}
+            title="Print the company letterhead?"
+            hint="Choose No when you print on paper that already has the letterhead."
+          >
+            <WizardChoices label="Letterhead">
+              <WizardChoice
+                id="rn-letterhead-yes"
+                name="rn-letterhead"
+                checked={showLetterhead}
+                onPick={() => setShowLetterhead(true)}
+              >
+                Yes, print the letterhead
+              </WizardChoice>
+              <WizardChoice
+                id="rn-letterhead-no"
+                name="rn-letterhead"
+                checked={!showLetterhead}
+                onPick={() => setShowLetterhead(false)}
+              >
+                No, leave it off
+              </WizardChoice>
+            </WizardChoices>
+            {actions}
+          </WizardStep>
+        ) : null}
+
         {step === 'notes' ? (
           <WizardStep wizard={wizard} title="Anything else to add?" hint="Optional.">
             <Field id="rn-notes" label="Notes" optional>
@@ -856,12 +944,11 @@ export function NoteEditor({
         {step === 'review' ? (
           <WizardStep wizard={wizard} title="Check the release note" hint={WIZARD_REVIEW_HINT}>
             <WizardSummary>
-              <WizardSummaryRow label="Released to" onChange={() => wizard.change('buyer')}>
-                {buyerName.trim()}
+              <WizardSummaryRow label="Released to" onChange={() => wizard.change('depot')}>
+                {savedDepot ? savedDepot.name : depotName.trim()}
               </WizardSummaryRow>
-              <WizardSummaryRow label="Depot" onChange={() => wizard.change('depot')}>
-                {depotName.trim()}
-                {depotAttention.trim() ? ` · attention ${depotAttention.trim()}` : ''}
+              <WizardSummaryRow label="Attention" onChange={() => wizard.change('attention')}>
+                {depotAttention.trim() || 'None'}
               </WizardSummaryRow>
               <WizardSummaryRow label="Order and date" onChange={() => wizard.change('date')}>
                 {releaseOrderRef.trim() ? `${releaseOrderRef.trim()} · ` : ''}
@@ -897,9 +984,16 @@ export function NoteEditor({
                       signers.find((s) => s.signatoryId === signatoryId)
                         ? ` · ${signers.find((s) => s.signatoryId === signatoryId)!.fullName}`
                         : ''
+                    }${
+                      signers.find((s) => s.signatoryId === signatory2Id)
+                        ? ` and ${signers.find((s) => s.signatoryId === signatory2Id)!.fullName}`
+                        : ''
                     }`
                   : 'Signed by hand'}
                 {canStamp ? (applyStamp ? ' · company stamp' : ' · no stamp') : ''}
+              </WizardSummaryRow>
+              <WizardSummaryRow label="Letterhead" onChange={() => wizard.change('letterhead')}>
+                {showLetterhead ? 'Printed' : 'Left off'}
               </WizardSummaryRow>
               {notes.trim() ? (
                 <WizardSummaryRow label="Notes" onChange={() => wizard.change('notes')}>

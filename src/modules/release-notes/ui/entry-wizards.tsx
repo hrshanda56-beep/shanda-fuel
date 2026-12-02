@@ -15,6 +15,7 @@ import {
 } from '@/design-system/wizard';
 import { PICTURE_ACCEPT, isPictureFileType, makePictureJpeg } from '../picture-image';
 import type {
+  ReleaseNoteDepotRow,
   ReleaseNoteDriverRow,
   ReleaseNoteSignatoryRow,
   ReleaseNoteTruckRow,
@@ -347,17 +348,130 @@ export function DriverWizard({
   );
 }
 
-/** Add or change a person who signs, one question at a time. Owner only. */
-export function SignerWizard({
+/** Add or rename a depot fuel is released to, one question at a time. */
+export function DepotWizard({
   row,
   command,
   scope,
   onCancel,
   onSaved,
-}: Common & { row: ReleaseNoteSignatoryRow | null }) {
-  type Step = 'name' | 'title' | 'signature' | 'status' | 'review';
+}: Common & { row: ReleaseNoteDepotRow | null }) {
+  type Step = 'name' | 'status' | 'review';
+  const [name, setName] = useState(row?.name ?? '');
+  const [status, setStatus] = useState<string>(row?.status ?? 'ACTIVE');
+  const sequence: Step[] = ['name', ...(row ? (['status'] as const) : []), 'review'];
+  const wizard = useWizard<Step>({ start: 'name', sequence, onCancel });
+  const { step, errors } = wizard;
+  const after = (from: Step): Step => sequence[sequence.indexOf(from) + 1] ?? 'review';
+
+  function save() {
+    void command.send(
+      {
+        commandType: 'SaveReleaseNoteDepot',
+        ...scope,
+        ...(row ? { depotId: row.depotId, expectedVersion: row.version } : {}),
+        name,
+        status,
+      },
+      () => onSaved('Depot saved.'),
+    );
+  }
+
+  function next() {
+    switch (step) {
+      case 'name':
+        return wizard.advance(
+          name.trim() ? {} : { 'dp-name': 'Type the depot name.' },
+          after('name'),
+          'review',
+        );
+      case 'status':
+        return wizard.advance({}, 'review', 'review');
+      case 'review':
+        return save();
+    }
+  }
+
+  return (
+    <WizardCard>
+      <form
+        className="form-stack"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          next();
+        }}
+      >
+        {step === 'name' ? (
+          <WizardStep wizard={wizard} title="What is the depot called?">
+            <Field id="dp-name" label="Depot name" required error={errors['dp-name']}>
+              <input
+                id="dp-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={200}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'status' ? (
+          <WizardStep wizard={wizard} title="Should this depot still be used on new notes?">
+            <Field id="dp-status" label="Use on new notes">
+              <Select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                options={STATUS_OPTIONS}
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'review' ? (
+          <WizardStep wizard={wizard} title="Check the depot" hint={WIZARD_REVIEW_HINT}>
+            <WizardSummary>
+              <WizardSummaryRow label="Name" onChange={() => wizard.change('name')}>
+                {name.trim()}
+              </WizardSummaryRow>
+              {row ? (
+                <WizardSummaryRow label="Use on new notes" onChange={() => wizard.change('status')}>
+                  {statusText(status)}
+                </WizardSummaryRow>
+              ) : null}
+            </WizardSummary>
+            <SaveError command={command} />
+            <WizardActions
+              wizard={wizard}
+              onContinue={next}
+              continueLabel="Save depot"
+              busy={command.busy}
+            />
+          </WizardStep>
+        ) : null}
+      </form>
+    </WizardCard>
+  );
+}
+
+/** Add or change a person who signs, one question at a time. Owner only. */
+export function SignerWizard({
+  row,
+  command,
+  scope,
+  logins,
+  onCancel,
+  onSaved,
+}: Common & {
+  row: ReleaseNoteSignatoryRow | null;
+  /** Staff who could be linked to this person, so they can approve their own signature. */
+  logins: { membershipId: string; name: string }[];
+}) {
+  type Step = 'name' | 'title' | 'contact' | 'login' | 'signature' | 'status' | 'review';
   const [name, setName] = useState(row?.fullName ?? '');
   const [title, setTitle] = useState(row?.jobTitle ?? '');
+  const [contact, setContact] = useState(row?.contactNumber ?? '');
+  const [membershipId, setMembershipId] = useState(row?.membershipId ?? '');
   const [status, setStatus] = useState<string>(row?.status ?? 'ACTIVE');
   /** undefined keeps the stored signature, null removes it, a string is a new picture. */
   const [signature, setSignature] = useState<string | null | undefined>(undefined);
@@ -366,6 +480,8 @@ export function SignerWizard({
   const sequence: Step[] = [
     'name',
     'title',
+    'contact',
+    'login',
     'signature',
     ...(row ? (['status'] as const) : []),
     'review',
@@ -397,6 +513,8 @@ export function SignerWizard({
         ...(row ? { signatoryId: row.signatoryId, expectedVersion: row.version } : {}),
         fullName: name,
         jobTitle: title,
+        contactNumber: contact,
+        membershipId: membershipId || null,
         ...(signature !== undefined ? { signatureJpegBase64: signature } : {}),
         status,
       },
@@ -413,6 +531,10 @@ export function SignerWizard({
           'review',
         );
       case 'title':
+        return wizard.advance({}, 'contact', 'review');
+      case 'contact':
+        return wizard.advance({}, 'login', 'review');
+      case 'login':
         return wizard.advance({}, 'signature', 'review');
       case 'signature':
         return wizard.advance({}, after('signature'), 'review');
@@ -456,6 +578,45 @@ export function SignerWizard({
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={120}
                 autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'contact' ? (
+          <WizardStep
+            wizard={wizard}
+            title="What number can they be reached on?"
+            hint="Printed under their signature as the authorised signatory contact."
+          >
+            <Field id="sw-contact" label="Phone number" optional>
+              <input
+                id="sw-contact"
+                type="tel"
+                inputMode="tel"
+                value={contact}
+                onChange={(e) => setContact(e.target.value)}
+                maxLength={40}
+                autoComplete="off"
+              />
+            </Field>
+            <WizardActions wizard={wizard} onContinue={next} />
+          </WizardStep>
+        ) : null}
+        {step === 'login' ? (
+          <WizardStep
+            wizard={wizard}
+            title="Which login is theirs?"
+            hint="Their signature goes on a note only after they approve it from their own login. Leave blank if they have no login; then only the owner can put their signature on a note."
+          >
+            <Field id="sw-login" label="Their login" optional>
+              <Select
+                value={membershipId}
+                onChange={(e) => setMembershipId(e.target.value)}
+                options={[
+                  { value: '', label: 'No login' },
+                  ...logins.map((l) => ({ value: l.membershipId, label: l.name })),
+                ]}
               />
             </Field>
             <WizardActions wizard={wizard} onContinue={next} />
@@ -522,6 +683,12 @@ export function SignerWizard({
               </WizardSummaryRow>
               <WizardSummaryRow label="Job title" onChange={() => wizard.change('title')}>
                 {title.trim() || 'Not given'}
+              </WizardSummaryRow>
+              <WizardSummaryRow label="Phone" onChange={() => wizard.change('contact')}>
+                {contact.trim() || 'Not given'}
+              </WizardSummaryRow>
+              <WizardSummaryRow label="Login" onChange={() => wizard.change('login')}>
+                {logins.find((l) => l.membershipId === membershipId)?.name ?? 'No login'}
               </WizardSummaryRow>
               <WizardSummaryRow label="Signature" onChange={() => wizard.change('signature')}>
                 {shown ? 'Signature picture stored' : 'None. Signs by hand.'}

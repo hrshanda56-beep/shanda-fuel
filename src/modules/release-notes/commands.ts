@@ -15,12 +15,15 @@ import {
   type ReleaseNoteCommandType,
 } from './contracts';
 import {
+  approveReleaseNoteSignatureInTransaction,
   issueReleaseNoteInTransaction,
   saveReleaseNoteDraftInTransaction,
+  saveReleaseNoteDepotInTransaction,
   saveReleaseNoteDriverInTransaction,
   saveReleaseNoteSettingsInTransaction,
   saveReleaseNoteSignatoryInTransaction,
   saveReleaseNoteTruckInTransaction,
+  seedReleaseNoteDepotsInTransaction,
   setReleaseNoteStampInTransaction,
   voidReleaseNoteInTransaction,
 } from './persistence';
@@ -65,6 +68,18 @@ const HANDLERS: { [T in ReleaseNoteCommandType]: Handler<T> } = {
     created: (input) => !input.truckId,
     run: saveReleaseNoteTruckInTransaction,
   },
+  SaveReleaseNoteDepot: {
+    subjectType: 'RELEASE_NOTE_DEPOT',
+    subjectId: (_input, result) => String(result.depotId),
+    created: (input) => !input.depotId,
+    run: saveReleaseNoteDepotInTransaction,
+  },
+  SeedReleaseNoteDepots: {
+    subjectType: 'RELEASE_NOTE_DEPOT',
+    subjectId: (_input, result) => String(result.firstDepotId ?? 'none'),
+    created: false,
+    run: seedReleaseNoteDepotsInTransaction,
+  },
   SaveReleaseNoteDriver: {
     subjectType: 'RELEASE_NOTE_DRIVER',
     subjectId: (_input, result) => String(result.driverId),
@@ -76,6 +91,12 @@ const HANDLERS: { [T in ReleaseNoteCommandType]: Handler<T> } = {
     subjectId: noteId,
     created: true,
     run: saveReleaseNoteDraftInTransaction,
+  },
+  ApproveReleaseNoteSignature: {
+    subjectType: 'RELEASE_NOTE',
+    subjectId: noteId,
+    created: false,
+    run: approveReleaseNoteSignatureInTransaction,
   },
   IssueReleaseNote: {
     subjectType: 'RELEASE_NOTE',

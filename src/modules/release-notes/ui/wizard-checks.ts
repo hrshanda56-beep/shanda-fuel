@@ -4,11 +4,9 @@ export type Errors = Record<string, string>;
 
 const QUANTITY = /^\d+(\.\d{1,3})?$/;
 
-export const checkBuyer = (buyerName: string): Errors =>
-  buyerName.trim() ? {} : { 'rn-buyer': 'Say who the fuel is released to.' };
-
-export const checkDepot = (depotName: string): Errors =>
-  depotName.trim() ? {} : { 'rn-depot': 'Say which depot this goes to.' };
+/** `savedName` is the name of a picked saved depot; otherwise the typed ("Other") one is checked. */
+export const checkDepot = (savedName: string | null, typedName: string): Errors =>
+  (savedName ?? typedName).trim() ? {} : { 'rn-depot': 'Say which depot this goes to.' };
 
 export function checkDates(issueDate: string, validUntil: string): Errors {
   const found: Errors = {};
@@ -38,8 +36,18 @@ export const checkQuantity = (quantity: string): Errors =>
     ? {}
     : { 'rn-qty': 'Enter an amount above zero (up to 3 decimals).' };
 
-export const checkSigner = (mode: 'HAND' | 'STORED', signatoryId: string): Errors =>
-  mode === 'STORED' && !signatoryId ? { 'rn-signatory': 'Choose who signs.' } : {};
+export const checkSigner = (
+  mode: 'HAND' | 'STORED',
+  signatoryId: string,
+  signatory2Id = '',
+): Errors => {
+  if (mode !== 'STORED') return {};
+  if (!signatoryId) return { 'rn-signatory': 'Choose who signs.' };
+  if (signatory2Id && signatory2Id === signatoryId) {
+    return { 'rn-signatory2': 'Choose a different person for the second signature.' };
+  }
+  return {};
+};
 
 export type LineDraft = { description: string; sOrdNumber: string; quantity: string };
 

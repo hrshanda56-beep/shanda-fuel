@@ -48,6 +48,16 @@ export function NoteDetail({
     });
   }
 
+  const blockers = note.issueBlockers ?? [];
+  const myApproved = (note.mySignerSlots ?? []).every((slot) =>
+    slot === 1 ? note.signatureApprovals?.first : note.signatureApprovals?.second,
+  );
+  const mayApprove =
+    isDraft &&
+    note.signMode === 'STORED' &&
+    capabilities.sign &&
+    (note.mySignerSlots?.length ?? 0) > 0;
+
   function submitVoid(event: FormEvent) {
     event.preventDefault();
     run(
@@ -63,10 +73,14 @@ export function NoteDetail({
 
   const signingText = (() => {
     if (note.status === 'ISSUED' || note.status === 'VOIDED') {
-      const signer = note.authority?.signatory;
+      const signers = [note.authority?.signatory, note.authority?.signatory2].filter(
+        (value): value is NonNullable<typeof value> => Boolean(value),
+      );
       const parts = [
-        signer
-          ? `Signed by ${signer.name}${signer.title ? ` (${signer.title})` : ''} with a stored signature`
+        signers.length
+          ? `Signed by ${signers
+              .map((signer) => `${signer.name}${signer.title ? ` (${signer.title})` : ''}`)
+              .join(' and ')} with a stored signature`
           : 'To be signed by hand',
         note.authority?.stamp ? 'company stamp applied' : '',
       ].filter(Boolean);
@@ -74,7 +88,9 @@ export function NoteDetail({
     }
     const parts = [
       note.signMode === 'STORED'
-        ? `Stored signature of ${note.signatoryName ?? 'the chosen person'}`
+        ? `Stored signature of ${note.signatoryName ?? 'the chosen person'}${
+            note.signatory2Name ? ` and ${note.signatory2Name}` : ''
+          }`
         : 'Sign by hand',
       note.applyStamp ? 'company stamp' : '',
     ].filter(Boolean);
@@ -90,7 +106,7 @@ export function NoteDetail({
             <StatusBadge tone={view.tone}>{view.text}</StatusBadge>
           </h2>
           <p className={styles.muted} style={{ margin: 0 }}>
-            {note.buyerName} · {friendlyDate(note.issueDate)}
+            {note.depotName} · {friendlyDate(note.issueDate)}
           </p>
         </div>
         <div className={styles.actions}>
@@ -169,6 +185,37 @@ export function NoteDetail({
               This is a draft. It has no number yet, and nothing is final until you issue it.
             </div>
           ) : null}
+          {isDraft && note.signMode === 'STORED' ? (
+            <div className={styles.notice} role="status">
+              {blockers.length
+                ? `Not ready to issue yet: ${blockers.join('. ')}.`
+                : 'The signatures are ready. This note can be issued.'}
+              {mayApprove ? (
+                <>
+                  {' '}
+                  <Button
+                    size="sm"
+                    variant={myApproved ? 'quiet' : 'primary'}
+                    loading={command.busy}
+                    onClick={() =>
+                      run(
+                        {
+                          commandType: 'ApproveReleaseNoteSignature',
+                          documentId: note.id,
+                          approve: !myApproved,
+                        },
+                        myApproved
+                          ? 'Your approval was withdrawn.'
+                          : 'You approved your signature.',
+                      )
+                    }
+                  >
+                    {myApproved ? 'Withdraw my approval' : 'Approve my signature'}
+                  </Button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
           {cannotIssue ? (
             <div className={styles.notice} role="status">
               This note uses a stored signature or the company stamp. The owner or an administrator
@@ -203,7 +250,7 @@ export function NoteDetail({
             <h3 className={styles.sectionTitle}>Release</h3>
             <dl className={styles.facts}>
               <div>
-                <dt>Depot</dt>
+                <dt>Released to</dt>
                 <dd>{note.depotName}</dd>
               </div>
               <div>
@@ -211,8 +258,8 @@ export function NoteDetail({
                 <dd>{note.depotAttention ?? '-'}</dd>
               </div>
               <div>
-                <dt>Released to</dt>
-                <dd>{note.buyerName}</dd>
+                <dt>Letterhead</dt>
+                <dd>{note.showLetterhead ? 'Printed' : 'Left off'}</dd>
               </div>
               <div>
                 <dt>Release order number</dt>
