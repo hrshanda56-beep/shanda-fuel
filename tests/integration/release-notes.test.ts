@@ -1188,6 +1188,62 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
     expect((await command(tokens.owner, looseIssue)).status).toBe(200);
   });
 
+  it('refuses to approve without an allowed signature, and refuses to issue a signature picture the printer cannot read', async () => {
+    // A login can be linked to one signer only, so free the administrator's login first.
+    await client`update app.release_note_signatories set membership_id = null
+      where membership_id = ${ids.adminMembership}`;
+    const noPicture = await command(tokens.owner, {
+      ...entity,
+      commandType: 'SaveReleaseNoteSignatory',
+      fullName: `C. Linked ${run}`,
+      membershipId: ids.adminMembership,
+    });
+    expect(noPicture.status).toBe(201);
+    const first = await command(
+      tokens.owner,
+      draft({ signMode: 'STORED', signatoryId: noPicture.json.signatoryId }),
+    );
+    expect(first.status).toBe(201);
+    const approve = {
+      ...entity,
+      commandType: 'ApproveReleaseNoteSignature',
+      documentId: first.json.documentId,
+      approve: true,
+    };
+    // The signer is in their own login but has no signature the owner allowed: nothing to approve.
+    const refused = await command(tokens.admin, approve);
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.json)).toContain('has not been allowed');
+
+    const readable = await command(tokens.owner, {
+      ...entity,
+      commandType: 'SaveReleaseNoteSignatory',
+      fullName: `D. Unlinked ${run}`,
+      signatureJpegBase64: SIGNATURE,
+    });
+    expect(readable.status).toBe(201);
+    const prepared = await command(
+      tokens.owner,
+      draft({ signMode: 'STORED', signatoryId: readable.json.signatoryId }),
+    );
+    expect(prepared.status).toBe(201);
+    // A picture that passes the database's shape check (it starts like a JPEG) but has no frame the
+    // printer can draw, so the PDF would print no signature at all.
+    await client`update app.release_note_signatories set signature_jpeg_base64 = ${'/9j/AAAAAAAAAAAAAAAA'}
+      where id = ${readable.json.signatoryId}`;
+    const issued = await command(tokens.owner, {
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: prepared.json.documentId,
+      expectedVersion: prepared.json.version,
+    });
+    expect(issued.status).toBe(422);
+    expect(JSON.stringify(issued.json)).toContain('cannot be read');
+    const [row] =
+      await client`select status from app.release_notes where id = ${prepared.json.documentId}`;
+    expect(row!.status).toBe('DRAFT');
+  });
+
   it('lists notes newest first and filters by status', async () => {
     const all = await listReleaseNotesFromRequest(readRequest(tokens.finance), entity);
     expect(all.length).toBeGreaterThan(5);

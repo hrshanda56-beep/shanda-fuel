@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AppError } from '../../platform/errors';
 import { authorize, isPermissionGranted } from '../../platform/security/permissions';
+import { readJpeg } from '../sales-documents/pdf';
 import type { ReleaseNoteContext, ReleaseNoteTransaction } from './application';
 import type { ReleaseNoteCommandInput, ReleaseNoteLineInput } from './contracts';
 import {
@@ -866,6 +867,13 @@ export async function issueReleaseNoteInTransaction(
             `${person.full_name} has no signature on file that the owner has allowed`,
           );
         }
+        // A picture the printer cannot read would silently print no signature, so refuse here.
+        if (!readJpeg(person.signature_jpeg_base64)) {
+          throw new AppError(
+            'INVARIANT_VIOLATION',
+            `${person.full_name}'s stored signature picture cannot be read. Upload it again in the signer setup`,
+          );
+        }
         slots.push({
           slot: pick.slot,
           name: person.full_name,
@@ -903,6 +911,12 @@ export async function issueReleaseNoteInTransaction(
         throw new AppError(
           'INVARIANT_VIOLATION',
           'There is no company stamp on file that the owner has allowed',
+        );
+      }
+      if (!readJpeg(settings.stamp_jpeg_base64)) {
+        throw new AppError(
+          'INVARIANT_VIOLATION',
+          'The company stamp picture cannot be read. Upload it again in the note setup',
         );
       }
       stamp = {
@@ -982,7 +996,15 @@ export async function approveReleaseNoteSignatureInTransaction(
   ] as const) {
     if (!id) continue;
     const person = await loadSignatory(tx, ctx, id);
-    if (person?.membership_id && person.membership_id === actorId(ctx)) mine.push(slot);
+    if (person?.membership_id && person.membership_id === actorId(ctx)) {
+      mine.push(slot);
+      if (input.approve && (!person.signature_jpeg_base64 || !person.signature_authorised_by)) {
+        throw new AppError(
+          'INVARIANT_VIOLATION',
+          'Your stored signature has not been allowed by the owner yet, so it cannot be approved',
+        );
+      }
+    }
   }
   if (mine.length === 0) {
     throw new AppError('FORBIDDEN', 'You are not one of the signers on this note');
