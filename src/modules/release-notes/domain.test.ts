@@ -3,6 +3,7 @@ import {
   assertSignatureChoice,
   formatReleaseNoteNumber,
   needsSignAuthority,
+  signatureBlockers,
   totalQuantity,
   truckKey,
 } from './domain';
@@ -131,5 +132,89 @@ describe('release note commands', () => {
     expect(RELEASE_NOTE_COMMAND_POLICY.SaveReleaseNoteSignatory.permissionCode).toBe(
       'release_note.authority.manage',
     );
+  });
+});
+
+describe('second signer and approvals', () => {
+  const ME = 'm-me';
+  const A = 'm-a';
+  const B = 'm-b';
+
+  it('refuses a second signer who is the first, or with no first signer', () => {
+    expect(() =>
+      assertSignatureChoice({
+        signMode: 'STORED',
+        signatoryId: 's1',
+        signatory2Id: 's1',
+        applyStamp: false,
+      }),
+    ).toThrow(/different people/);
+    expect(() =>
+      assertSignatureChoice({
+        signMode: 'HAND',
+        signatoryId: null,
+        signatory2Id: 's2',
+        applyStamp: false,
+      }),
+    ).toThrow(/first signer/);
+    expect(() =>
+      assertSignatureChoice({
+        signMode: 'STORED',
+        signatoryId: 's1',
+        signatory2Id: 's2',
+        applyStamp: false,
+      }),
+    ).not.toThrow();
+  });
+
+  it('lets a non-owner issue only once each signer has approved in their own login', () => {
+    const slots = (a: string | null, b: string | null) => [
+      { slot: 1 as const, name: 'A', membershipId: A, approvedBy: a },
+      { slot: 2 as const, name: 'B', membershipId: B, approvedBy: b },
+    ];
+    const check = (a: string | null, b: string | null) =>
+      signatureBlockers({ slots: slots(a, b), actorMembershipId: ME, issuerIsOwner: false });
+    expect(check(A, B)).toEqual([]);
+    expect(check(A, null)).toEqual(['B must approve their signature first']);
+    // An approval recorded by somebody else never counts for the signer.
+    expect(check(ME, B)).toEqual(['A must approve their signature first']);
+  });
+
+  it('never lets a non-owner issue a note that carries their own signature', () => {
+    const out = signatureBlockers({
+      slots: [{ slot: 1, name: 'Me', membershipId: ME, approvedBy: ME }],
+      actorMembershipId: ME,
+      issuerIsOwner: false,
+    });
+    expect(out[0]).toMatch(/your own signature/);
+  });
+
+  it('refuses a non-owner a signature whose signer has no login linked', () => {
+    const slots = [{ slot: 1 as const, name: 'Dir', membershipId: null, approvedBy: null }];
+    expect(signatureBlockers({ slots, actorMembershipId: ME, issuerIsOwner: false })[0]).toMatch(
+      /only the owner/,
+    );
+    expect(signatureBlockers({ slots, actorMembershipId: ME, issuerIsOwner: true })).toEqual([]);
+  });
+
+  it('lets the owner sign for themself with no approval, but not for a linked other person', () => {
+    const owner = 'm-owner';
+    expect(
+      signatureBlockers({
+        slots: [{ slot: 1, name: 'Owner', membershipId: owner, approvedBy: null }],
+        actorMembershipId: owner,
+        issuerIsOwner: true,
+      }),
+    ).toEqual([]);
+    expect(
+      signatureBlockers({
+        slots: [
+          { slot: 1, name: 'Owner', membershipId: owner, approvedBy: null },
+          { slot: 2, name: 'B', membershipId: B, approvedBy: null },
+        ],
+        actorMembershipId: owner,
+        issuerIsOwner: true,
+      }),
+    ).toEqual(['B must approve their signature first']);
   });
 });

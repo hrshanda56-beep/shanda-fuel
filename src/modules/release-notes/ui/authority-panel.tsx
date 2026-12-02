@@ -7,6 +7,7 @@ import { friendlyDate } from '../../sales-documents/format';
 import { useReleaseNoteCommand } from './use-release-note-command';
 import { PICTURE_ACCEPT, isPictureFileType, makePictureJpeg } from '../picture-image';
 import type { ReleaseNoteRegister, ReleaseNoteSignatoryRow } from '../queries';
+import { MAX_BOARD_MEMBERS } from '../contracts';
 import { SignerWizard } from './entry-wizards';
 import styles from './release-notes.module.css';
 
@@ -35,6 +36,28 @@ export function AuthorityPanel({
   const [pictureError, setPictureError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ row: ReleaseNoteSignatoryRow | null } | null>(null);
   const [prefix, setPrefix] = useState(settings.numberPrefix);
+  const [attention, setAttention] = useState(settings.defaultAttention ?? '');
+  type BoardDraft = { key: number; name: string; role: string; email: string };
+  const [board, setBoard] = useState<BoardDraft[]>(
+    settings.boardMembers.map((member, at) => ({
+      key: at,
+      name: member.name,
+      role: member.role ?? '',
+      email: member.email ?? '',
+    })),
+  );
+  const [nextBoardKey, setNextBoardKey] = useState(settings.boardMembers.length);
+  const boardChanged =
+    JSON.stringify(board.map(({ name, role, email }) => ({ name, role, email }))) !==
+    JSON.stringify(
+      settings.boardMembers.map((m) => ({
+        name: m.name,
+        role: m.role ?? '',
+        email: m.email ?? '',
+      })),
+    );
+  const setMember = (key: number, change: Partial<BoardDraft>) =>
+    setBoard((list) => list.map((item) => (item.key === key ? { ...item, ...change } : item)));
 
   async function pick(file: File | undefined): Promise<string | null> {
     setPictureError(null);
@@ -93,6 +116,34 @@ export function AuthorityPanel({
     );
   }
 
+  function saveAttention() {
+    void command.send(
+      {
+        commandType: 'SaveReleaseNoteSettings',
+        ...scope,
+        ...(settings.version !== null ? { expectedVersion: settings.version } : {}),
+        numberPrefix: settings.numberPrefix,
+        defaultAttention: attention,
+      },
+      () => onChanged('The attention line is saved. New notes start with it.'),
+    );
+  }
+
+  function saveBoard() {
+    void command.send(
+      {
+        commandType: 'SaveReleaseNoteSettings',
+        ...scope,
+        ...(settings.version !== null ? { expectedVersion: settings.version } : {}),
+        numberPrefix: settings.numberPrefix,
+        boardMembers: board
+          .filter((member) => member.name.trim())
+          .map(({ name, role, email }) => ({ name, role, email })),
+      },
+      () => onChanged('Board members saved. Notes issued from now on print them.'),
+    );
+  }
+
   function openSignatory(row: ReleaseNoteSignatoryRow | null) {
     command.setError(null);
     setEditing({ row });
@@ -105,6 +156,7 @@ export function AuthorityPanel({
           row={editing.row}
           command={command}
           scope={scope}
+          logins={register.logins}
           onCancel={() => setEditing(null)}
           onSaved={(message) => {
             setEditing(null);
@@ -186,9 +238,17 @@ export function AuthorityPanel({
                       <StatusBadge tone="pending">Not in use</StatusBadge>
                     ) : null
                   }
-                  detail={`${person.jobTitle ?? 'No title'} · ${
-                    person.hasSignature ? 'Signature stored' : 'No signature stored (signs by hand)'
-                  }`}
+                  detail={[
+                    person.jobTitle ?? 'No title',
+                    person.contactNumber ?? 'No phone',
+                    person.hasSignature
+                      ? 'Signature stored'
+                      : 'No signature stored (signs by hand)',
+                    person.membershipId
+                      ? (register.logins.find((l) => l.membershipId === person.membershipId)
+                          ?.name ?? 'Login linked')
+                      : 'No login linked',
+                  ].join(' · ')}
                   aside={
                     <Button variant="secondary" size="sm" onClick={() => openSignatory(person)}>
                       Edit
@@ -225,6 +285,105 @@ export function AuthorityPanel({
           </p>
         </SectionCard>
       </div>
+
+      <div className={styles.twoUp}>
+        <SectionCard
+          id="rn-attention"
+          title="Attention line"
+          note="Printed under the depot on every note. You can change it on each note."
+          action={
+            <Button
+              loading={command.busy}
+              disabled={attention.trim() === (settings.defaultAttention ?? '')}
+              onClick={saveAttention}
+            >
+              Save attention line
+            </Button>
+          }
+        >
+          <div className={styles.formGrid}>
+            <Field id="rn-default-attn" label="Attention" optional>
+              <input
+                value={attention}
+                onChange={(e) => setAttention(e.target.value)}
+                maxLength={200}
+                placeholder="NOIC Depot Manager"
+                autoComplete="off"
+              />
+            </Field>
+          </div>
+        </SectionCard>
+      </div>
+
+      <SectionCard
+        id="rn-board"
+        title="Board members"
+        note="Printed in a band at the foot of the letterhead. Left off when a note is printed without the letterhead. A note keeps the list it was issued with."
+        action={
+          <>
+            {board.length < MAX_BOARD_MEMBERS ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setBoard((list) => [
+                    ...list,
+                    { key: nextBoardKey, name: '', role: '', email: '' },
+                  ]);
+                  setNextBoardKey((key) => key + 1);
+                }}
+              >
+                Add member
+              </Button>
+            ) : null}
+            <Button loading={command.busy} disabled={!boardChanged} onClick={saveBoard}>
+              Save board members
+            </Button>
+          </>
+        }
+      >
+        {board.length === 0 ? (
+          <CardEmpty>No board members yet. Nothing extra is printed.</CardEmpty>
+        ) : (
+          board.map((member, at) => (
+            <div key={member.key} className={styles.formGrid}>
+              <Field id={`rn-board-name-${member.key}`} label={`Member ${at + 1} name`}>
+                <input
+                  value={member.name}
+                  onChange={(e) => setMember(member.key, { name: e.target.value })}
+                  maxLength={120}
+                  autoComplete="off"
+                />
+              </Field>
+              <Field id={`rn-board-role-${member.key}`} label="Role" optional>
+                <input
+                  value={member.role}
+                  onChange={(e) => setMember(member.key, { role: e.target.value })}
+                  maxLength={120}
+                  autoComplete="off"
+                />
+              </Field>
+              <Field id={`rn-board-email-${member.key}`} label="Email" optional>
+                <input
+                  type="email"
+                  value={member.email}
+                  onChange={(e) => setMember(member.key, { email: e.target.value })}
+                  maxLength={200}
+                  autoComplete="off"
+                />
+              </Field>
+              <div>
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  onClick={() => setBoard((list) => list.filter((item) => item.key !== member.key))}
+                >
+                  Remove
+                </Button>
+              </div>
+            </div>
+          ))
+        )}
+      </SectionCard>
 
       {command.stepUp}
     </div>

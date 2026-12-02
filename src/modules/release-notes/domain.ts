@@ -28,6 +28,8 @@ export function truckKey(registration: string): string {
 export type SignatureChoice = {
   signMode: 'HAND' | 'STORED';
   signatoryId: string | null | undefined;
+  /** An optional second signer, who must be someone other than the first. */
+  signatory2Id?: string | null | undefined;
   applyStamp: boolean;
 };
 
@@ -47,4 +49,54 @@ export function assertSignatureChoice(choice: SignatureChoice): void {
       'A person is only chosen when a stored signature is used',
     );
   }
+  if (choice.signatory2Id) {
+    if (choice.signMode !== 'STORED' || !choice.signatoryId) {
+      throw new AppError('VALIDATION_FAILED', 'Choose the first signer before adding a second');
+    }
+    if (choice.signatory2Id === choice.signatoryId) {
+      throw new AppError('VALIDATION_FAILED', 'The two signers must be different people');
+    }
+  }
+}
+
+export type SignerSlot = {
+  slot: 1 | 2;
+  name: string;
+  /** The login this signer uses, when the owner linked one. */
+  membershipId: string | null;
+  /** Who approved this signature on this draft (always the signer, in their own login). */
+  approvedBy: string | null;
+};
+
+/**
+ * Why a note cannot be issued yet, in plain words (empty when it can). Each stored signature is
+ * applied only when its signer approved it in their own login. The person issuing cannot apply
+ * their own signature, with one exception: the owner needs no approval from anyone, so the owner
+ * may apply their own, and any signature whose signer has no login linked to it.
+ */
+export function signatureBlockers(input: {
+  slots: readonly SignerSlot[];
+  actorMembershipId: string;
+  issuerIsOwner: boolean;
+}): string[] {
+  const blockers: string[] = [];
+  for (const signer of input.slots) {
+    const own = signer.membershipId !== null && signer.membershipId === input.actorMembershipId;
+    const approved = signer.membershipId !== null && signer.approvedBy === signer.membershipId;
+    if (input.issuerIsOwner) {
+      if (own || signer.membershipId === null || approved) continue;
+      blockers.push(`${signer.name} must approve their signature first`);
+    } else if (own) {
+      blockers.push(
+        `You cannot issue a note that carries your own signature; ask the owner or another person to issue it`,
+      );
+    } else if (signer.membershipId === null) {
+      blockers.push(
+        `${signer.name} has no login linked, so only the owner can apply their signature`,
+      );
+    } else if (!approved) {
+      blockers.push(`${signer.name} must approve their signature first`);
+    }
+  }
+  return blockers;
 }

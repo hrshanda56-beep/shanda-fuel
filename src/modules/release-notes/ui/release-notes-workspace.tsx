@@ -71,7 +71,7 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
 
   const tabs = [
     { value: 'notes' as const, label: 'Release notes' },
-    { value: 'register' as const, label: 'Trucks & drivers' },
+    { value: 'register' as const, label: 'Depots, trucks & drivers' },
     ...(capabilities.manageAuthority
       ? [{ value: 'authority' as const, label: 'Stamp & signatures' }]
       : []),

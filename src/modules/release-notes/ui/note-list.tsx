@@ -25,14 +25,7 @@ export function NoteList({
       (row) =>
         (filter === 'ALL' || row.status === filter) &&
         (!needle ||
-          [
-            row.docNumber,
-            row.releaseOrderRef,
-            row.buyerName,
-            row.depotName,
-            row.truckReg,
-            row.driverName,
-          ]
+          [row.docNumber, row.releaseOrderRef, row.depotName, row.truckReg, row.driverName]
             .filter(Boolean)
             .some((value) => value!.toLowerCase().includes(needle))),
     );
@@ -86,11 +79,10 @@ export function NoteList({
               >
                 <span>
                   <span className={styles.rowTitle}>
-                    {row.docNumber ?? 'Draft'} · {row.buyerName}
+                    {row.docNumber ?? 'Draft'} · {row.depotName}
                   </span>
                   <span className={styles.rowMeta} style={{ display: 'block' }}>
-                    {row.truckReg} · {row.driverName} · {row.depotName} ·{' '}
-                    {friendlyDate(row.issueDate)}
+                    {row.truckReg} · {row.driverName} · {friendlyDate(row.issueDate)}
                   </span>
                 </span>
                 <span style={{ textAlign: 'end' }}>

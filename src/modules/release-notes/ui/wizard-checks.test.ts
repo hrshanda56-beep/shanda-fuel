@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkDates,
+  checkDepot,
   checkDriver,
   checkQuantity,
   checkSigner,
@@ -19,6 +20,12 @@ describe('release note guide checks', () => {
     expect(checkTruck('ABC 123', '')).toEqual({});
     expect(checkTruck(null, '  ')).toHaveProperty('rn-truck-reg');
     expect(checkDriver(null, '')).toHaveProperty('rn-driver-name');
+  });
+
+  it('accepts a saved depot or a typed one, never neither', () => {
+    expect(checkDepot('Msasa', '')).toEqual({});
+    expect(checkDepot(null, 'Chitungwiza Depot')).toEqual({});
+    expect(checkDepot(null, '  ')).toHaveProperty('rn-depot');
   });
 
   it('wants a positive quantity of at most three decimals', () => {

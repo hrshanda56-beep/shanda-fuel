@@ -8,10 +8,11 @@ vi.mock('@clerk/nextjs', () => ({ useReverification: () => vi.fn() }));
 import { NoteEditor } from './note-editor';
 
 const register = {
+  depots: [],
   trucks: [],
   drivers: [],
   signatories: [],
-  settings: { hasStamp: false },
+  settings: { hasStamp: false, defaultAttention: 'NOIC Depot Manager' },
 } as never;
 
 describe('release note guide', () => {
@@ -30,8 +31,8 @@ describe('release note guide', () => {
         onCancel: () => {},
       }),
     );
-    expect(html).toContain('Who is the fuel released to?');
-    expect(html).not.toContain('Which depot');
+    expect(html).toContain('Which depot is the fuel released to?');
+    expect(html).not.toContain('Who is the fuel released to?');
     expect(html).not.toContain('S-ORD number');
   });
 });

@@ -9,6 +9,7 @@ import type { AuthenticatedActorContext } from '../identity';
 import { resolveSalesDocumentReadContext } from '../sales-documents/read-context';
 import type { ReleaseNoteContext } from './application';
 import type { ReleaseNoteStatus, SignMode } from './contracts';
+import { signatureBlockers } from './domain';
 
 const uuid = z.string().uuid();
 
@@ -109,22 +110,31 @@ export type ReleaseNoteLine = {
 };
 
 /** What an issued note carries. The pictures are only ever in the PDF copy (`withPictures`). */
+export type ReleaseNoteSigner = {
+  signatoryId: string;
+  name: string;
+  title: string | null;
+  contactNumber?: string | null;
+  signatureJpegBase64: string | null;
+};
 export type ReleaseNoteAuthority = {
   signMode: SignMode;
-  signatory: {
-    signatoryId: string;
-    name: string;
-    title: string | null;
-    signatureJpegBase64: string | null;
-  } | null;
+  signatory: ReleaseNoteSigner | null;
+  /** The second signer, when the note carries two signatures. */
+  signatory2?: ReleaseNoteSigner | null;
   stamp: { stampJpegBase64: string | null } | null;
 };
+
+export type BoardMemberRow = { name: string; role: string | null; email: string | null };
 
 export type ReleaseNoteDetail = ReleaseNoteListRow & {
   revision: number;
   customerId: string | null;
   buyerAddress: string | null;
+  depotId: string | null;
   depotAttention: string | null;
+  /** Print the company letterhead (logo, details, board band). */
+  showLetterhead: boolean;
   validUntil: string | null;
   truckId: string | null;
   trailerReg: string | null;
@@ -136,8 +146,21 @@ export type ReleaseNoteDetail = ReleaseNoteListRow & {
   signMode: SignMode;
   signatoryId: string | null;
   signatoryName: string | null;
+  signatory2Id?: string | null;
+  signatory2Name?: string | null;
+  /** On a draft: whether each signer has approved their signature. */
+  signatureApprovals?: { first: boolean; second: boolean };
+  /** On a draft: which signature slots are the person viewing's own, so they can approve them. */
+  mySignerSlots?: (1 | 2)[];
+  /**
+   * On a draft with stored signatures: what would stop the person viewing from issuing it now. It uses the
+   * same rule as the issue step, so the owner's own signature never shows as waiting.
+   */
+  issueBlockers?: string[];
   applyStamp: boolean;
   letterhead: Record<string, string | null> | null;
+  /** The board list printed as a footer band; empty until the company sets one up. */
+  boardMembers: BoardMemberRow[];
   authority: ReleaseNoteAuthority | null;
   voidReason: string | null;
   lines: ReleaseNoteLine[];
@@ -155,6 +178,7 @@ export async function getReleaseNoteFromRequest(
 ): Promise<ReleaseNoteDetail> {
   const input = releaseNoteDetailQuerySchema.parse(rawInput);
   const context = await readReleaseNoteContext(request, input, actor);
+  const me = context.authority.membership.membershipId;
   return withTenantTransaction(context.authority.transaction, async (transaction) => {
     const docs = await transaction.execute<{
       id: string;
@@ -164,10 +188,13 @@ export async function getReleaseNoteFromRequest(
       doc_number: string | null;
       release_order_ref: string | null;
       customer_id: string | null;
-      buyer_name: string;
+      buyer_name: string | null;
       buyer_address: string | null;
+      depot_id: string | null;
       depot_name: string;
       depot_attention: string | null;
+      show_letterhead: boolean;
+      board_members: BoardMemberRow[] | null;
       issue_date: string;
       valid_until: string | null;
       truck_id: string | null;
@@ -183,29 +210,37 @@ export async function getReleaseNoteFromRequest(
       sign_mode: SignMode;
       signatory_id: string | null;
       signatory_name: string | null;
+      signatory2_id: string | null;
+      signatory2_name: string | null;
+      sig1_approved_by: string | null;
+      sig2_approved_by: string | null;
+      s1_membership: string | null;
+      s2_membership: string | null;
       apply_stamp: boolean;
       letterhead: Record<string, string | null> | null;
       authority: {
         signMode: SignMode;
-        signatory: {
-          signatoryId: string;
-          name: string;
-          title: string | null;
-          signatureJpegBase64: string | null;
-        } | null;
+        signatory: ReleaseNoteSigner | null;
+        signatory2?: ReleaseNoteSigner | null;
         stamp: { stampJpegBase64: string | null } | null;
       } | null;
       void_reason: string | null;
     }>(sql`
       select n.id, n.status, n.revision, n.version, n.doc_number, n.release_order_ref, n.customer_id,
-             n.buyer_name, n.buyer_address, n.depot_name, n.depot_attention, n.issue_date::text as issue_date,
+             n.buyer_name, n.buyer_address, n.depot_id, n.depot_name, n.depot_attention,
+             n.show_letterhead, n.board_members, n.issue_date::text as issue_date,
              n.valid_until::text as valid_until, n.truck_id, n.truck_reg, n.trailer_reg, n.transporter_name,
              n.driver_id, n.driver_name, n.driver_id_number, n.driver_phone,
              n.total_quantity::text as total_quantity, n.notes, n.sign_mode, n.signatory_id,
-             s.full_name as signatory_name, n.apply_stamp, n.letterhead, n.authority, n.void_reason
+             s.full_name as signatory_name, n.signatory2_id, s2.full_name as signatory2_name,
+             n.sig1_approved_by, n.sig2_approved_by,
+             s.membership_id as s1_membership, s2.membership_id as s2_membership,
+             n.apply_stamp, n.letterhead, n.authority, n.void_reason
       from app.release_notes n
       left join app.release_note_signatories s
         on s.tenant_id = n.tenant_id and s.id = n.signatory_id
+      left join app.release_note_signatories s2
+        on s2.tenant_id = n.tenant_id and s2.id = n.signatory2_id
       where n.tenant_id = ${context.tenantId} and n.legal_entity_id = ${context.legalEntityId}
         and n.id = ${input.documentId}
     `);
@@ -224,6 +259,15 @@ export async function getReleaseNoteFromRequest(
       where tenant_id = ${context.tenantId} and document_id = ${doc.id} and revision = ${doc.revision}
       order by line_no
     `);
+    // A draft shows the company's current board list; an issued note shows the one frozen at issue.
+    let boardMembers: BoardMemberRow[] = doc.board_members ?? [];
+    if (doc.status === 'DRAFT') {
+      const live = await transaction.execute<{ board_members: BoardMemberRow[] }>(sql`
+        select coalesce(board_members, '[]'::jsonb) as board_members from app.release_note_settings
+        where tenant_id = ${context.tenantId} and legal_entity_id = ${context.legalEntityId}
+      `);
+      boardMembers = live[0]?.board_members ?? [];
+    }
     const withPictures = options.withPictures === true;
     const authority: ReleaseNoteAuthority | null = doc.authority
       ? {
@@ -233,6 +277,14 @@ export async function getReleaseNoteFromRequest(
                 ...doc.authority.signatory,
                 signatureJpegBase64: withPictures
                   ? doc.authority.signatory.signatureJpegBase64
+                  : null,
+              }
+            : null,
+          signatory2: doc.authority.signatory2
+            ? {
+                ...doc.authority.signatory2,
+                signatureJpegBase64: withPictures
+                  ? doc.authority.signatory2.signatureJpegBase64
                   : null,
               }
             : null,
@@ -246,7 +298,7 @@ export async function getReleaseNoteFromRequest(
       status: doc.status,
       docNumber: doc.doc_number,
       releaseOrderRef: doc.release_order_ref,
-      buyerName: doc.buyer_name,
+      buyerName: doc.buyer_name ?? '',
       depotName: doc.depot_name,
       truckReg: doc.truck_reg,
       driverName: doc.driver_name,
@@ -256,7 +308,9 @@ export async function getReleaseNoteFromRequest(
       revision: Number(doc.revision),
       customerId: doc.customer_id,
       buyerAddress: doc.buyer_address,
+      depotId: doc.depot_id,
       depotAttention: doc.depot_attention,
+      showLetterhead: doc.show_letterhead,
       validUntil: doc.valid_until,
       truckId: doc.truck_id,
       trailerReg: doc.trailer_reg,
@@ -268,8 +322,52 @@ export async function getReleaseNoteFromRequest(
       signMode: doc.sign_mode,
       signatoryId: doc.signatory_id,
       signatoryName: doc.signatory_name,
+      signatory2Id: doc.signatory2_id,
+      signatory2Name: doc.signatory2_name,
+      signatureApprovals: {
+        first: doc.sig1_approved_by !== null && doc.sig1_approved_by === doc.s1_membership,
+        second: doc.sig2_approved_by !== null && doc.sig2_approved_by === doc.s2_membership,
+      },
+      issueBlockers:
+        doc.status === 'DRAFT' && doc.sign_mode === 'STORED'
+          ? signatureBlockers({
+              slots: [
+                ...(doc.signatory_id
+                  ? [
+                      {
+                        slot: 1 as const,
+                        name: doc.signatory_name ?? 'The first signer',
+                        membershipId: doc.s1_membership,
+                        approvedBy: doc.sig1_approved_by,
+                      },
+                    ]
+                  : []),
+                ...(doc.signatory2_id
+                  ? [
+                      {
+                        slot: 2 as const,
+                        name: doc.signatory2_name ?? 'The second signer',
+                        membershipId: doc.s2_membership,
+                        approvedBy: doc.sig2_approved_by,
+                      },
+                    ]
+                  : []),
+              ],
+              actorMembershipId: me,
+              issuerIsOwner: isPermissionGranted({
+                actor: context.authority.authorization,
+                permissionCode: 'release_note.authority.manage',
+                requestedScope: context.scope,
+              }),
+            })
+          : [],
+      mySignerSlots: [
+        ...(doc.s1_membership === me ? [1 as const] : []),
+        ...(doc.s2_membership === me ? [2 as const] : []),
+      ],
       applyStamp: doc.apply_stamp,
       letterhead: doc.letterhead,
+      boardMembers: doc.show_letterhead ? boardMembers : [],
       authority,
       voidReason: doc.void_reason,
       lines: lines.map((line) => ({
@@ -292,6 +390,12 @@ export type ReleaseNoteTruckRow = {
   status: 'ACTIVE' | 'INACTIVE';
   version: number;
 };
+export type ReleaseNoteDepotRow = {
+  depotId: string;
+  name: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  version: number;
+};
 export type ReleaseNoteDriverRow = {
   driverId: string;
   fullName: string;
@@ -304,6 +408,9 @@ export type ReleaseNoteSignatoryRow = {
   signatoryId: string;
   fullName: string;
   jobTitle: string | null;
+  contactNumber: string | null;
+  /** The login this person signs in with (so they can approve their own signature). */
+  membershipId: string | null;
   hasSignature: boolean;
   allowedAt: string | null;
   /** The picture, for the owner who manages signatures only. */
@@ -315,6 +422,9 @@ export type ReleaseNoteSettingsView = {
   settingsId: string | null;
   version: number | null;
   numberPrefix: string;
+  /** The "Attention" line pre-filled on each new note. */
+  defaultAttention: string | null;
+  boardMembers: BoardMemberRow[];
   hasStamp: boolean;
   stampAllowedAt: string | null;
   /** The picture, for the owner who manages the stamp only. */
@@ -322,8 +432,11 @@ export type ReleaseNoteSettingsView = {
 };
 export type ReleaseNoteRegister = {
   trucks: ReleaseNoteTruckRow[];
+  depots: ReleaseNoteDepotRow[];
   drivers: ReleaseNoteDriverRow[];
   signatories: ReleaseNoteSignatoryRow[];
+  /** Staff who could be linked to a signer. Owners only; empty for everyone else. */
+  logins: { membershipId: string; name: string }[];
   settings: ReleaseNoteSettingsView;
 };
 
@@ -387,6 +500,15 @@ export async function getReleaseNoteRegisterFromRequest(
       select id, truck_reg, trailer_reg, transporter_name, status, version
       from app.release_note_trucks where ${scope} order by truck_reg limit 500
     `);
+    const depots = await transaction.execute<{
+      id: string;
+      name: string;
+      status: 'ACTIVE' | 'INACTIVE';
+      version: number;
+    }>(sql`
+      select id, name, status, version from app.release_note_depots
+      where ${scope} order by name limit 200
+    `);
     const drivers = await transaction.execute<{
       id: string;
       full_name: string;
@@ -402,26 +524,41 @@ export async function getReleaseNoteRegisterFromRequest(
       id: string;
       full_name: string;
       job_title: string | null;
+      contact_number: string | null;
+      membership_id: string | null;
       has_signature: boolean;
       allowed_at: string | null;
       signature_jpeg_base64: string | null;
       status: 'ACTIVE' | 'INACTIVE';
       version: number;
     }>(sql`
-      select id, full_name, job_title, (signature_jpeg_base64 is not null) as has_signature,
+      select id, full_name, job_title, contact_number, membership_id,
+             (signature_jpeg_base64 is not null) as has_signature,
              signature_authorised_at::text as allowed_at,
              ${owner ? sql`signature_jpeg_base64` : sql`null::text`} as signature_jpeg_base64, status, version
       from app.release_note_signatories where ${scope} order by full_name limit 200
     `);
+    const logins = owner
+      ? await transaction.execute<{ id: string; name: string }>(sql`
+          select m.id, u.name
+          from app.memberships m join app.users u on u.id = m.identity_id
+          where m.tenant_id = ${context.tenantId} and m.removed_at is null and m.status = 'ACTIVE'
+          order by u.name limit 300
+        `)
+      : [];
     const settings = await transaction.execute<{
       id: string;
       version: number;
       number_prefix: string;
+      default_attention: string | null;
+      board_members: BoardMemberRow[];
       has_stamp: boolean;
       allowed_at: string | null;
       stamp_jpeg_base64: string | null;
     }>(sql`
-      select id, version, number_prefix, (stamp_jpeg_base64 is not null) as has_stamp,
+      select id, version, number_prefix, default_attention,
+             coalesce(board_members, '[]'::jsonb) as board_members,
+             (stamp_jpeg_base64 is not null) as has_stamp,
              stamp_authorised_at::text as allowed_at,
              ${owner ? sql`stamp_jpeg_base64` : sql`null::text`} as stamp_jpeg_base64
       from app.release_note_settings where ${scope}
@@ -436,6 +573,12 @@ export async function getReleaseNoteRegisterFromRequest(
         status: t.status,
         version: Number(t.version),
       })),
+      depots: depots.map((d) => ({
+        depotId: d.id,
+        name: d.name,
+        status: d.status,
+        version: Number(d.version),
+      })),
       drivers: drivers.map((d) => ({
         driverId: d.id,
         fullName: d.full_name,
@@ -448,16 +591,21 @@ export async function getReleaseNoteRegisterFromRequest(
         signatoryId: s.id,
         fullName: s.full_name,
         jobTitle: s.job_title,
+        contactNumber: s.contact_number,
+        membershipId: s.membership_id,
         hasSignature: s.has_signature === true,
         allowedAt: s.allowed_at,
         signatureJpegBase64: s.signature_jpeg_base64,
         status: s.status,
         version: Number(s.version),
       })),
+      logins: logins.map((l) => ({ membershipId: l.id, name: l.name })),
       settings: {
         settingsId: row?.id ?? null,
         version: row ? Number(row.version) : null,
         numberPrefix: row?.number_prefix ?? 'RN',
+        defaultAttention: row?.default_attention ?? null,
+        boardMembers: row?.board_members ?? [],
         hasStamp: row?.has_stamp === true,
         stampAllowedAt: row?.allowed_at ?? null,
         stampJpegBase64: row?.stamp_jpeg_base64 ?? null,

@@ -58,12 +58,29 @@ export const releaseNoteLineSchema = z.object({
 });
 export type ReleaseNoteLineInput = z.infer<typeof releaseNoteLineSchema>;
 
+export const MAX_BOARD_MEMBERS = 9;
+export const boardMemberSchema = z.object({
+  name: text(120).min(1),
+  role: optionalText(120),
+  email: text(200)
+    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address')
+    .or(z.literal(''))
+    .transform((value) => (value === '' ? null : value))
+    .nullable()
+    .optional(),
+});
+export type BoardMemberInput = z.infer<typeof boardMemberSchema>;
+
 export const saveReleaseNoteSettingsSchema = z.object({
   commandType: z.literal('SaveReleaseNoteSettings'),
   tenantId: uuid,
   legalEntityId: uuid,
   expectedVersion: version.optional(),
   numberPrefix: prefix.default('RN'),
+  /** The "Attention" line pre-filled on each new note. Leave out to keep; empty clears it. */
+  defaultAttention: optionalText(200),
+  /** Printed at the foot of the letterhead. Leave out to keep; a list replaces it. */
+  boardMembers: z.array(boardMemberSchema).max(MAX_BOARD_MEMBERS).optional(),
 });
 
 /** Owner only. `null` removes the stamp; loading one records who allowed it and when. */
@@ -84,6 +101,10 @@ export const saveReleaseNoteSignatorySchema = z.object({
   expectedVersion: version.optional(),
   fullName: text(120).min(1),
   jobTitle: optionalText(120),
+  /** Printed under this person's signature as "Authorised signatory contact". Leave out to keep. */
+  contactNumber: optionalText(40),
+  /** The login this person signs in with, so they can approve their own signature. Leave out to keep. */
+  membershipId: uuid.nullable().optional(),
   /** Leave out to keep what is stored; `null` removes the signature. */
   signatureJpegBase64: jpegBase64.nullable().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
@@ -99,6 +120,24 @@ export const saveReleaseNoteTruckSchema = z.object({
   trailerReg: optionalText(30),
   transporterName: optionalText(120),
   status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
+});
+
+/** A depot fuel is collected from, such as Msasa or Feruka. */
+export const saveReleaseNoteDepotSchema = z.object({
+  commandType: z.literal('SaveReleaseNoteDepot'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  depotId: uuid.optional(),
+  expectedVersion: version.optional(),
+  name: text(200).min(1),
+  status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
+});
+
+/** One tap in setup: adds Msasa and Feruka when they are not there yet. */
+export const seedReleaseNoteDepotsSchema = z.object({
+  commandType: z.literal('SeedReleaseNoteDepots'),
+  tenantId: uuid,
+  legalEntityId: uuid,
 });
 
 export const saveReleaseNoteDriverSchema = z.object({
@@ -123,12 +162,18 @@ export const saveReleaseNoteDraftSchema = z.object({
   /** The company's own release-order number, such as T-00545. Separate from our note number. */
   releaseOrderRef: optionalText(60),
   customerId: uuid.nullable().optional(),
-  /** Who the fuel is released to. */
-  buyerName: text(200).min(1),
+  /** Old notes only: the buyer is no longer asked for. */
+  buyerName: optionalText(200),
   buyerAddress: optionalText(500),
+  /** A saved depot, or leave out and type the name (the "Other" choice). */
+  depotId: uuid.nullable().optional(),
   depotName: text(200).min(1),
-  /** The person at the depot the note is addressed to. */
+  /** The "Attention" line: who at the depot the note is addressed to. */
   depotAttention: optionalText(200),
+  /** Save a typed depot so it can be picked next time. */
+  rememberDepot: z.boolean().default(false),
+  /** Print the company letterhead (logo, details, board band). On unless switched off. */
+  showLetterhead: z.boolean().default(true),
   issueDate: date,
   validUntil: date.nullable().optional(),
   /** A saved truck, or leave out and type the registration. */
@@ -147,8 +192,19 @@ export const saveReleaseNoteDraftSchema = z.object({
   /** HAND leaves blank signature lines to sign on paper; STORED uses a signatory's stored signature. */
   signMode: z.enum(SIGN_MODES).default('HAND'),
   signatoryId: uuid.nullable().optional(),
+  /** A second signer. Each signer approves their own signature before the note is issued. */
+  signatory2Id: uuid.nullable().optional(),
   applyStamp: z.boolean().default(false),
   lines: z.array(releaseNoteLineSchema).min(1).max(MAX_RELEASE_NOTE_LINES),
+});
+
+/** A signer approves (or withdraws) their own signature on a draft, in their own login. */
+export const approveReleaseNoteSignatureSchema = z.object({
+  commandType: z.literal('ApproveReleaseNoteSignature'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  documentId: uuid,
+  approve: z.boolean().default(true),
 });
 
 export const issueReleaseNoteSchema = z.object({
@@ -173,8 +229,11 @@ export const RELEASE_NOTE_COMMAND_SCHEMAS = {
   SetReleaseNoteStamp: setReleaseNoteStampSchema,
   SaveReleaseNoteSignatory: saveReleaseNoteSignatorySchema,
   SaveReleaseNoteTruck: saveReleaseNoteTruckSchema,
+  SaveReleaseNoteDepot: saveReleaseNoteDepotSchema,
+  SeedReleaseNoteDepots: seedReleaseNoteDepotsSchema,
   SaveReleaseNoteDriver: saveReleaseNoteDriverSchema,
   SaveReleaseNoteDraft: saveReleaseNoteDraftSchema,
+  ApproveReleaseNoteSignature: approveReleaseNoteSignatureSchema,
   IssueReleaseNote: issueReleaseNoteSchema,
   VoidReleaseNote: voidReleaseNoteSchema,
 } as const;
@@ -209,6 +268,14 @@ export const RELEASE_NOTE_COMMAND_POLICY: Record<
     permissionCode: 'release_note.truck.manage',
     auditActionCode: 'RELEASE_NOTE.TRUCK_SAVED',
   },
+  SaveReleaseNoteDepot: {
+    permissionCode: 'release_note.truck.manage',
+    auditActionCode: 'RELEASE_NOTE.DEPOT_SAVED',
+  },
+  SeedReleaseNoteDepots: {
+    permissionCode: 'release_note.truck.manage',
+    auditActionCode: 'RELEASE_NOTE.DEPOTS_SEEDED',
+  },
   SaveReleaseNoteDriver: {
     permissionCode: 'release_note.truck.manage',
     auditActionCode: 'RELEASE_NOTE.DRIVER_SAVED',
@@ -216,6 +283,12 @@ export const RELEASE_NOTE_COMMAND_POLICY: Record<
   SaveReleaseNoteDraft: {
     permissionCode: 'release_note.create',
     auditActionCode: 'RELEASE_NOTE.DRAFT_SAVED',
+  },
+  // Needs release_note.sign (with a fresh identity check); the command itself only lets a person
+  // approve the signature that is theirs.
+  ApproveReleaseNoteSignature: {
+    permissionCode: 'release_note.sign',
+    auditActionCode: 'RELEASE_NOTE.SIGNATURE_APPROVED',
   },
   // Issuing a note that carries the stamp or a stored signature also needs release_note.sign,
   // checked inside the command (see persistence).

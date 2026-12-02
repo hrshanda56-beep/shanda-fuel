@@ -3,13 +3,15 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AppError } from '../../platform/errors';
-import { authorize } from '../../platform/security/permissions';
+import { authorize, isPermissionGranted } from '../../platform/security/permissions';
 import type { ReleaseNoteContext, ReleaseNoteTransaction } from './application';
 import type { ReleaseNoteCommandInput, ReleaseNoteLineInput } from './contracts';
 import {
   assertSignatureChoice,
   formatReleaseNoteNumber,
   needsSignAuthority,
+  signatureBlockers,
+  type SignerSlot,
   totalQuantity,
   truckKey,
 } from './domain';
@@ -37,18 +39,33 @@ type SettingsRow = {
   stamp_jpeg_base64: string | null;
   stamp_authorised_by: string | null;
   stamp_authorised_at: string | null;
+  default_attention: string | null;
+  board_members: BoardMember[];
   version: number;
 };
+
+type BoardMember = { name: string; role: string | null; email: string | null };
 
 async function loadSettings(tx: Tx, ctx: Ctx, lock = false): Promise<SettingsRow | undefined> {
   const rows = await tx.execute<SettingsRow>(sql`
     select id, number_prefix, stamp_jpeg_base64, stamp_authorised_by,
-           stamp_authorised_at::text as stamp_authorised_at, version
+           stamp_authorised_at::text as stamp_authorised_at, default_attention,
+           coalesce(board_members, '[]'::jsonb) as board_members, version
     from app.release_note_settings
     where tenant_id = ${ctx.tenantId} and legal_entity_id = ${ctx.legalEntityId}
     ${lock ? sql`for update` : sql``}
   `);
   return rows[0];
+}
+
+function cleanBoard(
+  members: ReleaseNoteCommandInput<'SaveReleaseNoteSettings'>['boardMembers'],
+): BoardMember[] {
+  return (members ?? []).map((member) => ({
+    name: member.name,
+    role: member.role ?? null,
+    email: member.email ?? null,
+  }));
 }
 
 export async function saveReleaseNoteSettingsInTransaction(
@@ -60,14 +77,25 @@ export async function saveReleaseNoteSettingsInTransaction(
   if (!existing) {
     const settingsId = randomUUID();
     await tx.execute(sql`
-      insert into app.release_note_settings (id, tenant_id, legal_entity_id, number_prefix, version, updated_by)
-      values (${settingsId}, ${ctx.tenantId}, ${ctx.legalEntityId}, ${input.numberPrefix}, 0, ${actorId(ctx)})
+      insert into app.release_note_settings (
+        id, tenant_id, legal_entity_id, number_prefix, default_attention, board_members, version, updated_by
+      ) values (
+        ${settingsId}, ${ctx.tenantId}, ${ctx.legalEntityId}, ${input.numberPrefix},
+        ${input.defaultAttention ?? null}, ${JSON.stringify(cleanBoard(input.boardMembers))}::jsonb,
+        0, ${actorId(ctx)}
+      )
     `);
     return { settingsId, version: 0 };
   }
   assertVersion(existing.version, input.expectedVersion, 'The release note settings');
+  // Leaving a field out keeps what is stored; an empty attention clears it and a list replaces the board.
+  const attention =
+    input.defaultAttention === undefined ? existing.default_attention : input.defaultAttention;
+  const board =
+    input.boardMembers === undefined ? existing.board_members : cleanBoard(input.boardMembers);
   await tx.execute(sql`
     update app.release_note_settings set number_prefix = ${input.numberPrefix},
+      default_attention = ${attention}, board_members = ${JSON.stringify(board)}::jsonb,
       version = version + 1, updated_by = ${actorId(ctx)}, updated_at = now()
     where tenant_id = ${ctx.tenantId} and id = ${existing.id}
   `);
@@ -110,6 +138,8 @@ type SignatoryRow = {
   id: string;
   full_name: string;
   job_title: string | null;
+  contact_number: string | null;
+  membership_id: string | null;
   signature_jpeg_base64: string | null;
   signature_authorised_by: string | null;
   signature_authorised_at: string | null;
@@ -119,13 +149,36 @@ type SignatoryRow = {
 
 async function loadSignatory(tx: Tx, ctx: Ctx, id: string, lock = false) {
   const rows = await tx.execute<SignatoryRow>(sql`
-    select id, full_name, job_title, signature_jpeg_base64, signature_authorised_by,
+    select id, full_name, job_title, contact_number, membership_id, signature_jpeg_base64,
+           signature_authorised_by,
            signature_authorised_at::text as signature_authorised_at, status, version
     from app.release_note_signatories
     where tenant_id = ${ctx.tenantId} and legal_entity_id = ${ctx.legalEntityId} and id = ${id}
     ${lock ? sql`for update` : sql``}
   `);
   return rows[0];
+}
+
+/** A login can be linked to one signer per company, and must be a live member of this organisation. */
+async function assertLoginLinkable(
+  tx: Tx,
+  ctx: Ctx,
+  membershipId: string | null | undefined,
+  signatoryId: string | undefined,
+) {
+  if (!membershipId) return;
+  const member = await tx.execute<{ id: string }>(sql`
+    select id from app.memberships
+    where tenant_id = ${ctx.tenantId} and id = ${membershipId} and removed_at is null and status = 'ACTIVE'
+  `);
+  if (!member[0]) throw new AppError('NOT_FOUND', 'That person was not found among your staff');
+  const taken = await tx.execute<{ id: string }>(sql`
+    select id from app.release_note_signatories
+    where tenant_id = ${ctx.tenantId} and legal_entity_id = ${ctx.legalEntityId}
+      and membership_id = ${membershipId}
+      ${signatoryId ? sql`and id <> ${signatoryId}` : sql``}
+  `);
+  if (taken[0]) throw new AppError('CONFLICT', 'That login is already linked to another signer');
 }
 
 export async function saveReleaseNoteSignatoryInTransaction(
@@ -140,16 +193,18 @@ export async function saveReleaseNoteSignatoryInTransaction(
       ${input.signatoryId ? sql`and id <> ${input.signatoryId}` : sql``}
   `);
   if (dupes[0]) throw new AppError('CONFLICT', 'A signatory with that name is already saved');
+  await assertLoginLinkable(tx, ctx, input.membershipId, input.signatoryId);
   if (!input.signatoryId) {
     const signatoryId = randomUUID();
     const signature = input.signatureJpegBase64 ?? null;
     await tx.execute(sql`
       insert into app.release_note_signatories (
-        id, tenant_id, legal_entity_id, full_name, job_title, signature_jpeg_base64,
-        signature_authorised_by, signature_authorised_at, status, version, created_by, updated_by
+        id, tenant_id, legal_entity_id, full_name, job_title, contact_number, membership_id,
+        signature_jpeg_base64, signature_authorised_by, signature_authorised_at, status, version,
+        created_by, updated_by
       ) values (
         ${signatoryId}, ${ctx.tenantId}, ${ctx.legalEntityId}, ${input.fullName}, ${input.jobTitle ?? null},
-        ${signature}, ${signature ? actorId(ctx) : null}, ${signature ? sql`now()` : null},
+        ${input.contactNumber ?? null}, ${input.membershipId ?? null}, ${signature}, ${signature ? actorId(ctx) : null}, ${signature ? sql`now()` : null},
         ${input.status}, 0, ${actorId(ctx)}, ${actorId(ctx)}
       )
     `);
@@ -165,6 +220,8 @@ export async function saveReleaseNoteSignatoryInTransaction(
   await tx.execute(sql`
     update app.release_note_signatories set
       full_name = ${input.fullName}, job_title = ${input.jobTitle ?? null},
+      contact_number = ${input.contactNumber === undefined ? current.contact_number : input.contactNumber},
+      membership_id = ${input.membershipId === undefined ? current.membership_id : input.membershipId},
       signature_jpeg_base64 = ${signature},
       signature_authorised_by = ${changed ? (signature ? actorId(ctx) : null) : current.signature_authorised_by},
       signature_authorised_at = ${changed ? (signature ? sql`now()` : null) : current.signature_authorised_at},
@@ -253,6 +310,99 @@ export async function saveReleaseNoteTruckInTransaction(
   return { truckId: current.id, version: current.version + 1 };
 }
 
+type DepotRow = {
+  id: string;
+  name: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  version: number;
+};
+
+async function findDepotByName(tx: Tx, ctx: Ctx, name: string): Promise<DepotRow | undefined> {
+  const rows = await tx.execute<DepotRow>(sql`
+    select id, name, status, version from app.release_note_depots
+    where tenant_id = ${ctx.tenantId} and legal_entity_id = ${ctx.legalEntityId}
+      and lower(btrim(name)) = lower(btrim(${name}))
+  `);
+  return rows[0];
+}
+
+async function loadDepot(
+  tx: Tx,
+  ctx: Ctx,
+  id: string,
+  lock = false,
+): Promise<DepotRow | undefined> {
+  const rows = await tx.execute<DepotRow>(sql`
+    select id, name, status, version from app.release_note_depots
+    where tenant_id = ${ctx.tenantId} and legal_entity_id = ${ctx.legalEntityId} and id = ${id}
+    ${lock ? sql`for update` : sql``}
+  `);
+  return rows[0];
+}
+
+export async function saveReleaseNoteDepotInTransaction(
+  tx: Tx,
+  ctx: Ctx,
+  input: ReleaseNoteCommandInput<'SaveReleaseNoteDepot'>,
+) {
+  const same = await findDepotByName(tx, ctx, input.name);
+  if (same && same.id !== input.depotId) {
+    throw new AppError('CONFLICT', 'That depot is already saved');
+  }
+  if (!input.depotId) {
+    const depotId = randomUUID();
+    await tx.execute(sql`
+      insert into app.release_note_depots (
+        id, tenant_id, legal_entity_id, name, status, version, created_by, updated_by
+      ) values (
+        ${depotId}, ${ctx.tenantId}, ${ctx.legalEntityId}, ${input.name}, ${input.status}, 0,
+        ${actorId(ctx)}, ${actorId(ctx)}
+      )
+    `);
+    return { depotId, version: 0 };
+  }
+  const current = await loadDepot(tx, ctx, input.depotId, true);
+  if (!current) throw new AppError('NOT_FOUND', 'That depot was not found');
+  assertVersion(current.version, input.expectedVersion, 'The depot');
+  await tx.execute(sql`
+    update app.release_note_depots set name = ${input.name}, status = ${input.status},
+      version = version + 1, updated_by = ${actorId(ctx)}, updated_at = now()
+    where tenant_id = ${ctx.tenantId} and id = ${current.id}
+  `);
+  return { depotId: current.id, version: current.version + 1 };
+}
+
+const STARTER_DEPOTS = ['Msasa', 'Feruka'] as const;
+
+/** Adds Msasa and Feruka when missing. Safe to repeat: a depot already there is left alone. */
+export async function seedReleaseNoteDepotsInTransaction(
+  tx: Tx,
+  ctx: Ctx,
+  _input: ReleaseNoteCommandInput<'SeedReleaseNoteDepots'>,
+) {
+  const added: string[] = [];
+  let firstDepotId: string | null = null;
+  for (const name of STARTER_DEPOTS) {
+    const existing = await findDepotByName(tx, ctx, name);
+    if (existing) {
+      firstDepotId ??= existing.id;
+      continue;
+    }
+    const depotId = randomUUID();
+    firstDepotId ??= depotId;
+    await tx.execute(sql`
+      insert into app.release_note_depots (
+        id, tenant_id, legal_entity_id, name, status, version, created_by, updated_by
+      ) values (
+        ${depotId}, ${ctx.tenantId}, ${ctx.legalEntityId}, ${name}, 'ACTIVE', 0,
+        ${actorId(ctx)}, ${actorId(ctx)}
+      )
+    `);
+    added.push(name);
+  }
+  return { added, firstDepotId };
+}
+
 type DriverRow = {
   id: string;
   full_name: string;
@@ -339,13 +489,18 @@ type NoteRow = {
   issue_date: string;
   sign_mode: 'HAND' | 'STORED';
   signatory_id: string | null;
+  signatory2_id: string | null;
+  sig1_approved_by: string | null;
+  sig2_approved_by: string | null;
   apply_stamp: boolean;
+  show_letterhead: boolean;
 };
 
 async function lockNote(tx: Tx, ctx: Ctx, documentId: string): Promise<NoteRow> {
   const rows = await tx.execute<NoteRow>(sql`
     select id, status, revision, version, doc_number, issue_date::text as issue_date,
-           sign_mode, signatory_id, apply_stamp
+           sign_mode, signatory_id, signatory2_id, sig1_approved_by, sig2_approved_by,
+           apply_stamp, show_letterhead
     from app.release_notes
     where tenant_id = ${ctx.tenantId} and legal_entity_id = ${ctx.legalEntityId} and id = ${documentId}
     for update
@@ -474,6 +629,38 @@ async function resolveTruckAndDriver(
   return { truck, driver };
 }
 
+/** The depot as it will be printed: a saved one is copied from the register, "Other" is typed. */
+async function resolveDepot(
+  tx: Tx,
+  ctx: Ctx,
+  input: ReleaseNoteCommandInput<'SaveReleaseNoteDraft'>,
+): Promise<{ id: string | null; name: string }> {
+  if (input.depotId) {
+    const saved = await loadDepot(tx, ctx, input.depotId);
+    if (!saved) throw new AppError('NOT_FOUND', 'That depot was not found');
+    if (saved.status !== 'ACTIVE') {
+      throw new AppError('INVARIANT_VIOLATION', 'That depot is no longer in use');
+    }
+    return { id: saved.id, name: saved.name };
+  }
+  const existing = await findDepotByName(tx, ctx, input.depotName);
+  if (existing?.status === 'INACTIVE') {
+    throw new AppError('INVARIANT_VIOLATION', 'That depot is no longer in use');
+  }
+  if (existing) return { id: existing.id, name: existing.name };
+  if (!input.rememberDepot) return { id: null, name: input.depotName };
+  const depotId = randomUUID();
+  await tx.execute(sql`
+    insert into app.release_note_depots (
+      id, tenant_id, legal_entity_id, name, status, version, created_by, updated_by
+    ) values (
+      ${depotId}, ${ctx.tenantId}, ${ctx.legalEntityId}, ${input.depotName}, 'ACTIVE', 0,
+      ${actorId(ctx)}, ${actorId(ctx)}
+    )
+  `);
+  return { id: depotId, name: input.depotName };
+}
+
 export async function saveReleaseNoteDraftInTransaction(
   tx: Tx,
   ctx: Ctx,
@@ -485,43 +672,48 @@ export async function saveReleaseNoteDraftInTransaction(
   const choice = {
     signMode: input.signMode,
     signatoryId: input.signatoryId,
+    signatory2Id: input.signatory2Id,
     applyStamp: input.applyStamp,
   };
   assertSignatureChoice(choice);
   await assertCustomerInCompany(tx, ctx, input.customerId);
   await assertProducts(tx, ctx, input.lines);
-  if (input.signatoryId) {
-    const signatory = await loadSignatory(tx, ctx, input.signatoryId);
+  for (const id of [input.signatoryId, input.signatory2Id]) {
+    if (!id) continue;
+    const signatory = await loadSignatory(tx, ctx, id);
     if (!signatory || signatory.status !== 'ACTIVE') {
       throw new AppError('NOT_FOUND', 'That signatory was not found');
     }
   }
   const { truck, driver } = await resolveTruckAndDriver(tx, ctx, input);
+  const depot = await resolveDepot(tx, ctx, input);
   const quantity = totalQuantity(input.lines.map((line) => line.quantity));
   const values = {
     releaseOrderRef: input.releaseOrderRef ?? null,
     customerId: input.customerId ?? null,
+    buyerName: input.buyerName ?? null,
     buyerAddress: input.buyerAddress ?? null,
     depotAttention: input.depotAttention ?? null,
     validUntil: input.validUntil ?? null,
     notes: input.notes ?? null,
     signatoryId: input.signMode === 'STORED' ? (input.signatoryId ?? null) : null,
+    signatory2Id: input.signMode === 'STORED' ? (input.signatory2Id ?? null) : null,
   };
   if (!input.documentId) {
     const documentId = randomUUID();
     await tx.execute(sql`
       insert into app.release_notes (
         id, tenant_id, legal_entity_id, status, revision, release_order_ref, customer_id, buyer_name,
-        buyer_address, depot_name, depot_attention, issue_date, valid_until, truck_id, truck_reg,
+        buyer_address, depot_id, depot_name, depot_attention, show_letterhead, issue_date, valid_until, truck_id, truck_reg,
         trailer_reg, transporter_name, driver_id, driver_name, driver_id_number, driver_phone,
-        total_quantity, notes, sign_mode, signatory_id, apply_stamp, version, created_by, updated_by
+        total_quantity, notes, sign_mode, signatory_id, signatory2_id, apply_stamp, version, created_by, updated_by
       ) values (
         ${documentId}, ${ctx.tenantId}, ${ctx.legalEntityId}, 'DRAFT', 1, ${values.releaseOrderRef},
-        ${values.customerId}, ${input.buyerName}, ${values.buyerAddress}, ${input.depotName},
-        ${values.depotAttention}, ${input.issueDate}, ${values.validUntil}, ${truck.id}, ${truck.reg},
+        ${values.customerId}, ${values.buyerName}, ${values.buyerAddress}, ${depot.id}, ${depot.name},
+        ${values.depotAttention}, ${input.showLetterhead}, ${input.issueDate}, ${values.validUntil}, ${truck.id}, ${truck.reg},
         ${truck.trailer}, ${truck.transporter}, ${driver.id}, ${driver.name}, ${driver.idNumber},
         ${driver.phone}, ${quantity}, ${values.notes}, ${input.signMode}, ${values.signatoryId},
-        ${input.applyStamp}, 0, ${actorId(ctx)}, ${actorId(ctx)}
+        ${values.signatory2Id}, ${input.applyStamp}, 0, ${actorId(ctx)}, ${actorId(ctx)}
       )
     `);
     await insertLines(tx, ctx, documentId, 1, input.lines);
@@ -539,12 +731,15 @@ export async function saveReleaseNoteDraftInTransaction(
   await tx.execute(sql`
     update app.release_notes set
       revision = ${revision}, release_order_ref = ${values.releaseOrderRef}, customer_id = ${values.customerId},
-      buyer_name = ${input.buyerName}, buyer_address = ${values.buyerAddress}, depot_name = ${input.depotName},
-      depot_attention = ${values.depotAttention}, issue_date = ${input.issueDate}, valid_until = ${values.validUntil},
+      buyer_name = ${values.buyerName}, buyer_address = ${values.buyerAddress}, depot_id = ${depot.id},
+      depot_name = ${depot.name}, depot_attention = ${values.depotAttention},
+      show_letterhead = ${input.showLetterhead}, issue_date = ${input.issueDate}, valid_until = ${values.validUntil},
       truck_id = ${truck.id}, truck_reg = ${truck.reg}, trailer_reg = ${truck.trailer},
       transporter_name = ${truck.transporter}, driver_id = ${driver.id}, driver_name = ${driver.name},
       driver_id_number = ${driver.idNumber}, driver_phone = ${driver.phone}, total_quantity = ${quantity},
       notes = ${values.notes}, sign_mode = ${input.signMode}, signatory_id = ${values.signatoryId},
+      signatory2_id = ${values.signatory2Id},
+      sig1_approved_by = null, sig1_approved_at = null, sig2_approved_by = null, sig2_approved_at = null,
       apply_stamp = ${input.applyStamp}, version = version + 1, updated_by = ${actorId(ctx)}, updated_at = now()
     where tenant_id = ${ctx.tenantId} and id = ${current.id}
   `);
@@ -630,6 +825,7 @@ export async function issueReleaseNoteInTransaction(
   const choice = {
     signMode: current.sign_mode,
     signatoryId: current.signatory_id,
+    signatory2Id: current.signatory2_id,
     applyStamp: current.apply_stamp,
   };
   assertSignatureChoice(choice);
@@ -649,25 +845,56 @@ export async function issueReleaseNoteInTransaction(
       requestedScope: ctx.scope,
     });
     let signatory: Record<string, unknown> | null = null;
+    let signatory2: Record<string, unknown> | null = null;
     if (choice.signMode === 'STORED') {
-      const person = await loadSignatory(tx, ctx, choice.signatoryId!);
-      if (!person || person.status !== 'ACTIVE') {
-        throw new AppError('INVARIANT_VIOLATION', 'The chosen signatory is no longer in use');
+      const slots: SignerSlot[] = [];
+      const snapshots: Record<string, unknown>[] = [];
+      const picks = [
+        { slot: 1 as const, id: choice.signatoryId!, approvedBy: current.sig1_approved_by },
+        ...(choice.signatory2Id
+          ? [{ slot: 2 as const, id: choice.signatory2Id, approvedBy: current.sig2_approved_by }]
+          : []),
+      ];
+      for (const pick of picks) {
+        const person = await loadSignatory(tx, ctx, pick.id);
+        if (!person || person.status !== 'ACTIVE') {
+          throw new AppError('INVARIANT_VIOLATION', 'The chosen signatory is no longer in use');
+        }
+        if (!person.signature_jpeg_base64 || !person.signature_authorised_by) {
+          throw new AppError(
+            'INVARIANT_VIOLATION',
+            `${person.full_name} has no signature on file that the owner has allowed`,
+          );
+        }
+        slots.push({
+          slot: pick.slot,
+          name: person.full_name,
+          membershipId: person.membership_id,
+          approvedBy: pick.approvedBy,
+        });
+        snapshots.push({
+          signatoryId: person.id,
+          name: person.full_name,
+          title: person.job_title,
+          contactNumber: person.contact_number,
+          signatureJpegBase64: person.signature_jpeg_base64,
+          allowedBy: person.signature_authorised_by,
+          allowedAt: person.signature_authorised_at,
+          approvedBy: pick.approvedBy,
+        });
       }
-      if (!person.signature_jpeg_base64 || !person.signature_authorised_by) {
-        throw new AppError(
-          'INVARIANT_VIOLATION',
-          'That person has no signature on file that the owner has allowed',
-        );
-      }
-      signatory = {
-        signatoryId: person.id,
-        name: person.full_name,
-        title: person.job_title,
-        signatureJpegBase64: person.signature_jpeg_base64,
-        allowedBy: person.signature_authorised_by,
-        allowedAt: person.signature_authorised_at,
-      };
+      const blockers = signatureBlockers({
+        slots,
+        actorMembershipId: actorId(ctx),
+        issuerIsOwner: isPermissionGranted({
+          actor: ctx.authority.authorization,
+          permissionCode: 'release_note.authority.manage',
+          requestedScope: ctx.scope,
+        }),
+      });
+      if (blockers[0]) throw new AppError('INVARIANT_VIOLATION', blockers.join('. '));
+      signatory = snapshots[0] ?? null;
+      signatory2 = snapshots[1] ?? null;
     }
     let stamp: Record<string, unknown> | null = null;
     if (choice.applyStamp) {
@@ -687,6 +914,7 @@ export async function issueReleaseNoteInTransaction(
     authority = {
       signMode: choice.signMode,
       signatory,
+      signatory2,
       stamp,
       appliedBy: actorId(ctx),
     };
@@ -701,12 +929,14 @@ export async function issueReleaseNoteInTransaction(
   }
   const profile = await requireProfile(tx, ctx);
   const settings = await loadSettings(tx, ctx);
+  const boardMembers = current.show_letterhead ? (settings?.board_members ?? []) : [];
   const year = Number(current.issue_date.slice(0, 4));
   const { sequence, number } = await takeNumber(tx, ctx, settings?.number_prefix ?? 'RN', year);
   await tx.execute(sql`
     update app.release_notes set
       status = 'ISSUED', doc_year = ${year}, doc_seq = ${sequence}, doc_number = ${number},
       letterhead = ${JSON.stringify(letterheadSnapshot(profile))}::jsonb,
+      board_members = ${JSON.stringify(boardMembers)}::jsonb,
       authority = ${JSON.stringify(authority)}::jsonb,
       issued_at = now(), issued_by = ${actorId(ctx)}, version = version + 1,
       updated_by = ${actorId(ctx)}, updated_at = now()
@@ -720,7 +950,57 @@ export async function issueReleaseNoteInTransaction(
     version: current.version + 1,
     signMode: choice.signMode,
     signatoryId: choice.signMode === 'STORED' ? choice.signatoryId : null,
+    signatory2Id: choice.signMode === 'STORED' ? (choice.signatory2Id ?? null) : null,
     stampApplied: choice.applyStamp,
+  };
+}
+
+/**
+ * A signer approves (or withdraws) the signature that is theirs, in their own login. Nobody can
+ * approve for another person: the signer's linked login must be the one acting. Any edit to the
+ * draft clears approvals, so a signer only ever approves the note as it stands.
+ */
+export async function approveReleaseNoteSignatureInTransaction(
+  tx: Tx,
+  ctx: Ctx,
+  input: ReleaseNoteCommandInput<'ApproveReleaseNoteSignature'>,
+) {
+  const current = await lockNote(tx, ctx, input.documentId);
+  if (current.status !== 'DRAFT') {
+    throw new AppError('INVARIANT_VIOLATION', 'Only a draft can be approved for signing');
+  }
+  if (current.sign_mode !== 'STORED') {
+    throw new AppError(
+      'INVARIANT_VIOLATION',
+      'This note is signed by hand, so there is nothing to approve',
+    );
+  }
+  const mine: (1 | 2)[] = [];
+  for (const [slot, id] of [
+    [1, current.signatory_id],
+    [2, current.signatory2_id],
+  ] as const) {
+    if (!id) continue;
+    const person = await loadSignatory(tx, ctx, id);
+    if (person?.membership_id && person.membership_id === actorId(ctx)) mine.push(slot);
+  }
+  if (mine.length === 0) {
+    throw new AppError('FORBIDDEN', 'You are not one of the signers on this note');
+  }
+  const value = input.approve ? actorId(ctx) : null;
+  await tx.execute(sql`
+    update app.release_notes set
+      ${mine.includes(1) ? sql`sig1_approved_by = ${value}, sig1_approved_at = ${input.approve ? sql`now()` : null},` : sql``}
+      ${mine.includes(2) ? sql`sig2_approved_by = ${value}, sig2_approved_at = ${input.approve ? sql`now()` : null},` : sql``}
+      updated_by = ${actorId(ctx)}, updated_at = now()
+    where tenant_id = ${ctx.tenantId} and id = ${current.id}
+  `);
+  return {
+    documentId: current.id,
+    status: 'DRAFT' as const,
+    version: current.version,
+    approved: input.approve,
+    slots: mine,
   };
 }
 

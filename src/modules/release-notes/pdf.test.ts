@@ -45,7 +45,9 @@ const base: ReleaseNoteDetail = {
   revision: 1,
   customerId: null,
   buyerAddress: '1 Main Road, Harare',
+  depotId: null,
   depotAttention: 'The Depot Manager',
+  showLetterhead: true,
   validUntil: '2026-12-07',
   truckId: null,
   trailerReg: 'AEJ 1235',
@@ -71,6 +73,7 @@ const base: ReleaseNoteDetail = {
     logoJpegBase64: null,
     brandColour: '#1A7F5A',
   },
+  boardMembers: [],
   authority: { signMode: 'HAND', signatory: null, stamp: null },
   voidReason: null,
   lines: [
@@ -107,7 +110,6 @@ describe('release note PDF', () => {
       'T-00545',
       'S-ORD 10453',
       'S-ORD 10454',
-      '45,000',
       'AEJ 1234',
       'Tendai Moyo',
       'Feruka Depot',
@@ -115,6 +117,68 @@ describe('release note PDF', () => {
       expect(out).toContain(wanted);
     }
     expect(out).not.toContain('DRAFT');
+    expect(out).toContain('Release to');
+  });
+
+  it('drops the buyer, total and driver-received blocks', () => {
+    const out = text(buildReleaseNotePdf(base));
+    for (const gone of [
+      'Release to (buyer)',
+      'Triumph Energy',
+      'Total quantity',
+      'received the load',
+    ]) {
+      expect(out).not.toContain(gone);
+    }
+    expect(out).toContain('Attention: The Depot Manager');
+  });
+
+  it('prints each signer contact and a board footer band', () => {
+    const out = text(
+      buildReleaseNotePdf({
+        ...base,
+        signMode: 'STORED',
+        boardMembers: [{ name: 'A. Director', role: 'Director', email: 'a@example.test' }],
+        authority: {
+          signMode: 'STORED',
+          signatory: {
+            signatoryId: 's',
+            name: 'A. Owner',
+            title: 'Director',
+            contactNumber: '0771 111 222',
+            signatureJpegBase64: null,
+          },
+          stamp: null,
+        },
+      }),
+    );
+    expect(out).toContain('Authorised signatory contact: 0771 111 222');
+    expect(out).toContain('A. Director \\(Director\\)');
+    expect(out).toContain('a@example.test');
+  });
+
+  it('leaves out the letterhead and board band when the tick is off', () => {
+    const off = text(
+      buildReleaseNotePdf({
+        ...base,
+        showLetterhead: false,
+        boardMembers: [{ name: 'A. Director', role: 'Director', email: 'a@example.test' }],
+      }),
+    );
+    expect(off).not.toContain('Shanda Fuel');
+    expect(off).not.toContain('Thank you');
+    expect(off).not.toContain('a@example.test');
+    // The note itself is still complete.
+    expect(off).toContain('RELEASE NOTE');
+    expect(off).toContain('S-ORD 10453');
+    expect(text(buildReleaseNotePdf(base))).toContain('Shanda Fuel');
+  });
+
+  it('shows where a draft signature will go', () => {
+    const out = text(
+      buildReleaseNotePdf({ ...base, status: 'DRAFT', docNumber: null, signMode: 'STORED' }),
+    );
+    expect(out).toContain('Signature added when issued');
   });
 
   it('marks drafts and voided notes', () => {
@@ -151,6 +215,35 @@ describe('release note PDF', () => {
     expect(out).toContain('/Im1 Do');
     expect(out).toContain('/Im2 Do');
     expect(out).toContain('/Im3 Do');
+  });
+
+  it('prints two signers side by side, each with their own picture and contact', () => {
+    const signer = (id: string, name: string, number: string, w: number) => ({
+      signatoryId: id,
+      name,
+      title: 'Director',
+      contactNumber: number,
+      signatureJpegBase64: jpeg(w, 40),
+    });
+    const out = text(
+      buildReleaseNotePdf({
+        ...base,
+        signMode: 'STORED',
+        signatory2Id: 'b',
+        authority: {
+          signMode: 'STORED',
+          signatory: signer('a', 'A. Owner', '0771 111 222', 120),
+          signatory2: signer('b', 'B. Partner', '0772 333 444', 90),
+          stamp: null,
+        },
+      }),
+    );
+    expect((out.match(/\/Subtype \/Image/g) ?? []).length).toBe(2);
+    expect(out).toContain('/Im4 Do');
+    expect(out).toContain('A. Owner');
+    expect(out).toContain('B. Partner');
+    expect(out).toContain('Contact: 0771 111 222');
+    expect(out).toContain('Contact: 0772 333 444');
   });
 
   it('prints no picture and a blank signature line for a hand-signed note', () => {
