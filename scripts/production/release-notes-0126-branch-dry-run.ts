@@ -86,6 +86,17 @@ async function main() {
     return;
   }
 
+  // Optional: the company (tenant) id, so RLS lets this role see that company's notes. It is read
+  // at a hidden prompt, never stored or printed. Leave blank to skip (checks may be INCONCLUSIVE).
+  const tenantId = (await prompt('Company tenant id (hidden, Enter to skip): ', true)).trim();
+  if (
+    tenantId &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId)
+  ) {
+    console.log('That is not a valid id. Stopped. Nothing was run.');
+    return;
+  }
+
   const statements = readFileSync(MIGRATION, 'utf8')
     .split('--> statement-breakpoint')
     .map((part) => part.trim())
@@ -98,6 +109,19 @@ async function main() {
   try {
     await sql.begin(async (tx) => {
       await tx`SET LOCAL row_security = off`;
+      if (tenantId) {
+        await tx`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+        const [member] = await tx<{ id: string; identity_id: string }[]>`
+          SELECT id, identity_id FROM app.memberships
+            WHERE status = 'ACTIVE' AND tenant_id = ${tenantId}::uuid LIMIT 1`;
+        if (member) {
+          await tx`SELECT set_config('app.actor_id', ${member.identity_id}, true),
+                          set_config('app.membership_id', ${member.id}, true)`;
+          note('Company context set (tenant plus one active membership, read-only use)');
+        } else {
+          note('Company context: no active membership visible, RLS may still hide notes');
+        }
+      }
       const before = await tx<{ status: string; n: number }[]>`
         SELECT status, count(*)::int AS n FROM app.release_notes GROUP BY status ORDER BY status`;
       note(`Before: ${before.map((r) => `${r.status}=${r.n}`).join(', ') || 'no notes visible'}`);
@@ -107,6 +131,19 @@ async function main() {
       const visible = before.reduce((sum, r) => sum + r.n, 0);
       const estimate = stat?.est ?? 0;
       note(`Row estimate (ignores RLS): ${estimate}; visible to this role: ${visible}`);
+      const [diag] = await tx<{ bytes: string; bypass: boolean; super: boolean }[]>`
+        SELECT pg_relation_size('app.release_notes')::text AS bytes,
+               r.rolbypassrls AS bypass, r.rolsuper AS super
+        FROM pg_roles r WHERE r.rolname = current_user`;
+      note(
+        `Diagnostics (ignore RLS): release_notes file size ${diag?.bytes ?? '?'} bytes (0 means never had a row); role bypassrls=${diag?.bypass}, superuser=${diag?.super}`,
+      );
+      if (tenantId) {
+        const [m] = await tx<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM app.memberships
+          WHERE status = 'ACTIVE' AND tenant_id = ${tenantId}::uuid`;
+        note(`Diagnostics: active memberships visible for this tenant id: ${m?.n ?? 0}`);
+      }
       const hidden = estimate > 0 && visible === 0;
       if (hidden) {
         failed = true;
@@ -147,9 +184,12 @@ async function main() {
       const [issued] = await tx<{ id: string }[]>`
         SELECT id FROM app.release_notes WHERE status = 'ISSUED' LIMIT 1`;
       if (!issued) {
-        note('Freeze check: SKIPPED (no issued note visible on this branch)');
+        failed = true;
+        note(
+          'Freeze check: INCONCLUSIVE, no issued note visible. Production has one, so the checks did not really run.',
+        );
       } else {
-        await tx`SAVEPOINT freeze`;
+        await tx`SAVEPOINT freeze_check`;
         try {
           await tx`UPDATE app.release_notes SET board_members = '[{"name":"x","role":"y"}]'::jsonb WHERE id = ${issued.id}`;
           failed = true;
@@ -160,7 +200,7 @@ async function main() {
           if (!frozen) failed = true;
           note(`Freeze check: ${frozen ? 'OK, edit refused' : `UNEXPECTED ERROR ${message}`}`);
         }
-        await tx`ROLLBACK TO SAVEPOINT freeze`;
+        await tx`ROLLBACK TO SAVEPOINT freeze_check`;
       }
       throw new Rollback();
     });
