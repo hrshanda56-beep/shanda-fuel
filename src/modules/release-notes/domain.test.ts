@@ -148,7 +148,7 @@ describe('second signer and approvals', () => {
         signatory2Id: 's1',
         applyStamp: false,
       }),
-    ).toThrow(/different people/);
+    ).toThrow(/different person/);
     expect(() =>
       assertSignatureChoice({
         signMode: 'HAND',
@@ -165,6 +165,33 @@ describe('second signer and approvals', () => {
         applyStamp: false,
       }),
     ).not.toThrow();
+  });
+
+  it('allows up to four distinct signers, filled in order', () => {
+    const base = { signMode: 'STORED' as const, signatoryId: 's1', applyStamp: false };
+    expect(() =>
+      assertSignatureChoice({
+        ...base,
+        signatory2Id: 's2',
+        signatory3Id: 's3',
+        signatory4Id: 's4',
+      }),
+    ).not.toThrow();
+    expect(() => assertSignatureChoice({ ...base, signatory3Id: 's3' })).toThrow(/in order/);
+    expect(() =>
+      assertSignatureChoice({ ...base, signatory2Id: 's2', signatory4Id: 's4' }),
+    ).toThrow(/in order/);
+    expect(() =>
+      assertSignatureChoice({ ...base, signatory2Id: 's2', signatory3Id: 's1' }),
+    ).toThrow(/different person/);
+    expect(() =>
+      assertSignatureChoice({
+        ...base,
+        signatory2Id: 's2',
+        signatory3Id: 's3',
+        signatory4Id: 's2',
+      }),
+    ).toThrow(/different person/);
   });
 
   it('lets a non-owner issue only once each signer has approved in their own login', () => {

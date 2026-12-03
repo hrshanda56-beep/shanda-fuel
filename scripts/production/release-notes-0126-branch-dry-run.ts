@@ -1,5 +1,5 @@
 /**
- * Dry run of migration 0126 (release notes round 2, DEC-062) against a Neon BRANCH
+ * Dry run of migrations 0126 and 0127 (release notes round 2 and four signers, DEC-062/063) against a Neon BRANCH
  * cloned from production. Run it against the branch, never against production.
  *
  * Nothing persists: the whole run is one transaction that is always rolled back,
@@ -25,10 +25,11 @@ import postgres from 'postgres';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const MIGRATION = resolve(
-  process.cwd(),
+// 0127 (up to four signers) builds on 0126, so the dry run applies both in order.
+const MIGRATIONS = [
   'src/platform/db/migrations/0126_release_note_depots_signers.sql',
-);
+  'src/platform/db/migrations/0127_release_note_more_signers.sql',
+].map((file) => resolve(process.cwd(), file));
 
 function prompt(question: string, hidden: boolean): Promise<string> {
   return new Promise((done) => {
@@ -97,10 +98,12 @@ async function main() {
     return;
   }
 
-  const statements = readFileSync(MIGRATION, 'utf8')
-    .split('--> statement-breakpoint')
-    .map((part) => part.trim())
-    .filter(Boolean);
+  const statements = MIGRATIONS.flatMap((file) =>
+    readFileSync(file, 'utf8')
+      .split('--> statement-breakpoint')
+      .map((part) => part.trim())
+      .filter(Boolean),
+  );
   const sql = postgres(uri, { max: 1, onnotice: () => {} });
   const report: string[] = [];
   let failed = false;
@@ -171,7 +174,7 @@ async function main() {
         SELECT count(*)::int AS n,
                count(*) FILTER (WHERE show_letterhead)::int AS letterhead_on,
                count(*) FILTER (WHERE board_members IS NOT NULL AND board_members <> '[]'::jsonb)::int AS boards,
-               count(*) FILTER (WHERE signatory2_id IS NOT NULL)::int AS second
+               count(*) FILTER (WHERE signatory2_id IS NOT NULL OR signatory3_id IS NOT NULL OR signatory4_id IS NOT NULL)::int AS second
         FROM app.release_notes WHERE status IN ('ISSUED','VOIDED')`;
       const a = after[0];
       const unchanged =

@@ -38,6 +38,10 @@ describe('release note guide checks', () => {
   it('needs a signer only for a stored signature', () => {
     expect(checkSigner('HAND', '')).toEqual({});
     expect(checkSigner('STORED', '')).toHaveProperty('rn-signatory');
+    expect(checkSigner('STORED', 'a', ['b', 'c'])).toEqual({});
+    expect(checkSigner('STORED', 'a', [''])).toHaveProperty('rn-signatory2');
+    expect(checkSigner('STORED', 'a', ['b', 'a'])).toHaveProperty('rn-signatory3');
+    expect(checkSigner('STORED', 'a', ['b', 'b'])).toHaveProperty('rn-signatory3');
   });
 
   it('finds the first line step with a mistake', () => {

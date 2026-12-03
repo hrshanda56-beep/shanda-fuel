@@ -778,6 +778,13 @@
       "when": 1793977920000,
       "tag": "0126_release_note_depots_signers",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1794064320000,
+      "tag": "0127_release_note_more_signers",
+      "breakpoints": true
     }
   ]
 }

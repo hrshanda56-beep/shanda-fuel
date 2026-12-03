@@ -695,6 +695,8 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
       signMode: 'HAND',
       signatory: null,
       signatory2: null,
+      signatory3: null,
+      signatory4: null,
       stamp: null,
     });
   });
@@ -1004,6 +1006,180 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
     });
   });
 
+  it('carries up to four signatures, in order, each a different person', async () => {
+    const make = async (name: string) =>
+      (
+        await command(tokens.owner, {
+          ...entity,
+          commandType: 'SaveReleaseNoteSignatory',
+          fullName: `${name} ${run}`,
+          signatureJpegBase64: jpeg(70, 30),
+        })
+      ).json.signatoryId as string;
+    const [a, b, c, d] = [
+      await make('Four A'),
+      await make('Four B'),
+      await make('Four C'),
+      await make('Four D'),
+    ];
+    // A gap (a third signer with no second) or a repeated person is refused.
+    for (const bad of [
+      { signatoryId: a, signatory3Id: c },
+      { signatoryId: a, signatory2Id: b, signatory4Id: d },
+      { signatoryId: a, signatory2Id: b, signatory3Id: a },
+    ]) {
+      expect((await command(tokens.finance, draft({ signMode: 'STORED', ...bad }))).status).toBe(
+        400,
+      );
+    }
+    const saved = await command(
+      tokens.finance,
+      draft({
+        signMode: 'STORED',
+        signatoryId: a,
+        signatory2Id: b,
+        signatory3Id: c,
+        signatory4Id: d,
+      }),
+    );
+    expect(saved.status).toBe(201);
+    const view = await getReleaseNoteFromRequest(readRequest(tokens.finance), {
+      ...entity,
+      documentId: saved.json.documentId,
+    });
+    expect([view.signatory2Name, view.signatory3Name, view.signatory4Name]).toEqual([
+      `Four B ${run}`,
+      `Four C ${run}`,
+      `Four D ${run}`,
+    ]);
+    // The database enforces the same rules, whoever writes.
+    await expect(
+      client`update app.release_notes set signatory4_id = ${a} where id = ${saved.json.documentId}`,
+    ).rejects.toThrow(/release_notes_signatory2_ck/);
+    await expect(
+      client`update app.release_notes set signatory2_id = null where id = ${saved.json.documentId}`,
+    ).rejects.toThrow(/release_notes_signatory2_ck/);
+    // The owner issues: none of these signers has a login linked, so the owner may apply them all.
+    const issued = await command(tokens.owner, {
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: saved.json.documentId,
+      expectedVersion: saved.json.version,
+    });
+    expect(issued.status).toBe(200);
+    const note = await getReleaseNoteFromRequest(
+      readRequest(tokens.finance),
+      { ...entity, documentId: saved.json.documentId },
+      undefined,
+      { withPictures: true },
+    );
+    expect(note.authority?.signatory4).toMatchObject({ name: `Four D ${run}` });
+    const { pdf } = await downloadReleaseNotePdfFromRequest(readRequest(tokens.finance), {
+      ...entity,
+      documentId: saved.json.documentId,
+    });
+    expect((pdf.toString('latin1').match(/\/Subtype \/Image/g) ?? []).length).toBe(4);
+    await expect(
+      client`update app.release_notes set signatory3_id = null where id = ${saved.json.documentId}`,
+    ).rejects.toThrow(/cannot be edited|release_notes_signatory2_ck/);
+  });
+
+  it('approves signatures 3 and 4 from their own logins, and never for another person', async () => {
+    // A login links to one signer only, so free the administrator's (and restore the order after).
+    await client`update app.release_note_signatories set membership_id = null
+      where membership_id = ${ids.adminMembership}`;
+    const people = await getReleaseNoteRegisterFromRequest(readRequest(tokens.owner), entity);
+    const ownerSigner = people.signatories.find((s) => s.fullName === `A. Owner ${run}`)!;
+    const make = async (name: string, membershipId?: string) =>
+      (
+        await command(tokens.owner, {
+          ...entity,
+          commandType: 'SaveReleaseNoteSignatory',
+          fullName: `${name} ${run}`,
+          signatureJpegBase64: jpeg(70, 30),
+          ...(membershipId ? { membershipId } : {}),
+        })
+      ).json.signatoryId as string;
+    const loose1 = await make('Slot One');
+    const loose2 = await make('Slot Two');
+    const adminSigner = await make('Slot Three', ids.adminMembership);
+    const saved = await command(
+      tokens.finance,
+      draft({
+        signMode: 'STORED',
+        signatoryId: loose1,
+        signatory2Id: loose2,
+        signatory3Id: adminSigner,
+        signatory4Id: ownerSigner.signatoryId,
+      }),
+    );
+    expect(saved.status).toBe(201);
+    const documentId = saved.json.documentId;
+    const approve = (approveValue = true) => ({
+      ...entity,
+      commandType: 'ApproveReleaseNoteSignature',
+      documentId,
+      approve: approveValue,
+    });
+    const issue = (version: number) => ({
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId,
+      expectedVersion: version,
+    });
+    const viewAs = (token: string) =>
+      getReleaseNoteFromRequest(readRequest(token), { ...entity, documentId });
+    // The finance user is not one of the signers, so cannot approve for anybody.
+    expect((await command(tokens.finance, approve())).status).toBe(403);
+    // Before the administrator approves slot 3, even the owner cannot apply it.
+    const early = await command(tokens.owner, issue(saved.json.version));
+    expect(early.status).toBe(422);
+    expect(JSON.stringify(early.json)).toContain(`Slot Three ${run} must approve`);
+    // The administrator approves their own slot (3) only.
+    expect((await command(tokens.admin, approve())).status).toBe(200);
+    const adminView = await viewAs(tokens.admin);
+    expect(adminView.mySignerSlots).toEqual([3]);
+    expect(adminView.signatureApprovals).toEqual({
+      first: false,
+      second: false,
+      third: true,
+      fourth: false,
+    });
+    // The owner's own slot (4) needs no approval, and slots 1 and 2 have no login to wait for.
+    const ownerView = await viewAs(tokens.owner);
+    expect(ownerView.mySignerSlots).toEqual([4]);
+    expect(ownerView.issueBlockers).toEqual([]);
+    // Nobody can write another login's approval into slot 3 or 4, whoever writes.
+    await expect(
+      client`update app.release_notes set sig3_approved_by = ${ids.ownerMembership}, sig3_approved_at = now()
+        where id = ${documentId}`,
+    ).rejects.toThrow(/signer's own login/);
+    await expect(
+      client`update app.release_notes set sig4_approved_by = ${ids.adminMembership}, sig4_approved_at = now()
+        where id = ${documentId}`,
+    ).rejects.toThrow(/signer's own login/);
+    // The administrator cannot issue (not the owner, and the note has slots without a login), but
+    // withdrawing and re-approving works, and the owner then issues.
+    expect((await command(tokens.admin, issue(saved.json.version))).status).toBe(422);
+    expect((await command(tokens.admin, approve(false))).status).toBe(200);
+    expect((await command(tokens.owner, issue(saved.json.version))).status).toBe(422);
+    expect((await command(tokens.admin, approve())).status).toBe(200);
+    const done = await command(tokens.owner, issue(saved.json.version));
+    expect(done.status).toBe(200);
+    expect(done.json).toMatchObject({
+      signatory3Id: adminSigner,
+      signatory4Id: ownerSigner.signatoryId,
+    });
+    // Frozen: the approvals of slots 3 and 4 cannot change, and nobody can approve any more.
+    expect((await command(tokens.admin, approve(false))).status).toBe(422);
+    await expect(
+      client`update app.release_notes set sig3_approved_by = null, sig3_approved_at = null
+        where id = ${documentId}`,
+    ).rejects.toThrow(/cannot be edited/);
+    await client`update app.release_note_signatories set membership_id = null
+      where membership_id = ${ids.adminMembership}`;
+  });
+
   it('carries two signatures: each is approved in its own login, the owner needs no approval, and an edit clears approvals', async () => {
     const people = await getReleaseNoteRegisterFromRequest(readRequest(tokens.owner), entity);
     const first = people.signatories.find((s) => s.fullName === `A. Owner ${run}`)!;
@@ -1094,7 +1270,12 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
       ...entity,
       documentId: prepared.json.documentId,
     });
-    expect(view.signatureApprovals).toEqual({ first: false, second: true });
+    expect(view.signatureApprovals).toEqual({
+      first: false,
+      second: true,
+      third: false,
+      fourth: false,
+    });
     expect(view.mySignerSlots).toEqual([2]);
     // The banner's "what is stopping me" list matches the rule the issue step enforces, per viewer.
     expect(view.issueBlockers?.join(' ')).toMatch(/your own signature/);

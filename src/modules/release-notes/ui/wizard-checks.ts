@@ -39,12 +39,17 @@ export const checkQuantity = (quantity: string): Errors =>
 export const checkSigner = (
   mode: 'HAND' | 'STORED',
   signatoryId: string,
-  signatory2Id = '',
+  /** Further signers, one entry per added row (empty when nobody is picked yet). */
+  further: readonly string[] = [],
 ): Errors => {
   if (mode !== 'STORED') return {};
   if (!signatoryId) return { 'rn-signatory': 'Choose who signs.' };
-  if (signatory2Id && signatory2Id === signatoryId) {
-    return { 'rn-signatory2': 'Choose a different person for the second signature.' };
+  const picked = [signatoryId];
+  for (const [index, id] of further.entries()) {
+    const field = `rn-signatory${index + 2}`;
+    if (!id) return { [field]: 'Choose who signs here, or remove this signature.' };
+    if (picked.includes(id)) return { [field]: 'Each signature needs a different person.' };
+    picked.push(id);
   }
   return {};
 };

@@ -246,6 +246,40 @@ describe('release note PDF', () => {
     expect(out).toContain('Contact: 0772 333 444');
   });
 
+  it('prints four signers in two rows, all on one page', () => {
+    const signer = (id: string, name: string, number: string, w: number) => ({
+      signatoryId: id,
+      name,
+      title: 'Director',
+      contactNumber: number,
+      signatureJpegBase64: jpeg(w, 40),
+    });
+    const pdf = buildReleaseNotePdf({
+      ...base,
+      signMode: 'STORED',
+      signatory2Id: 'b',
+      signatory3Id: 'c',
+      signatory4Id: 'd',
+      authority: {
+        signMode: 'STORED',
+        signatory: signer('a', 'A. Owner', '0771 111 222', 120),
+        signatory2: signer('b', 'B. Partner', '0772 333 444', 90),
+        signatory3: signer('c', 'C. Manager', '0773 555 666', 100),
+        signatory4: signer('d', 'D. Finance', '0774 777 888', 110),
+        stamp: null,
+      },
+    });
+    const out = text(pdf);
+    expect((out.match(/\/Subtype \/Image/g) ?? []).length).toBe(4);
+    for (const name of ['A. Owner', 'B. Partner', 'C. Manager', 'D. Finance']) {
+      expect(out).toContain(name);
+    }
+    expect(out).toContain('/Im5 Do');
+    expect(out).toContain('/Im6 Do');
+    expect(out).toContain('Contact: 0774 777 888');
+    expect(out).toContain('Page 1 of 1');
+  });
+
   it('prints no picture and a blank signature line for a hand-signed note', () => {
     const out = text(buildReleaseNotePdf(base));
     expect(out).not.toContain('/Subtype /Image');

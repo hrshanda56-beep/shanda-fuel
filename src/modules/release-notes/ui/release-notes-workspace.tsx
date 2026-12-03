@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, SuccessState } from '@/design-system/primitives';
 import { TabSwitcher } from '@/design-system/tabs';
 import type {
@@ -16,6 +16,7 @@ import { NoteDetail } from './note-detail';
 import { NoteEditor } from './note-editor';
 import { NoteList } from './note-list';
 import { RegisterPanel } from './register-panel';
+import { useReleaseNoteCommand } from './use-release-note-command';
 import styles from './release-notes.module.css';
 
 export type ReleaseNotesInitial = {
@@ -52,6 +53,31 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
   const { capabilities, tenantId, legalEntityId } = initial;
   const go = (query: string) => router.push(query ? `${BASE}?${query}` : BASE);
   const reload = () => router.refresh();
+
+  // Msasa and Feruka are the usual depots, so they are there from the first note. Opening the
+  // wizard adds any that are missing (safe to repeat), then refreshes so they show as choices.
+  const seeder = useReleaseNoteCommand(tenantId);
+  const seeded = useRef(false);
+  const starterNames = ['Msasa', 'Feruka'];
+  const missingStarters =
+    initial.register !== null &&
+    starterNames.some(
+      (name) =>
+        !initial.register?.depots.some((d) => d.name.trim().toLowerCase() === name.toLowerCase()),
+    );
+  const needsSeed =
+    (initial.mode === 'new' || initial.mode === 'edit') &&
+    initial.hasLetterhead &&
+    capabilities.manageTrucks &&
+    missingStarters;
+  useEffect(() => {
+    if (!needsSeed || seeded.current) return;
+    seeded.current = true;
+    void seeder.send({ commandType: 'SeedReleaseNoteDepots', tenantId, legalEntityId }, () =>
+      router.refresh(),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsSeed]);
 
   if (initial.mode !== 'list' && !initial.hasLetterhead) {
     return (
@@ -150,7 +176,7 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
 
       {(initial.mode === 'new' || initial.mode === 'edit') && initial.register ? (
         <NoteEditor
-          key={initial.detail?.id ?? 'new'}
+          key={`${initial.detail?.id ?? 'new'}-${initial.register.depots.length}`}
           tenantId={tenantId}
           legalEntityId={legalEntityId}
           existing={initial.mode === 'edit' ? initial.detail : null}

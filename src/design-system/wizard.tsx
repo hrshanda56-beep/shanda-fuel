@@ -207,12 +207,15 @@ export function WizardStep({
   wizard,
   title,
   hint,
+  titleAside,
   calm = true,
   children,
 }: {
   wizard: Pick<Wizard, 'position' | 'total' | 'captureHeading'>;
   title: string;
   hint?: string;
+  /** Something small on the same row as the question, such as an InfoTip "?". */
+  titleAside?: ReactNode;
   /** A thin progress bar and a small, faint, italic hint (the default); false gives "Step 2 of 7". */
   calm?: boolean;
   children: ReactNode;
@@ -262,6 +265,7 @@ export function WizardStep({
         onHeading={wizard.captureHeading}
         title={title}
         hint={hint}
+        titleAside={titleAside}
         calm={calm}
       />
       {children}
@@ -276,6 +280,7 @@ export function WizardHeading({
   onHeading,
   title,
   hint,
+  titleAside,
   calm = true,
 }: {
   position: number;
@@ -283,6 +288,7 @@ export function WizardHeading({
   onHeading: (element: HTMLHeadingElement | null) => void;
   title: string;
   hint?: string;
+  titleAside?: ReactNode;
   calm?: boolean;
 }) {
   return (
@@ -306,9 +312,18 @@ export function WizardHeading({
           </p>
         )
       ) : null}
-      <h2 ref={onHeading} tabIndex={-1} className={styles.question}>
-        {title}
-      </h2>
+      {titleAside ? (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          <h2 ref={onHeading} tabIndex={-1} className={styles.question}>
+            {title}
+          </h2>
+          <span style={{ flex: 'none', paddingTop: 2 }}>{titleAside}</span>
+        </div>
+      ) : (
+        <h2 ref={onHeading} tabIndex={-1} className={styles.question}>
+          {title}
+        </h2>
+      )}
       {hint ? <p className={calm ? styles.hintCalm : styles.hint}>{hint}</p> : null}
     </>
   );
@@ -362,9 +377,14 @@ export function WizardChoice({
   children,
   detail,
   actions,
+  multiple,
+  disabled,
 }: {
   id?: string;
   name?: string;
+  /** Several cards can be ticked at once (a checkbox) instead of exactly one (a radio). */
+  multiple?: boolean;
+  disabled?: boolean;
   checked: boolean;
   onPick: () => void;
   children: ReactNode;
@@ -373,7 +393,14 @@ export function WizardChoice({
 }) {
   const body = (
     <>
-      <input id={id} name={name} type="radio" checked={checked} onChange={onPick} />
+      <input
+        id={id}
+        name={name}
+        type={multiple ? 'checkbox' : 'radio'}
+        checked={checked}
+        disabled={disabled}
+        onChange={onPick}
+      />
       <span className={styles.choiceText}>
         <span>{children}</span>
         {detail ? <span className={styles.choiceDetail}>{detail}</span> : null}

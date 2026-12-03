@@ -117,11 +117,22 @@ export type ReleaseNoteSigner = {
   contactNumber?: string | null;
   signatureJpegBase64: string | null;
 };
+/** A signer as shown on screen: the picture is kept only for the PDF copy. */
+function stripPicture(
+  signer: ReleaseNoteSigner | null | undefined,
+  withPictures: boolean,
+): ReleaseNoteSigner | null {
+  if (!signer) return null;
+  return { ...signer, signatureJpegBase64: withPictures ? signer.signatureJpegBase64 : null };
+}
+
 export type ReleaseNoteAuthority = {
   signMode: SignMode;
   signatory: ReleaseNoteSigner | null;
-  /** The second signer, when the note carries two signatures. */
+  /** The further signers, when the note carries more than one signature. */
   signatory2?: ReleaseNoteSigner | null;
+  signatory3?: ReleaseNoteSigner | null;
+  signatory4?: ReleaseNoteSigner | null;
   stamp: { stampJpegBase64: string | null } | null;
 };
 
@@ -148,10 +159,14 @@ export type ReleaseNoteDetail = ReleaseNoteListRow & {
   signatoryName: string | null;
   signatory2Id?: string | null;
   signatory2Name?: string | null;
+  signatory3Id?: string | null;
+  signatory3Name?: string | null;
+  signatory4Id?: string | null;
+  signatory4Name?: string | null;
   /** On a draft: whether each signer has approved their signature. */
-  signatureApprovals?: { first: boolean; second: boolean };
+  signatureApprovals?: { first: boolean; second: boolean; third: boolean; fourth: boolean };
   /** On a draft: which signature slots are the person viewing's own, so they can approve them. */
-  mySignerSlots?: (1 | 2)[];
+  mySignerSlots?: (1 | 2 | 3 | 4)[];
   /**
    * On a draft with stored signatures: what would stop the person viewing from issuing it now. It uses the
    * same rule as the issue step, so the owner's own signature never shows as waiting.
@@ -212,16 +227,26 @@ export async function getReleaseNoteFromRequest(
       signatory_name: string | null;
       signatory2_id: string | null;
       signatory2_name: string | null;
+      signatory3_id: string | null;
+      signatory3_name: string | null;
+      signatory4_id: string | null;
+      signatory4_name: string | null;
       sig1_approved_by: string | null;
       sig2_approved_by: string | null;
+      sig3_approved_by: string | null;
+      sig4_approved_by: string | null;
       s1_membership: string | null;
       s2_membership: string | null;
+      s3_membership: string | null;
+      s4_membership: string | null;
       apply_stamp: boolean;
       letterhead: Record<string, string | null> | null;
       authority: {
         signMode: SignMode;
         signatory: ReleaseNoteSigner | null;
         signatory2?: ReleaseNoteSigner | null;
+        signatory3?: ReleaseNoteSigner | null;
+        signatory4?: ReleaseNoteSigner | null;
         stamp: { stampJpegBase64: string | null } | null;
       } | null;
       void_reason: string | null;
@@ -233,14 +258,21 @@ export async function getReleaseNoteFromRequest(
              n.driver_id, n.driver_name, n.driver_id_number, n.driver_phone,
              n.total_quantity::text as total_quantity, n.notes, n.sign_mode, n.signatory_id,
              s.full_name as signatory_name, n.signatory2_id, s2.full_name as signatory2_name,
-             n.sig1_approved_by, n.sig2_approved_by,
+             n.signatory3_id, s3.full_name as signatory3_name,
+             n.signatory4_id, s4.full_name as signatory4_name,
+             n.sig1_approved_by, n.sig2_approved_by, n.sig3_approved_by, n.sig4_approved_by,
              s.membership_id as s1_membership, s2.membership_id as s2_membership,
+             s3.membership_id as s3_membership, s4.membership_id as s4_membership,
              n.apply_stamp, n.letterhead, n.authority, n.void_reason
       from app.release_notes n
       left join app.release_note_signatories s
         on s.tenant_id = n.tenant_id and s.id = n.signatory_id
       left join app.release_note_signatories s2
         on s2.tenant_id = n.tenant_id and s2.id = n.signatory2_id
+      left join app.release_note_signatories s3
+        on s3.tenant_id = n.tenant_id and s3.id = n.signatory3_id
+      left join app.release_note_signatories s4
+        on s4.tenant_id = n.tenant_id and s4.id = n.signatory4_id
       where n.tenant_id = ${context.tenantId} and n.legal_entity_id = ${context.legalEntityId}
         and n.id = ${input.documentId}
     `);
@@ -280,14 +312,9 @@ export async function getReleaseNoteFromRequest(
                   : null,
               }
             : null,
-          signatory2: doc.authority.signatory2
-            ? {
-                ...doc.authority.signatory2,
-                signatureJpegBase64: withPictures
-                  ? doc.authority.signatory2.signatureJpegBase64
-                  : null,
-              }
-            : null,
+          signatory2: stripPicture(doc.authority.signatory2, withPictures),
+          signatory3: stripPicture(doc.authority.signatory3, withPictures),
+          signatory4: stripPicture(doc.authority.signatory4, withPictures),
           stamp: doc.authority.stamp
             ? { stampJpegBase64: withPictures ? doc.authority.stamp.stampJpegBase64 : null }
             : null,
@@ -324,35 +351,60 @@ export async function getReleaseNoteFromRequest(
       signatoryName: doc.signatory_name,
       signatory2Id: doc.signatory2_id,
       signatory2Name: doc.signatory2_name,
+      signatory3Id: doc.signatory3_id,
+      signatory3Name: doc.signatory3_name,
+      signatory4Id: doc.signatory4_id,
+      signatory4Name: doc.signatory4_name,
       signatureApprovals: {
         first: doc.sig1_approved_by !== null && doc.sig1_approved_by === doc.s1_membership,
         second: doc.sig2_approved_by !== null && doc.sig2_approved_by === doc.s2_membership,
+        third: doc.sig3_approved_by !== null && doc.sig3_approved_by === doc.s3_membership,
+        fourth: doc.sig4_approved_by !== null && doc.sig4_approved_by === doc.s4_membership,
       },
       issueBlockers:
         doc.status === 'DRAFT' && doc.sign_mode === 'STORED'
           ? signatureBlockers({
               slots: [
-                ...(doc.signatory_id
+                {
+                  slot: 1 as const,
+                  id: doc.signatory_id,
+                  name: doc.signatory_name,
+                  m: doc.s1_membership,
+                  by: doc.sig1_approved_by,
+                },
+                {
+                  slot: 2 as const,
+                  id: doc.signatory2_id,
+                  name: doc.signatory2_name,
+                  m: doc.s2_membership,
+                  by: doc.sig2_approved_by,
+                },
+                {
+                  slot: 3 as const,
+                  id: doc.signatory3_id,
+                  name: doc.signatory3_name,
+                  m: doc.s3_membership,
+                  by: doc.sig3_approved_by,
+                },
+                {
+                  slot: 4 as const,
+                  id: doc.signatory4_id,
+                  name: doc.signatory4_name,
+                  m: doc.s4_membership,
+                  by: doc.sig4_approved_by,
+                },
+              ].flatMap((entry) =>
+                entry.id
                   ? [
                       {
-                        slot: 1 as const,
-                        name: doc.signatory_name ?? 'The first signer',
-                        membershipId: doc.s1_membership,
-                        approvedBy: doc.sig1_approved_by,
+                        slot: entry.slot,
+                        name: entry.name ?? `Signer ${entry.slot}`,
+                        membershipId: entry.m,
+                        approvedBy: entry.by,
                       },
                     ]
-                  : []),
-                ...(doc.signatory2_id
-                  ? [
-                      {
-                        slot: 2 as const,
-                        name: doc.signatory2_name ?? 'The second signer',
-                        membershipId: doc.s2_membership,
-                        approvedBy: doc.sig2_approved_by,
-                      },
-                    ]
-                  : []),
-              ],
+                  : [],
+              ),
               actorMembershipId: me,
               issuerIsOwner: isPermissionGranted({
                 actor: context.authority.authorization,
@@ -364,6 +416,8 @@ export async function getReleaseNoteFromRequest(
       mySignerSlots: [
         ...(doc.s1_membership === me ? [1 as const] : []),
         ...(doc.s2_membership === me ? [2 as const] : []),
+        ...(doc.s3_membership === me ? [3 as const] : []),
+        ...(doc.s4_membership === me ? [4 as const] : []),
       ],
       applyStamp: doc.apply_stamp,
       letterhead: doc.letterhead,

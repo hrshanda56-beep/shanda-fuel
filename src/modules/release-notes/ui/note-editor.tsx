@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Checkbox, Select } from '@/design-system/forms';
+import { InfoTip } from '@/design-system/info-tip';
 import { Button, ErrorState, Field, NumericInput } from '@/design-system/primitives';
 import {
   WIZARD_REVIEW_HINT,
@@ -20,7 +21,7 @@ import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
 import { formatAmount } from '../../sales-documents/format';
 import { useReleaseNoteCommand } from './use-release-note-command';
 import { MAX_RELEASE_NOTE_LINES } from '../contracts';
-import { totalQuantity } from '../domain';
+import { MAX_SIGNERS, totalQuantity } from '../domain';
 import type {
   ReleaseNoteCapabilities,
   ReleaseNoteDetail,
@@ -47,7 +48,6 @@ type NoteStep =
   | 'depot'
   | 'newDepot'
   | 'attention'
-  | 'ref'
   | 'date'
   | 'truck'
   | 'newTruck'
@@ -117,7 +117,7 @@ export function NoteEditor({
   const signers = register.signatories.filter((s) => s.status === 'ACTIVE' && s.hasSignature);
   const canStamp = register.settings.hasStamp;
 
-  const [releaseOrderRef, setReleaseOrderRef] = useState(existing?.releaseOrderRef ?? '');
+  const [releaseOrderRef] = useState(existing?.releaseOrderRef ?? '');
   const [issueDate, setIssueDate] = useState(existing?.issueDate ?? todayInBusinessTime());
   const [validUntil, setValidUntil] = useState(existing?.validUntil ?? '');
   // "Release to" is the depot: a saved one (Msasa, Feruka...) or "Other", typed.
@@ -131,9 +131,17 @@ export function NoteEditor({
   const [depotName, setDepotName] = useState(existing?.depotName ?? '');
   const [rememberDepot, setRememberDepot] = useState(false);
   // The attention line starts from the company's default (set up once) and can change per note.
-  const [depotAttention, setDepotAttention] = useState(
-    existing ? (existing.depotAttention ?? '') : (register.settings.defaultAttention ?? ''),
+  // Two choices: the standing addressee (NOIC Depot Manager by default) or "Other", typed.
+  const defaultAttention = register.settings.defaultAttention?.trim() || 'NOIC Depot Manager';
+  const [attentionOther, setAttentionOther] = useState(
+    Boolean(existing?.depotAttention && existing.depotAttention.trim() !== defaultAttention),
   );
+  const [attentionText, setAttentionText] = useState(
+    existing?.depotAttention && existing.depotAttention.trim() !== defaultAttention
+      ? existing.depotAttention
+      : '',
+  );
+  const depotAttention = attentionOther ? attentionText.trim() : defaultAttention;
   const [showLetterhead, setShowLetterhead] = useState(existing?.showLetterhead ?? true);
 
   const [truckId, setTruckId] = useState(
@@ -176,7 +184,20 @@ export function NoteEditor({
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [signMode, setSignMode] = useState<'HAND' | 'STORED'>(existing?.signMode ?? 'HAND');
   const [signatoryId, setSignatoryId] = useState(existing?.signatoryId ?? '');
-  const [signatory2Id, setSignatory2Id] = useState(existing?.signatory2Id ?? '');
+  // Signers 2 to 4: one entry per added row, in order ('' while nobody is picked yet).
+  const [furtherSigners, setFurtherSigners] = useState<string[]>(
+    [existing?.signatory2Id, existing?.signatory3Id, existing?.signatory4Id].filter(
+      (id): id is string => Boolean(id),
+    ),
+  );
+  const pickedSigners = [signatoryId, ...furtherSigners].filter(Boolean);
+  function toggleSigner(id: string) {
+    const next = pickedSigners.includes(id)
+      ? pickedSigners.filter((value) => value !== id)
+      : [...pickedSigners, id].slice(0, MAX_SIGNERS);
+    setSignatoryId(next[0] ?? '');
+    setFurtherSigners(next.slice(1));
+  }
   const [applyStamp, setApplyStamp] = useState(existing?.applyStamp ?? false);
 
   const savedDepot = depots.find((d) => d.depotId === depotId);
@@ -192,7 +213,6 @@ export function NoteEditor({
     'depot',
     ...(depotIsNew ? (['newDepot'] as const) : []),
     'attention',
-    'ref',
     'date',
     'truck',
     ...(truckIsNew ? (['newTruck'] as const) : []),
@@ -265,7 +285,7 @@ export function NoteEditor({
             : checkQuantity(target.quantity);
       return { step: bad.step, index: bad.index, found };
     }
-    const signer = checkSigner(signMode, signatoryId, signatory2Id);
+    const signer = checkSigner(signMode, signatoryId, furtherSigners);
     if (Object.keys(signer).length) return { step: 'signer', found: signer };
     return null;
   }
@@ -304,7 +324,9 @@ export function NoteEditor({
         notes,
         signMode,
         signatoryId: signMode === 'STORED' ? signatoryId : null,
-        signatory2Id: signMode === 'STORED' && signatory2Id ? signatory2Id : null,
+        signatory2Id: signMode === 'STORED' ? (furtherSigners[0] ?? null) : null,
+        signatory3Id: signMode === 'STORED' ? (furtherSigners[1] ?? null) : null,
+        signatory4Id: signMode === 'STORED' ? (furtherSigners[2] ?? null) : null,
         applyStamp: applyStamp && canStamp,
         lines: lines.map((item) => ({
           productId: item.productId || null,
@@ -332,9 +354,13 @@ export function NoteEditor({
       case 'newDepot':
         return wizard.advance(checkDepot(null, depotName), 'attention', 'review');
       case 'attention':
-        return wizard.advance({}, 'ref', 'review');
-      case 'ref':
-        return wizard.advance({}, 'date', 'review');
+        return wizard.advance(
+          attentionOther && !attentionText.trim()
+            ? { 'rn-attn': 'Type who the note is addressed to.' }
+            : {},
+          'date',
+          'review',
+        );
       case 'date':
         return wizard.advance(checkDates(issueDate, validUntil), 'truck', 'review');
       case 'truck': {
@@ -382,7 +408,7 @@ export function NoteEditor({
         return wizard.advance({}, signMode === 'STORED' ? 'signer' : after('sign'), 'review');
       case 'signer':
         return wizard.advance(
-          checkSigner(signMode, signatoryId, signatory2Id),
+          checkSigner(signMode, signatoryId, furtherSigners),
           after('signer'),
           'review',
         );
@@ -474,37 +500,42 @@ export function NoteEditor({
           <WizardStep
             wizard={wizard}
             title="Who is the note addressed to?"
-            hint="Printed as the Attention line under the depot. Leave it empty to print none."
+            hint="Printed as the Attention line under the depot."
           >
-            <Field id="rn-attn" label="Attention" optional>
-              <input
+            <WizardChoices label="Attention">
+              <WizardChoice
+                id="rn-attn-default"
+                name="rn-attn-choice"
+                checked={!attentionOther}
+                onPick={() => setAttentionOther(false)}
+              >
+                {defaultAttention}
+              </WizardChoice>
+              <WizardChoice
+                id="rn-attn-other"
+                name="rn-attn-choice"
+                checked={attentionOther}
+                onPick={() => setAttentionOther(true)}
+              >
+                Other
+              </WizardChoice>
+            </WizardChoices>
+            {attentionOther ? (
+              <Field
                 id="rn-attn"
-                value={depotAttention}
-                onChange={(e) => setDepotAttention(e.target.value)}
-                maxLength={200}
-                autoComplete="off"
-                placeholder="NOIC Depot Manager"
-              />
-            </Field>
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'ref' ? (
-          <WizardStep
-            wizard={wizard}
-            title="What is the release order number?"
-            hint="The number on the order you were given, such as T-00545. Leave it empty if there is none."
-          >
-            <Field id="rn-ref" label="Release order number" optional>
-              <input
-                id="rn-ref"
-                value={releaseOrderRef}
-                onChange={(e) => setReleaseOrderRef(e.target.value)}
-                maxLength={60}
-                autoComplete="off"
-              />
-            </Field>
+                label="Who is it addressed to?"
+                required
+                error={errors['rn-attn']}
+              >
+                <input
+                  id="rn-attn"
+                  value={attentionText}
+                  onChange={(e) => setAttentionText(e.target.value)}
+                  maxLength={200}
+                  autoComplete="off"
+                />
+              </Field>
+            ) : null}
             {actions}
           </WizardStep>
         ) : null}
@@ -834,42 +865,44 @@ export function NoteEditor({
         ) : null}
 
         {step === 'signer' ? (
-          <WizardStep wizard={wizard} title="Whose signature goes on the note?">
-            <Field id="rn-signatory" label="Who signs" required error={errors['rn-signatory']}>
-              <Select
-                id="rn-signatory"
-                value={signatoryId}
-                onChange={(e) => setSignatoryId(e.target.value)}
-                placeholder="Choose who signs"
-                options={signers.map((s) => ({
-                  value: s.signatoryId,
-                  label: `${s.fullName}${s.jobTitle ? ` · ${s.jobTitle}` : ''}`,
-                }))}
+          <WizardStep
+            wizard={wizard}
+            title="Whose signature goes on the note?"
+            titleAside={
+              <InfoTip label="How signing is approved">
+                Each signature goes on only after that person approves it from their own login. The
+                owner can sign without approval.
+              </InfoTip>
+            }
+            hint={`Tick everyone who signs, up to ${MAX_SIGNERS}. They print in the order you tick them.`}
+          >
+            <WizardChoices label="Who signs">
+              {signers.map((s) => {
+                const checked = pickedSigners.includes(s.signatoryId);
+                const position = pickedSigners.indexOf(s.signatoryId) + 1;
+                return (
+                  <WizardChoice
+                    key={s.signatoryId}
+                    id={`rn-signer-${s.signatoryId}`}
+                    multiple
+                    checked={checked}
+                    disabled={!checked && pickedSigners.length >= MAX_SIGNERS}
+                    onPick={() => toggleSigner(s.signatoryId)}
+                    detail={
+                      checked && pickedSigners.length > 1 ? `Signature ${position}` : undefined
+                    }
+                  >
+                    {`${s.fullName}${s.jobTitle ? ` · ${s.jobTitle}` : ''}`}
+                  </WizardChoice>
+                );
+              })}
+            </WizardChoices>
+            {errors['rn-signatory'] || errors['rn-signatory2'] ? (
+              <ErrorState
+                title="Choose who signs"
+                message={errors['rn-signatory'] ?? errors['rn-signatory2'] ?? ''}
               />
-            </Field>
-            <Field
-              id="rn-signatory2"
-              label="Second signature"
-              optional
-              error={errors['rn-signatory2']}
-            >
-              <Select
-                id="rn-signatory2"
-                value={signatory2Id}
-                onChange={(e) => setSignatory2Id(e.target.value)}
-                placeholder="No second signature"
-                options={signers
-                  .filter((s) => s.signatoryId !== signatoryId)
-                  .map((s) => ({
-                    value: s.signatoryId,
-                    label: `${s.fullName}${s.jobTitle ? ` · ${s.jobTitle}` : ''}`,
-                  }))}
-              />
-            </Field>
-            <WizardQuiet>
-              Each signature goes on only after that person approves it from their own login. The
-              owner can sign without approval.
-            </WizardQuiet>
+            ) : null}
             {actions}
           </WizardStep>
         ) : null}
@@ -984,11 +1017,11 @@ export function NoteEditor({
                       signers.find((s) => s.signatoryId === signatoryId)
                         ? ` · ${signers.find((s) => s.signatoryId === signatoryId)!.fullName}`
                         : ''
-                    }${
-                      signers.find((s) => s.signatoryId === signatory2Id)
-                        ? ` and ${signers.find((s) => s.signatoryId === signatory2Id)!.fullName}`
-                        : ''
-                    }`
+                    }${furtherSigners
+                      .map((id) => signers.find((s) => s.signatoryId === id)?.fullName)
+                      .filter(Boolean)
+                      .map((name) => ` and ${name}`)
+                      .join('')}`
                   : 'Signed by hand'}
                 {canStamp ? (applyStamp ? ' · company stamp' : ' · no stamp') : ''}
               </WizardSummaryRow>
