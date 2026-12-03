@@ -192,8 +192,10 @@ export const saveReleaseNoteDraftSchema = z.object({
   /** HAND leaves blank signature lines to sign on paper; STORED uses a signatory's stored signature. */
   signMode: z.enum(SIGN_MODES).default('HAND'),
   signatoryId: uuid.nullable().optional(),
-  /** A second signer. Each signer approves their own signature before the note is issued. */
+  /** Further signers (up to four in all). Each approves their own signature before the note is issued. */
   signatory2Id: uuid.nullable().optional(),
+  signatory3Id: uuid.nullable().optional(),
+  signatory4Id: uuid.nullable().optional(),
   applyStamp: z.boolean().default(false),
   lines: z.array(releaseNoteLineSchema).min(1).max(MAX_RELEASE_NOTE_LINES),
 });

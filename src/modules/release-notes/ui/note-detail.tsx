@@ -49,9 +49,9 @@ export function NoteDetail({
   }
 
   const blockers = note.issueBlockers ?? [];
-  const myApproved = (note.mySignerSlots ?? []).every((slot) =>
-    slot === 1 ? note.signatureApprovals?.first : note.signatureApprovals?.second,
-  );
+  const approvals = note.signatureApprovals;
+  const approvedBySlot = [approvals?.first, approvals?.second, approvals?.third, approvals?.fourth];
+  const myApproved = (note.mySignerSlots ?? []).every((slot) => approvedBySlot[slot - 1]);
   const mayApprove =
     isDraft &&
     note.signMode === 'STORED' &&
@@ -73,14 +73,17 @@ export function NoteDetail({
 
   const signingText = (() => {
     if (note.status === 'ISSUED' || note.status === 'VOIDED') {
-      const signers = [note.authority?.signatory, note.authority?.signatory2].filter(
-        (value): value is NonNullable<typeof value> => Boolean(value),
-      );
+      const signers = [
+        note.authority?.signatory,
+        note.authority?.signatory2,
+        note.authority?.signatory3,
+        note.authority?.signatory4,
+      ].filter((value): value is NonNullable<typeof value> => Boolean(value));
       const parts = [
         signers.length
           ? `Signed by ${signers
               .map((signer) => `${signer.name}${signer.title ? ` (${signer.title})` : ''}`)
-              .join(' and ')} with a stored signature`
+              .join(', ')} with a stored signature`
           : 'To be signed by hand',
         note.authority?.stamp ? 'company stamp applied' : '',
       ].filter(Boolean);
@@ -88,9 +91,14 @@ export function NoteDetail({
     }
     const parts = [
       note.signMode === 'STORED'
-        ? `Stored signature of ${note.signatoryName ?? 'the chosen person'}${
-            note.signatory2Name ? ` and ${note.signatory2Name}` : ''
-          }`
+        ? `Stored signature of ${[
+            note.signatoryName ?? 'the chosen person',
+            note.signatory2Name,
+            note.signatory3Name,
+            note.signatory4Name,
+          ]
+            .filter(Boolean)
+            .join(', ')}`
         : 'Sign by hand',
       note.applyStamp ? 'company stamp' : '',
     ].filter(Boolean);

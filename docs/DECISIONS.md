@@ -1348,6 +1348,16 @@ Date: 2026-12-02. Source: the client's two rounds of WhatsApp feedback on the pr
 6. **Not changed.** Stamp and signature pictures stay the owner's to load; permission codes are unchanged (approval reuses `release_note.sign`, issuing with a stored signature still needs it plus a fresh identity check); nothing here posts to stock, cash or accounts.
 7. **Schema.** Migration 0126 (after 0125), additive: `release_note_depots`; `default_attention` and `board_members` on settings; `contact_number` and `membership_id` on signatories; depot, letterhead tick, board snapshot, second signer and approvals on notes; `buyer_name` made optional; the freeze guard restated.
 
+## DEC-063 — Release notes: up to four signatures on one note (2026-12-03)
+
+Date: 2026-12-03. Source: the client, after seeing the live single-signer step ("we need to make sure we can add more signatories"); the cap of four was chosen by the project lead from three options. **Extends DEC-062 item 5** (two signatures becomes up to four); nothing else in DEC-062 or DEC-059 changes.
+
+1. **Up to four signers.** The signer step has an "Add another signature" button (shown once a first signer is chosen) and a "Remove this signature" button per added row. Slots fill in order with no gaps, and everyone must be a different person. Hand-signed notes still carry no chosen signers.
+2. **Same rule for every slot.** Each stored signature is applied only after that signer approves it from their own linked login; the owner needs no approval; the person issuing cannot apply their own signature unless they are the owner; a signer with no linked login can only be applied by the owner. Any edit to the draft clears every approval.
+3. **Printed layout.** One signer keeps the wide line with "Authorised signatory contact". Two to four sit two per row, each with title and "Contact: number"; the stamp stays on the right. The authorisation block never splits across pages.
+4. **Schema.** Migration 0127 (after 0126), additive: `signatory3_id`, `signatory4_id` and `sig3_`/`sig4_approved_by`/`_at` on `release_notes`, with their foreign keys, the order, distinctness and approval checks restated for four slots, and `release_notes_state_guard` restated so slots 3 and 4 are frozen once issued and approvable only by their own linked login. No existing note changes. Not applied to production; run it right after 0126.
+5. **Not decided here.** More than four signers, a different layout for them, and signer ordering by seniority are not part of this decision.
+
 ## DEC-061 — One-time production reset to the two owner accounts (go-live from empty) (2026-12-02)
 
 Date: 2026-12-02. Source: the project lead's instruction to wipe the production database and start "in real life" from nothing ("delete everything completely", "brand new", owners set up stations themselves through guided setup).

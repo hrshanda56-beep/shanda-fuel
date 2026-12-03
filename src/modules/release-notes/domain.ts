@@ -28,10 +28,22 @@ export function truckKey(registration: string): string {
 export type SignatureChoice = {
   signMode: 'HAND' | 'STORED';
   signatoryId: string | null | undefined;
-  /** An optional second signer, who must be someone other than the first. */
+  /** Optional further signers. They fill in order, and everyone must be a different person. */
   signatory2Id?: string | null | undefined;
+  signatory3Id?: string | null | undefined;
+  signatory4Id?: string | null | undefined;
   applyStamp: boolean;
 };
+
+/** Most signatures one note can carry. */
+export const MAX_SIGNERS = 4;
+
+/** The chosen signers in slot order, empty slots left out. */
+export function signerIdsOf(choice: SignatureChoice): string[] {
+  return [choice.signatoryId, choice.signatory2Id, choice.signatory3Id, choice.signatory4Id].filter(
+    (id): id is string => Boolean(id),
+  );
+}
 
 /** Whether issuing needs the permission to apply the stored stamp or signature. */
 export function needsSignAuthority(choice: SignatureChoice): boolean {
@@ -49,18 +61,23 @@ export function assertSignatureChoice(choice: SignatureChoice): void {
       'A person is only chosen when a stored signature is used',
     );
   }
-  if (choice.signatory2Id) {
+  const further = [choice.signatory2Id, choice.signatory3Id, choice.signatory4Id];
+  if (further.some(Boolean)) {
     if (choice.signMode !== 'STORED' || !choice.signatoryId) {
-      throw new AppError('VALIDATION_FAILED', 'Choose the first signer before adding a second');
+      throw new AppError('VALIDATION_FAILED', 'Choose the first signer before adding another');
     }
-    if (choice.signatory2Id === choice.signatoryId) {
-      throw new AppError('VALIDATION_FAILED', 'The two signers must be different people');
+    if (further.some((id, index) => id && index > 0 && !further[index - 1])) {
+      throw new AppError('VALIDATION_FAILED', 'Add signers in order, without leaving a gap');
+    }
+    const ids = signerIdsOf(choice);
+    if (new Set(ids).size !== ids.length) {
+      throw new AppError('VALIDATION_FAILED', 'Each signer must be a different person');
     }
   }
 }
 
 export type SignerSlot = {
-  slot: 1 | 2;
+  slot: 1 | 2 | 3 | 4;
   name: string;
   /** The login this signer uses, when the owner linked one. */
   membershipId: string | null;

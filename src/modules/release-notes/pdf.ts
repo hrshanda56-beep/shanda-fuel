@@ -111,7 +111,9 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
   const signature = picture(doc.authority?.signatory?.signatureJpegBase64, 'Im2');
   const stamp = picture(doc.authority?.stamp?.stampJpegBase64, 'Im3');
   const signature2 = picture(doc.authority?.signatory2?.signatureJpegBase64, 'Im4');
-  const pictures = [logo, signature, stamp, signature2].filter(
+  const signature3 = picture(doc.authority?.signatory3?.signatureJpegBase64, 'Im5');
+  const signature4 = picture(doc.authority?.signatory4?.signatureJpegBase64, 'Im6');
+  const pictures = [logo, signature, stamp, signature2, signature3, signature4].filter(
     (pic): pic is Picture => pic !== null,
   );
 
@@ -258,40 +260,61 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
     p.y -= 8;
   }
 
-  // ---- Authorisation: signature line, contact and the stamp, kept together on one page ----
-  const block = Math.max(SIGN_H + 74, STAMP_BOX + 24);
-  p.ensure(block + 12);
-  p.y -= 8;
-  const baseY = p.y - SIGN_H - 6;
-  p.text(M, p.y + 2, 'Authorised by', 8.5, { bold: true, color: accent ?? MUTED });
-  // One signer gets a wide line; two sit side by side, leaving room for the stamp on the right.
-  const second = Boolean(doc.authority?.signatory2 ?? doc.signatory2Id);
-  const lineW = second ? 150 : 210;
-  const slots = [
+  // ---- Authorisation: signature lines, contacts and the stamp, kept together on one page ----
+  // One signer gets a wide line; two or more sit two per row, leaving room for the stamp on the right.
+  const entries = [
     {
-      x: M,
       pic: signature,
       signer: doc.authority?.signatory ?? null,
       draftName: doc.signatoryName ?? '',
+      has: true,
     },
-    ...(second
-      ? [
-          {
-            x: M + lineW + 18,
-            pic: signature2,
-            signer: doc.authority?.signatory2 ?? null,
-            draftName: doc.signatory2Name ?? '',
-          },
-        ]
-      : []),
-  ];
+    {
+      pic: signature2,
+      signer: doc.authority?.signatory2 ?? null,
+      draftName: doc.signatory2Name ?? '',
+      has: Boolean(doc.authority?.signatory2 ?? doc.signatory2Id),
+    },
+    {
+      pic: signature3,
+      signer: doc.authority?.signatory3 ?? null,
+      draftName: doc.signatory3Name ?? '',
+      has: Boolean(doc.authority?.signatory3 ?? doc.signatory3Id),
+    },
+    {
+      pic: signature4,
+      signer: doc.authority?.signatory4 ?? null,
+      draftName: doc.signatory4Name ?? '',
+      has: Boolean(doc.authority?.signatory4 ?? doc.signatory4Id),
+    },
+  ].filter((entry) => entry.has);
+  const many = entries.length > 1;
+  const signH = many ? 36 : SIGN_H;
+  const lineW = many ? 150 : 210;
+  // Rows are tight (picture, line, name, title, contact), and the last one needs no trailing gap, so
+  // four signers, the stamp and a full board band still fit on one page.
+  const rowHeight = signH + 50;
+  const rows = Math.ceil(entries.length / 2);
+  const block = Math.max(
+    entries.length > 1 ? rowHeight * (rows - 1) + signH + 44 : signH + 74,
+    STAMP_BOX + 24,
+  );
+  p.ensure(block + 12);
+  p.y -= 8;
+  p.text(M, p.y + 2, 'Authorised by', 8.5, { bold: true, color: accent ?? MUTED });
+  const slots = entries.map((entry, index) => ({
+    ...entry,
+    x: M + (index % 2) * (lineW + 18),
+    baseY: p.y - signH - 6 - Math.floor(index / 2) * rowHeight,
+  }));
   for (const slot of slots) {
     const sx = slot.x;
+    const baseY = slot.baseY;
     if (slot.pic) {
-      const size = fit(slot.pic, Math.min(SIGN_W, lineW), SIGN_H);
+      const size = fit(slot.pic, Math.min(SIGN_W, lineW), signH);
       p.image(slot.pic.name, sx + 4, baseY + 2, size.w, size.h);
     } else if (doc.status === 'DRAFT' && doc.signMode === 'STORED') {
-      p.text(sx + 4, baseY + SIGN_H / 2 - 4, 'Signature added when issued', 8, { color: MUTED });
+      p.text(sx + 4, baseY + signH / 2 - 4, 'Signature added when issued', 8, { color: MUTED });
     }
     p.line(sx, baseY, sx + lineW, '0.3 0.34 0.36', 0.7);
     const signerName = slot.signer?.name ?? slot.draftName;
@@ -300,7 +323,7 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
       color: signerName ? INK : MUTED,
     });
     if (slot.signer?.title) p.text(sx, baseY - 24, slot.signer.title, 8.5, { color: MUTED });
-    const contactLabel = second ? 'Contact: ' : 'Authorised signatory contact: ';
+    const contactLabel = many ? 'Contact: ' : 'Authorised signatory contact: ';
     if (slot.signer?.contactNumber) {
       p.text(sx, baseY - 36, `${contactLabel}${slot.signer.contactNumber}`, 8.5, { color: MUTED });
     } else if (doc.signMode === 'HAND') {
@@ -325,7 +348,7 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
     p.text(stampX + 22, midY + 5, 'Stamp added', 8, { color: MUTED });
     p.text(stampX + 22, midY - 7, 'when issued', 8, { color: MUTED });
   }
-  p.y -= block;
+  p.y -= block + (many ? 12 : 0);
 
   const closing = lh?.footer ? wrap(lh.footer, USABLE, 8) : [];
   if (closing.length) {
@@ -344,14 +367,14 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
     const cols = 3;
     const colWidth = USABLE / cols;
     const rows = Math.ceil(board.length / cols);
-    const bandHeight = 26 + rows * 26;
+    const bandHeight = 22 + rows * 24;
     p.ensure(bandHeight + 8);
     p.y -= 8;
     p.rect(M, p.y - bandHeight + 12, USABLE, bandHeight, '0.9 0.91 0.92');
     p.text(M + 8, p.y - 2, 'Board members', 8, { bold: true, color: MUTED });
     board.forEach((member, index) => {
       const x = M + 8 + (index % cols) * colWidth;
-      const y = p.y - 18 - Math.floor(index / cols) * 26;
+      const y = p.y - 17 - Math.floor(index / cols) * 24;
       const label = member.role ? `${member.name} (${member.role})` : member.name;
       p.text(x, y, fitText(label, colWidth - 12, 8.5), 8.5, { bold: true });
       if (member.email)
