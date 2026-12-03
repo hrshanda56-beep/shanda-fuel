@@ -7448,8 +7448,8 @@ legend,
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
-  margin: var(--space-4) 0 0;
-  padding: var(--space-4) 0 0;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) 0 0;
   border: 0;
   border-top: var(--border-width) solid var(--border-subtle);
   border-radius: 0;
@@ -7462,10 +7462,11 @@ legend,
   grid-row: auto;
 }
 
-/* "Step 3 of 4", the step's name and its button share one row; on a phone the button
-   drops below, full width, as a comfortable thumb target. */
+/* "Step 3 of 4" and the step's name share one row; the button always sits on its own row below,
+   full width. A long label such as "Close shift and end the day" then never runs into the text,
+   whatever the width of the card (the card is narrower than the screen once the side menu is open). */
 .today-section > .next-step.next-step--embedded {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   column-gap: var(--space-3);
   align-items: center;
 }
@@ -7494,33 +7495,15 @@ legend,
   grid-column: 1 / -1;
 }
 
-.next-step--embedded > .next-step-action {
-  grid-column: 3;
-  grid-row: 1;
-  align-self: baseline;
-  justify-self: end;
+.today-section > .next-step.next-step--embedded > .next-step-action {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  justify-self: stretch;
   min-width: 0;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
+  margin-top: var(--space-1);
   padding-inline: var(--space-5);
-  white-space: nowrap;
-}
-
-.next-step--embedded > .next-step-action ~ .next-step-action {
-  grid-row: 2;
-}
-
-@media (max-width: 40rem) {
-  .today-section > .next-step.next-step--embedded {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .next-step--embedded > .next-step-action {
-    grid-column: 1 / -1;
-    grid-row: auto;
-    justify-self: stretch;
-    min-height: 3rem;
-    margin-top: var(--space-1);
-  }
+  text-align: center;
 }
 
 .next-step--embedded .next-step-trail {

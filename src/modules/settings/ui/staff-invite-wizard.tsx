@@ -26,6 +26,10 @@ import {
 } from '../staff-invite-checks';
 import styles from './settings-workspace.module.css';
 
+/** Roles not offered when inviting for now. Existing people keep them; only the invite pick hides them. */
+const HIDDEN_INVITE_ROLES: readonly RoleCode[] = ['ATTENDANT'];
+const DEFAULT_INVITE_ROLE: RoleCode = 'SUPERVISOR';
+
 type StaffOverview = NonNullable<SettingsView['staff']>;
 type Scope = 'TENANT' | 'LEGAL_ENTITY' | 'STATION';
 type InviteStep = 'name' | 'method' | 'contact' | 'role' | 'scope' | 'review';
@@ -66,8 +70,8 @@ export function StaffInviteWizard({
   const [method, setMethod] = useState<'EMAIL' | 'MANUAL'>('MANUAL');
   const [email, setEmail] = useState('');
   const [staffNumber, setStaffNumber] = useState('');
-  const [role, setRole] = useState<RoleCode>('ATTENDANT');
-  const [scopeType, setScopeType] = useState<Scope>(defaultScopeForRole('ATTENDANT'));
+  const [role, setRole] = useState<RoleCode>(DEFAULT_INVITE_ROLE);
+  const [scopeType, setScopeType] = useState<Scope>(defaultScopeForRole(DEFAULT_INVITE_ROLE));
   const onlyCompany = overview.scopeOptions.length === 1 ? overview.scopeOptions[0]!.id : '';
   const [legalEntityId, setLegalEntityId] = useState(forStation?.legalEntityId ?? onlyCompany);
   const [stationIds, setStationIds] = useState<string[]>(forStation ? [forStation.id] : []);
@@ -86,6 +90,7 @@ export function StaffInviteWizard({
   const company = overview.scopeOptions.find((option) => option.id === legalEntityId);
   const roles = (Object.keys(roleLabels) as RoleCode[]).filter(
     (item) =>
+      !HIDDEN_INVITE_ROLES.includes(item) &&
       (item !== 'OWNER' || overview.canInviteOwner) &&
       (!forStation || scopeChoicesForRole(item).includes('STATION')),
   );

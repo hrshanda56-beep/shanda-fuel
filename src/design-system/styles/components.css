@@ -784,7 +784,8 @@ input[type='radio']:focus-visible {
 }
 
 .numeric-input-wrap input {
-  padding-right: 3.25rem;
+  /* Room for the unit label ("US$ per L", "%") so typed digits never run underneath it. */
+  padding-right: calc(var(--space-3) + var(--space-3) + var(--numeric-unit-room, 1.75rem));
   font-variant-numeric: tabular-nums;
   text-align: right;
 }

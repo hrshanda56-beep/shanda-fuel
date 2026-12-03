@@ -8,6 +8,7 @@ import {
   useState,
   type HTMLAttributes,
   type ButtonHTMLAttributes,
+  type CSSProperties,
   type InputHTMLAttributes,
   type MouseEvent,
   type ReactElement,
@@ -202,7 +203,14 @@ export function NumericInput({
           {hint}
         </p>
       ) : null}
-      <div className={action ? 'numeric-input-wrap has-action' : 'numeric-input-wrap'}>
+      <div
+        className={action ? 'numeric-input-wrap has-action' : 'numeric-input-wrap'}
+        style={
+          unit && !action
+            ? ({ '--numeric-unit-room': `${unit.length}ch` } as CSSProperties)
+            : undefined
+        }
+      >
         <input
           {...props}
           id={id}
