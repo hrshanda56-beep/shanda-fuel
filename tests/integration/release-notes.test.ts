@@ -1391,10 +1391,11 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
       documentId: first.json.documentId,
       approve: true,
     };
-    // The signer is in their own login but has no signature the owner allowed: nothing to approve.
+    // The signer is in their own login but has no stored signature at all: nothing to approve, and
+    // the message says to add one (not that the owner has to allow it).
     const refused = await command(tokens.admin, approve);
     expect(refused.status).toBe(422);
-    expect(JSON.stringify(refused.json)).toContain('has not been allowed');
+    expect(JSON.stringify(refused.json)).toContain('no stored signature yet');
 
     const readable = await command(tokens.owner, {
       ...entity,
