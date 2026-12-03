@@ -180,30 +180,92 @@ async function main() {
       const unchanged =
         a.n === issuedBefore.length && a.letterhead_on === a.n && a.boards === 0 && a.second === 0;
       note(
-        `Old issued/voided notes: ${a.n} (before: ${issuedBefore.length}); letterhead on ${a.letterhead_on}; with board ${a.boards}; with 2nd signer ${a.second} -> ${unchanged ? 'OK, read as before' : 'MISMATCH'}`,
+        `Old issued/voided notes: ${a.n} (before: ${issuedBefore.length}); letterhead on ${a.letterhead_on}; with board ${a.boards}; with 2nd signer ${a.second} -> ${issuedBefore.length === 0 ? 'N/A, none existed' : unchanged ? 'OK, read as before' : 'MISMATCH'}`,
       );
       if (!unchanged) failed = true;
 
-      const [issued] = await tx<{ id: string }[]>`
+      let [issued] = await tx<{ id: string }[]>`
         SELECT id FROM app.release_notes WHERE status = 'ISSUED' LIMIT 1`;
-      if (!issued) {
+      let seeded = false;
+      if (!issued && estimate === 0 && visible === 0) {
+        // No note has ever existed here, so there is nothing real to freeze-test. Insert one
+        // throwaway issued note inside this transaction (rolled back with everything else) and
+        // try to edit it. Needs a company id so the foreign keys have real parents.
+        if (!tenantId) {
+          failed = true;
+          note(
+            'Freeze check: INCONCLUSIVE, no notes exist and no company id was given to build a throwaway one.',
+          );
+        } else {
+          const [parent] = await tx<{ entity: string; member: string }[]>`
+            SELECT (SELECT id FROM app.legal_entities WHERE tenant_id = ${tenantId}::uuid LIMIT 1)::text AS entity,
+                   (SELECT id FROM app.memberships WHERE tenant_id = ${tenantId}::uuid AND status = 'ACTIVE' LIMIT 1)::text AS member`;
+          if (!parent?.entity || !parent?.member) {
+            failed = true;
+            note(
+              'Freeze check: INCONCLUSIVE, could not find a legal entity and a membership for that company.',
+            );
+          } else {
+            [issued] = await tx<{ id: string }[]>`
+              INSERT INTO app.release_notes (
+                tenant_id, legal_entity_id, status, doc_year, doc_seq, doc_number, depot_name, issue_date,
+                truck_reg, driver_name, sign_mode, letterhead, authority, issued_at, issued_by, created_by, updated_by
+              ) VALUES (
+                ${tenantId}::uuid, ${parent.entity}::uuid, 'ISSUED', 2000, 1, 'DRYRUN-0001', 'Dry run depot', current_date,
+                'DRYRUN', 'Dry run driver', 'HAND', '{}'::jsonb, '{}'::jsonb, now(), ${parent.member}::uuid,
+                ${parent.member}::uuid, ${parent.member}::uuid
+              ) RETURNING id`;
+            seeded = true;
+            note(
+              'Freeze check: no notes existed, so a throwaway issued note was inserted (rolled back at the end)',
+            );
+          }
+        }
+      } else if (!issued) {
         failed = true;
         note(
-          'Freeze check: INCONCLUSIVE, no issued note visible. Production has one, so the checks did not really run.',
+          'Freeze check: INCONCLUSIVE, notes exist but none issued is visible, so the checks did not really run.',
         );
-      } else {
-        await tx`SAVEPOINT freeze_check`;
-        try {
-          await tx`UPDATE app.release_notes SET board_members = '[{"name":"x","role":"y"}]'::jsonb WHERE id = ${issued.id}`;
-          failed = true;
-          note('Freeze check: FAIL, an issued note accepted a change to board_members');
-        } catch (error) {
-          const message = (error as Error).message;
-          const frozen = /cannot be edited/.test(message);
-          if (!frozen) failed = true;
-          note(`Freeze check: ${frozen ? 'OK, edit refused' : `UNEXPECTED ERROR ${message}`}`);
+      }
+      if (issued) {
+        const attempts: [string, (id: string) => Promise<unknown>][] = [
+          [
+            'board_members',
+            (id) =>
+              tx`UPDATE app.release_notes SET board_members = '[{"name":"x","role":"y"}]'::jsonb WHERE id = ${id}`,
+          ],
+          [
+            'show_letterhead',
+            (id) => tx`UPDATE app.release_notes SET show_letterhead = false WHERE id = ${id}`,
+          ],
+          [
+            'signatory4_id',
+            (id) =>
+              tx`UPDATE app.release_notes SET signatory4_id = gen_random_uuid() WHERE id = ${id}`,
+          ],
+          [
+            'sig4_approved_at',
+            (id) => tx`UPDATE app.release_notes SET sig4_approved_at = now() WHERE id = ${id}`,
+          ],
+        ];
+        for (const [column, attempt] of attempts) {
+          await tx`SAVEPOINT freeze_check`;
+          try {
+            await attempt(issued.id);
+            failed = true;
+            note(`Freeze check (${column}): FAIL, an issued note accepted the change`);
+          } catch (error) {
+            const message = (error as Error).message;
+            const frozen = /cannot be edited/.test(message);
+            if (!frozen) failed = true;
+            note(
+              `Freeze check (${column}): ${frozen ? 'OK, edit refused' : `UNEXPECTED ERROR ${message}`}`,
+            );
+          }
+          await tx`ROLLBACK TO SAVEPOINT freeze_check`;
         }
-        await tx`ROLLBACK TO SAVEPOINT freeze_check`;
+        if (seeded)
+          note('Old-note check: N/A, no notes existed before the migration (nothing to compare)');
       }
       throw new Rollback();
     });
