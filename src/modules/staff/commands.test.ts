@@ -131,6 +131,38 @@ describe('Clerk staff deactivation revocation contract', () => {
     expect(transactionExecute).not.toHaveBeenCalled();
   });
 
+  it.each<[string, string, string?]>([
+    ['form_password_pwned', 'VALIDATION_FAILED'],
+    ['form_identifier_exists', 'CONFLICT'],
+    ['something_else', 'DEPENDENCY_UNAVAILABLE'],
+    ['form_data_missing', 'VALIDATION_FAILED', 'last_name'],
+  ])('explains a Clerk %s rejection during invited signup', async (code, appCode, param) => {
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          invited_email: 'invited@example.test',
+          invited_name: 'Invited',
+          existing_identity: false,
+        },
+      ]);
+    vi.mocked(getDatabase).mockReturnValue({
+      transaction: async (work: Function) => work({ execute }),
+    } as never);
+    const createClerkIdentity = vi.fn().mockRejectedValue({
+      status: 422,
+      errors: [{ code, ...(param ? { meta: { paramName: param } } : {}) }],
+    });
+    await expect(
+      signUpFromInvitation(
+        { token: 'a'.repeat(43), password: 'valid-fixture-password' },
+        { createClerkIdentity },
+      ),
+    ).rejects.toMatchObject({ code: appCode });
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
   it('creates an invited Clerk account and registers its mapping', async () => {
     const execute = vi
       .fn()
