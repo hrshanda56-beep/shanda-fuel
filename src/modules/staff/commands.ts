@@ -126,6 +126,21 @@ function databaseErrorField(error: unknown, field: string): string | undefined {
   return undefined;
 }
 
+/** Bounded error code and message with quoted values removed, so a log never carries names, emails or tokens. */
+function safeErrorSummary(error: unknown): { errorCode?: string; errorMessage?: string } {
+  let current: unknown = error;
+  const summary: { errorCode?: string; errorMessage?: string } = {};
+  for (let depth = 0; depth < 5 && current instanceof Error; depth += 1) {
+    const code = (current as { code?: unknown }).code;
+    if (!summary.errorCode && typeof code === 'string' && /^[\w.-]{1,40}$/.test(code))
+      summary.errorCode = code;
+    if (!summary.errorMessage && current.message)
+      summary.errorMessage = current.message.replace(/"[^"]*"|'[^']*'|\S+@\S+/g, '…').slice(0, 200);
+    current = current.cause;
+  }
+  return summary;
+}
+
 function transactionError(error: unknown): AppError {
   if (error instanceof AppError) return error;
   const state = sqlState(error);
@@ -138,6 +153,7 @@ function transactionError(error: unknown): AppError {
     constraint: databaseErrorField(error, 'constraint_name'),
     routine: databaseErrorField(error, 'routine'),
     errorType: error instanceof Error ? error.constructor.name : typeof error,
+    ...safeErrorSummary(error),
   });
   return new AppError('INTERNAL_ERROR', 'The staff operation could not be completed');
 }
@@ -1056,6 +1072,48 @@ export async function acceptStaffInvitationFromRequest(request: Request, body: u
   }
 }
 
+/**
+ * Clerk refused to create the invited account. Log only its error codes (never values), and tell
+ * the person what they can fix: a password Clerk will not accept, or an email that already has an
+ * account. Anything else stays a generic dependency error.
+ */
+function invitationIdentityError(error: unknown): AppError {
+  const providerError = error as {
+    status?: number;
+    errors?: { code?: string; meta?: { paramName?: string } }[];
+  };
+  const params = (providerError.errors ?? [])
+    .map((e) => e.meta?.paramName)
+    .filter((n): n is string => typeof n === 'string' && /^[a-z_]+$/.test(n));
+  const codes = (providerError.errors ?? [])
+    .map((e) => e.code)
+    .filter((c): c is string => typeof c === 'string' && /^[a-z_]+$/.test(c));
+  createLogger({ component: 'staff.signup' }).error('staff.signup.provider_rejected', {
+    providerStatus: providerError.status,
+    errorCodes: codes,
+    errorParams: params,
+  });
+  if (params.includes('last_name') || params.includes('first_name'))
+    return new AppError(
+      'VALIDATION_FAILED',
+      'Your invitation has only one name on it. Ask your manager to send a new invitation with your first and last name.',
+    );
+  if (codes.some((code) => code.startsWith('form_password')))
+    return new AppError(
+      'VALIDATION_FAILED',
+      'That password was not accepted. Choose a longer, less common password that you have not used elsewhere.',
+    );
+  if (codes.includes('form_identifier_exists'))
+    return new AppError(
+      'CONFLICT',
+      'An account with this email already exists. Go to the sign-in page and sign in with it.',
+    );
+  return new AppError(
+    'DEPENDENCY_UNAVAILABLE',
+    'Account setup could not be completed. Try again, or ask your manager for a new invitation.',
+  );
+}
+
 export async function signUpFromInvitation(body: unknown, deps: StaffCommandDependencies = {}) {
   const input = z
     .object({ token: z.string().min(1).max(256), password: z.string().min(8).max(256) })
@@ -1082,12 +1140,16 @@ export async function signUpFromInvitation(body: unknown, deps: StaffCommandDepe
           'FORBIDDEN',
           'Sign in with the invited account or request a new invitation',
         );
-      created = await createIdentity({
-        username: clerkUsernameForEmailInvitee(),
-        email: invitation.invited_email,
-        password: input.password,
-        firstName: invitation.invited_name,
-      });
+      try {
+        created = await createIdentity({
+          username: clerkUsernameForEmailInvitee(),
+          email: invitation.invited_email,
+          password: input.password,
+          firstName: invitation.invited_name,
+        });
+      } catch (error) {
+        throw invitationIdentityError(error);
+      }
       await transaction.execute(
         sql`select app.register_invited_clerk_identity(${tokenHash}, ${randomUUID()}::uuid, ${created.providerUserId})`,
       );
