@@ -9,6 +9,7 @@ import { forecourtIdempotencyRecords } from '../../platform/db/schema/a3';
 import { AppError } from '../../platform/errors';
 import { authorize, type PermissionCode } from '../../platform/security/permissions';
 import { appendSecurityEvent } from '../audit/contracts';
+import { assertWithinPlan } from '../plans/enforce';
 import { resolveTenantExecutionContext } from '../tenancy/authority';
 
 /**
@@ -144,6 +145,9 @@ async function run(
     }
     case 'CreateStation': {
       await assertLegalEntity(transaction, tenantId, input.legalEntityId);
+      // Serialise concurrent adds, then enforce the plan's station limit on the server.
+      await transaction.execute(sql`select id from app.tenants where id = ${tenantId} for update`);
+      await assertWithinPlan(transaction, tenantId, 'stations');
       const taken = await transaction.execute<{ id: string }>(sql`
         select id from app.stations where tenant_id = ${tenantId} and code = ${input.code}
       `);

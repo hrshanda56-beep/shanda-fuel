@@ -292,8 +292,9 @@ export function TankDetailView({
       const body = (await response.json().catch(() => ({}))) as {
         message?: string;
         code?: string;
+        error?: string;
       };
-      if (response.status === 403 && body.code === 'STEP_UP_REQUIRED') {
+      if (response.status === 403 && (body.error ?? body.code) === 'STEP_UP_REQUIRED') {
         setStepUpRetry('limits');
         return;
       }
@@ -341,8 +342,9 @@ export function TankDetailView({
       const body = (await response.json().catch(() => ({}))) as {
         message?: string;
         code?: string;
+        error?: string;
       };
-      if (response.status === 403 && body.code === 'STEP_UP_REQUIRED') {
+      if (response.status === 403 && (body.error ?? body.code) === 'STEP_UP_REQUIRED') {
         setStepUpRetry('chart');
         return;
       }

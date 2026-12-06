@@ -29,6 +29,8 @@ export const tenants = appSchema.table(
     name: text('name').notNull(),
     slug: text('slug').notNull().unique(),
     status: text('status').notNull().default('ACTIVE'),
+    // Subscription tier (DEC-064). Only the platform operator can change it (migration 0129).
+    planKey: text('plan_key').notNull().default('UNLIMITED'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },

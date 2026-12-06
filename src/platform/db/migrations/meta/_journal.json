@@ -785,6 +785,34 @@
       "when": 1794064320000,
       "tag": "0127_release_note_more_signers",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1794150720000,
+      "tag": "0128_self_service_organisation_signup",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1794237120000,
+      "tag": "0129_organisation_plans_and_operator_controls",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1794323520000,
+      "tag": "0130_sales_enquiries",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1794409920000,
+      "tag": "0131_suspended_organisation_no_new_access",
+      "breakpoints": true
     }
   ]
 }

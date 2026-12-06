@@ -140,6 +140,11 @@ export function ClerkLoginForm({ next, invited = false }: { next?: string; invit
           First time? Activate your account
         </Link>
       </p>
+      <p className="entry-footnote">
+        <Link className="entry-link" href="/signup">
+          Starting a new company? Create an account
+        </Link>
+      </p>
     </section>
   );
 }

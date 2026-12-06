@@ -39,8 +39,8 @@ async function needsStepUp(response: Response): Promise<boolean> {
   const body = (await response
     .clone()
     .json()
-    .catch(() => ({}))) as { code?: string };
-  return body.code === 'STEP_UP_REQUIRED';
+    .catch(() => ({}))) as { code?: string; error?: string };
+  return (body.error ?? body.code) === 'STEP_UP_REQUIRED';
 }
 
 async function readApiError(response: Response): Promise<string> {

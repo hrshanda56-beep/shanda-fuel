@@ -15,6 +15,7 @@ import { appendSecurityEvent } from '../audit/contracts';
 import { authorize } from '../../platform/security/permissions';
 import { assertStepUp, ROLE_CODES, type RoleCode } from '../../platform/security';
 import { requireAuthenticatedActor } from '../identity';
+import { assertWithinPlan } from '../plans/enforce';
 import { resolveTenantExecutionContext, type TenantExecutionContext } from '../tenancy/server';
 import {
   CLERK_DEACTIVATE_STAFF_ACTION,
@@ -356,6 +357,8 @@ export async function createStaffInvitationFromRequest(
           throw new AppError('FORBIDDEN', 'The selected legal entity is not available');
       }
 
+      // After duplicates and expiry are settled, so a replaced invitation is not counted twice.
+      await assertWithinPlan(transaction, input.tenantId, 'staff');
       const rows = await transaction.execute<{ id: string; name: string }>(sql`
         insert into app.staff_invitations (
           tenant_id, invited_email, invited_name, assigned_role, scope_type,
