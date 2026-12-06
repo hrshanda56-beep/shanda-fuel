@@ -52,3 +52,30 @@ export function readDevBypassCookie(cookieHeader: string | null): string | null 
   }
   return null;
 }
+
+/**
+ * Local sign-up testing without Clerk: a throwaway identity that is not in the seeded list.
+ * Only ever accepted while every guard above holds, and only with this exact id shape.
+ */
+const DEV_SIGNUP_ID = /^user_devsignup[a-z0-9]{1,24}$/;
+
+export type DevSignupIdentity = { providerUserId: string; email: string };
+
+export function newDevSignupId(label: string): string {
+  const slug =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 16) || 'user';
+  return `user_devsignup${slug}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function devSignupIdentity(
+  cookieHeader: string | null,
+  env: NodeJS.ProcessEnv = process.env,
+): DevSignupIdentity | null {
+  if (!isLocalDevBypassEnabled(env)) return null;
+  const id = readDevBypassCookie(cookieHeader);
+  if (!id || !DEV_SIGNUP_ID.test(id)) return null;
+  return { providerUserId: id, email: `${id}@local.example` };
+}

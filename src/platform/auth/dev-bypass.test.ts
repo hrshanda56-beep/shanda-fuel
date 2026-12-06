@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { devBypassUsers, isLocalDevBypassEnabled, readDevBypassCookie } from './dev-bypass';
+import {
+  devBypassUsers,
+  devSignupIdentity,
+  isLocalDevBypassEnabled,
+  newDevSignupId,
+  readDevBypassCookie,
+} from './dev-bypass';
 
 const local = {
   DEV_AUTH_BYPASS: '1',
@@ -47,5 +53,35 @@ describe('local dev bypass guard', () => {
   it('reads the cookie', () => {
     expect(readDevBypassCookie('a=b; shanda_dev_user=user_1')).toBe('user_1');
     expect(readDevBypassCookie(null)).toBeNull();
+  });
+});
+
+describe('local dev sign-up identity', () => {
+  const cookie = 'shanda_dev_user=user_devsignuptest1abc';
+
+  it('is accepted only with every local guard', () => {
+    expect(devSignupIdentity(cookie, local)).toEqual({
+      providerUserId: 'user_devsignuptest1abc',
+      email: 'user_devsignuptest1abc@local.example',
+    });
+  });
+
+  it.each([
+    ['flag missing', { DEV_AUTH_BYPASS: undefined }],
+    ['production build', { NODE_ENV: 'production' }],
+    ['vercel', { VERCEL: '1' }],
+    ['remote database', { DATABASE_URL: 'postgresql://u:p@ep-x.neon.tech/db' }],
+  ])('is rejected for %s', (_name, override) => {
+    expect(devSignupIdentity(cookie, { ...local, ...override } as NodeJS.ProcessEnv)).toBeNull();
+  });
+
+  it('rejects ids that are not the throwaway shape', () => {
+    expect(devSignupIdentity('shanda_dev_user=user_abc', local)).toBeNull();
+    expect(devSignupIdentity('shanda_dev_user=user_devsignupA;x', local)).toBeNull();
+    expect(devSignupIdentity(null, local)).toBeNull();
+  });
+
+  it('generates ids of the accepted shape', () => {
+    expect(devSignupIdentity(`shanda_dev_user=${newDevSignupId('Ünï Co!')}`, local)).not.toBeNull();
   });
 });

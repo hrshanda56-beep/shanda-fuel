@@ -62,6 +62,8 @@ const envSchema = z
     R2_RECOVERY_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
     RESEND_FROM_EMAIL: z.string().email().optional(),
+    /** Where "Talk to sales" enquiries are emailed. Unset = stored only, no email. */
+    SALES_NOTIFY_EMAIL: z.string().email().optional(),
     CRON_SECRET: z.string().min(32).optional(),
     AUDIT_SIGNING_KEY_ID: z.string().trim().min(1).optional(),
     AUDIT_SIGNING_KEY: z.string().min(1).optional(),
