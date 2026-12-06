@@ -74,6 +74,10 @@ pnpm ops:sales done <id> CONTACTED|CLOSED "<your name>" "<note>"
 Set `SALES_NOTIFY_EMAIL` in the deployment to also be emailed each enquiry as it arrives. Without it
 enquiries are only stored, so check `pnpm ops:organisations` (it shows how many are waiting) regularly.
 
+### Release record: migration 0132 applied to production (2026-12-06)
+
+Applied by the operator with `scripts/production/apply-plan-switch-migration.sh` from release commit `9cc54f87a0e39050c67f5de8e1cd450f5a40a0ec`, after a Neon snapshot named "before 0132" (taken 18:53 UTC, never expires). Pre-check: 116 rows, none of the new objects. Post-check: all PASS, 117 rows, `app.change_own_organisation_plan` exists, owned by `migration_owner`, SECURITY DEFINER, executable by `app_runtime` and not by PUBLIC, the operator log accepts `PLAN_CHANGED_BY_OWNER`, the plan guard trigger is still on `app.tenants`. Existing organisations: one, `UNLIMITED`, unchanged. The web release (Plan tab) is not yet deployed.
+
 ### Releasing owner plan switching (migration 0132)
 
 Order matters: apply the migration first, then let the web release go live. The Plan tab calls
