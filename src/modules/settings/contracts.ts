@@ -51,6 +51,11 @@ export type SettingsView = Readonly<{
   /** Present instead of the organisation tabs when the person only reads one station. */
   stationView?: SettingsStationView;
   staff?: StaffOverview;
+  /** Present only for the organisation's owner (DEC-065). */
+  plan?: Readonly<{
+    current: 'STARTER' | 'GROWTH' | 'GROUP' | 'UNLIMITED';
+    usage: Readonly<{ stations: number; staff: number }>;
+  }>;
   access?: Readonly<{
     canViewReadiness: boolean;
     canViewPayments: boolean;

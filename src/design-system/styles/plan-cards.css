@@ -1,0 +1,127 @@
+/* Plan picker ------------------------------------------------------------
+ * Three plan cards side by side (stacked on a phone) and a comparison table
+ * below, in the same calm card language as the rest of Settings.
+ */
+
+.plan-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.plan-card[data-plan='GROWTH'] {
+  background: var(--tone-info-bg);
+}
+
+.plan-card[data-plan='GROUP'] {
+  background: var(--tone-positive-bg);
+}
+
+.plan-card[data-current='true'] {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-xs);
+}
+
+.plan-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.plan-card-name {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.plan-card-for {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
+.plan-card-size {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+}
+
+.plan-card-billing {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.plan-table-wrap {
+  min-width: 0;
+}
+
+.plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.plan-table th,
+.plan-table td {
+  padding: var(--space-3) var(--space-2);
+  border-top: var(--border-width) solid var(--border-subtle);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.plan-table thead th {
+  border-top: 0;
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.plan-table th[scope='row'] {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.plan-table .plan-table-group th {
+  padding-top: var(--space-5);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+}
+
+.plan-table [data-current='true'] {
+  background: var(--accent-subtle);
+}
+
+.plan-tick {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--tone-positive-bg);
+  color: var(--tone-positive-text);
+  font-weight: var(--font-weight-semibold);
+}
