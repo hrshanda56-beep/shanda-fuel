@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { isPlanKey, limitFor, limitMessage, PLAN_KEYS, PLANS, wouldExceed } from './tiers';
+import {
+  isPlanKey,
+  isSelfServicePlanKey,
+  limitFor,
+  limitMessage,
+  PLAN_KEYS,
+  planFitProblems,
+  PLANS,
+  wouldExceed,
+} from './tiers';
 
 describe('plan tiers', () => {
   it('defines every key and limits grow with the tier', () => {
@@ -22,5 +31,16 @@ describe('plan tiers', () => {
     expect(isPlanKey('FREE')).toBe(false);
     expect(isPlanKey(undefined)).toBe(false);
     expect(limitMessage('STARTER', 'stations')).toContain('up to 1 station.');
+  });
+  it('keeps UNLIMITED out of self-service', () => {
+    expect(isSelfServicePlanKey('GROWTH')).toBe(true);
+    expect(isSelfServicePlanKey('UNLIMITED')).toBe(false);
+  });
+  it('explains in plain words why usage does not fit a plan', () => {
+    expect(planFitProblems('STARTER', { stations: 3, staff: 4 })).toEqual([
+      'You have 3 stations and Starter allows 1.',
+    ]);
+    expect(planFitProblems('GROWTH', { stations: 5, staff: 50 })).toEqual([]);
+    expect(planFitProblems('UNLIMITED', { stations: 900, staff: 9000 })).toEqual([]);
   });
 });

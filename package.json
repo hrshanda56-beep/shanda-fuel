@@ -29,6 +29,7 @@
     "ops:decide-signup": "node --conditions=react-server --import tsx scripts/decide-organisation-signup.ts",
     "ops:organisations": "node --import tsx scripts/list-organisations.ts",
     "ops:sales": "node --import tsx scripts/sales-enquiries.ts",
+    "ops:plans": "node --import tsx scripts/plan-changes.ts",
     "db:seed": "node --import tsx scripts/seed-development.ts",
     "db:migrate:test": "drizzle-kit migrate",
     "db:seed:demo": "vitest run --config vitest.dev-seed.config.ts"

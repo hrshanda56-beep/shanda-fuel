@@ -15,6 +15,8 @@ import { AppError } from '../../platform/errors';
 import { authorize } from '../../platform/security';
 import { isPermissionGranted } from '../../platform/security/permissions';
 import { resolveTenantExecutionContext, type TenantExecutionContext } from '../tenancy/server';
+import { withTenantTransaction } from '../../platform/db/transaction';
+import { readPlanOverview, type PlanOverview } from '../plans/overview';
 import { listStationStaff, resolveStaffOverview } from '../staff';
 
 import { resolveSetupAccess } from '../setup/readiness-queries';
@@ -50,8 +52,15 @@ export type SettingsDependencies = Readonly<{
     now?: Date;
   }) => Promise<TenantExecutionContext>;
   listStationStaff?: typeof listStationStaff;
+  readPlan?: (authority: TenantExecutionContext, tenantId: string) => Promise<PlanOverview | null>;
   now?: Date;
 }>;
+
+function readPlanForOwner(authority: TenantExecutionContext, tenantId: string) {
+  return withTenantTransaction(authority.transaction, (transaction) =>
+    readPlanOverview(transaction, tenantId),
+  );
+}
 
 async function readAccount(
   request: Request,
@@ -236,8 +245,18 @@ export async function resolveSettings(
       });
     }
     const staff = await resolveStaffOverview(authority, { now: dependencies.now });
+    const isOwner = authority.authorization.roleAssignments.some(
+      (assignment) => assignment.roleCode === 'OWNER' && assignment.scopeType === 'TENANT',
+    );
+    const plan = isOwner
+      ? await (dependencies.readPlan ?? readPlanForOwner)(
+          authority,
+          resolution.current.organisationId,
+        )
+      : null;
     return {
       ...buildSettingsView(account, resolution, staff),
+      ...(plan ? { plan: { current: plan.plan, usage: plan.usage } } : {}),
       access: resolveSetupAccess(authority, dependencies.now),
     };
   }

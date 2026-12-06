@@ -12,6 +12,7 @@ import type { SettingsView } from '../contracts';
 import { SignOutButton } from './sign-out-button';
 import { StationDetail, StationList } from '../../setup/ui/station-detail';
 import { AlertSettingsPanel } from '../../setup/ui/alert-settings-panel';
+import { PlanPanel } from '../../plans/ui/plan-panel';
 import { ReadinessPanel } from '../../setup/ui/readiness-panel';
 import { EditDocumentDetails } from './document-details-edit';
 import { AddCompany, AddStation, EditCompany, EditStation } from './structure-forms';
@@ -29,6 +30,7 @@ type Tab =
   | 'stations'
   | 'readiness'
   | 'payments'
+  | 'plan'
   | 'staff'
   | 'alerts'
   | 'activity'
@@ -39,6 +41,7 @@ const TABS: ReadonlyArray<{ value: Tab; label: string; icon: IconName }> = [
   { value: 'stations', label: 'Stations', icon: 'station' },
   { value: 'readiness', label: 'Readiness', icon: 'check-circle' },
   { value: 'payments', label: 'Payments', icon: 'card' },
+  { value: 'plan', label: 'Plan', icon: 'card' },
   { value: 'staff', label: 'Staff', icon: 'users' },
   { value: 'alerts', label: 'Reminders', icon: 'bell' },
   { value: 'activity', label: 'Activity log', icon: 'clock' },
@@ -323,7 +326,9 @@ export function SettingsWorkspace({
               ? Boolean(view.access?.canViewReadiness)
               : item.value === 'payments'
                 ? Boolean(view.access?.canViewPayments)
-                : true,
+                : item.value === 'plan'
+                  ? Boolean(view.plan)
+                  : true,
   );
   const active = visibleTabs.find((item) => item.value === tab) ?? visibleTabs[0]!;
   const shown = active.value;
@@ -514,6 +519,14 @@ export function SettingsWorkspace({
           ) : null}
 
           {shown === 'payments' && view.access?.canViewPayments ? <PaymentsPanel /> : null}
+
+          {shown === 'plan' && !stationView && view.plan ? (
+            <PlanPanel
+              tenantId={organisation.id}
+              current={view.plan.current}
+              usage={view.plan.usage}
+            />
+          ) : null}
 
           {shown === 'staff' && stationView ? (
             <StationStaffList stationName={stationView.stationName} staff={stationView.staff} />

@@ -45,5 +45,33 @@ export function wouldExceed(plan: PlanKey, resource: LimitedResource, current: n
 export function limitMessage(plan: PlanKey, resource: LimitedResource): string {
   const limit = limitFor(plan, resource);
   const noun = resource === 'stations' ? (limit === 1 ? 'station' : 'stations') : 'staff members';
-  return `Your ${PLANS[plan].label} plan includes up to ${limit} ${noun}. Contact us to move to a bigger plan.`;
+  return `Your ${PLANS[plan].label} plan includes up to ${limit} ${noun}. Open Settings, then Plan, to move to a bigger plan.`;
+}
+
+/** Tiers an owner may pick for themselves, smallest first. UNLIMITED is arranged with us. */
+export const SELF_SERVICE_PLAN_KEYS = ['STARTER', 'GROWTH', 'GROUP'] as const;
+
+export function isSelfServicePlanKey(
+  value: unknown,
+): value is (typeof SELF_SERVICE_PLAN_KEYS)[number] {
+  return typeof value === 'string' && (SELF_SERVICE_PLAN_KEYS as readonly string[]).includes(value);
+}
+
+export type PlanUsage = { stations: number; staff: number };
+
+/** Plain-language reasons the usage does not fit the plan; empty when it fits. */
+export function planFitProblems(plan: PlanKey, usage: PlanUsage): string[] {
+  const problems: string[] = [];
+  const { maxStations, maxStaff } = PLANS[plan];
+  if (maxStations !== null && usage.stations > maxStations) {
+    problems.push(
+      `You have ${usage.stations} ${usage.stations === 1 ? 'station' : 'stations'} and ${PLANS[plan].label} allows ${maxStations}.`,
+    );
+  }
+  if (maxStaff !== null && usage.staff > maxStaff) {
+    problems.push(
+      `You have ${usage.staff} ${usage.staff === 1 ? 'staff member or invitation' : 'staff members and invitations'} and ${PLANS[plan].label} allows ${maxStaff}.`,
+    );
+  }
+  return problems;
 }
