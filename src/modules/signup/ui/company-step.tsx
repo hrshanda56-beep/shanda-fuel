@@ -84,9 +84,13 @@ export function SignupCompanyStep() {
     : onStation
       ? 'You can add more stations later.'
       : 'You will be the owner of this company.';
+  const stepNumber = onCompany ? 1 : onStation ? 2 : 3;
   return (
     <section aria-labelledby="signup-company-title">
       <header className="entry-heading">
+        <p>
+          Step {stepNumber} of 3. Then we check your company and you set up your pumps and prices.
+        </p>
         <h1 id="signup-company-title">{heading}</h1>
         <p>{hint}</p>
       </header>

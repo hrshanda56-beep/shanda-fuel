@@ -126,7 +126,7 @@
     "src/app/settlements/loading.tsx": "76105b91f9dbc2ecde0df07233a7b5adb5eccd6570e9986b052cd16c7ee4add9",
     "src/app/settlements/page.tsx": "2c5f3006a9cf1048989aa30be191e3bc3ac0bfa944a787d6cd20b19c1c6f8f25",
     "src/app/signup/page.tsx": "cc7dfa5bd880e073dc47e175f91bb635d485910ed605e48e2769b7a6bf05ea66",
-    "src/app/signup/status/page.tsx": "9c70b659beb19e58e4918a748e88e60741c79ebafd9e4bdabb29128240c852bc",
+    "src/app/signup/status/page.tsx": "5c6677341b8a7a796be9e2a020f2dd43bc244c984ee94877f6d86443771ca36d",
     "src/app/stations/[stationId]/cash/loading.tsx": "76105b91f9dbc2ecde0df07233a7b5adb5eccd6570e9986b052cd16c7ee4add9",
     "src/app/stations/[stationId]/cash/page.tsx": "a6c3bfdc5ca5aae71916e714451005de99d6ba323d73fee70c167b0f0f710565",
     "src/app/stations/[stationId]/reconciliations/[id]/loading.tsx": "76105b91f9dbc2ecde0df07233a7b5adb5eccd6570e9986b052cd16c7ee4add9",
@@ -414,6 +414,7 @@
     "src/modules/setup/ui/tank-wizard.tsx": "33535f1bde11195f22890a8d718a2c2c02defad50dba0de7862a5b51b2aef331",
     "src/modules/setup/ui/use-setup-overview.ts": "bba2c1517f0588de9c8591c39bf91805256799db34d1e92c3ac1055094b3ce5a",
     "src/modules/signup/ui/account-step.tsx": "fd26b36268d3b8e5339188bc7716e5fd19bb34e910849f95415fa9a04cc918ab",
-    "src/modules/signup/ui/company-step.tsx": "5437497614dca120977d459fe71e05158d081d85ecde83d8da8901290b6471cd"
+    "src/modules/signup/ui/company-step.tsx": "ba59c1bb5957ce9bc392991105a72008fe5a1403b271e23133f6b7130a8c4962",
+    "src/modules/signup/ui/status-refresh.tsx": "050ba9039fb6ed11d16edf38af84a2309e14e5874ca7a46f15c9798f536d8abc"
   }
 }

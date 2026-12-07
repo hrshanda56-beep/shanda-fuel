@@ -108,6 +108,14 @@ describe('the chosen station survives navigation (A1)', () => {
     expect(resolved.current).toMatchObject({ allStations: true, legalEntityId: ENTITY });
   });
 
+  it('quotes, invoices and release notes open under all stations instead of asking to pick one', () => {
+    const all: ContextSelection = { organisationId: ORG, allStations: true };
+    for (const path of ['/sales-documents', '/release-notes']) {
+      const resolved = resolveHref(`${path}?tenantId=${ORG}&allStations=true`, all);
+      expect(resolved.current, path).toMatchObject({ allStations: true, legalEntityId: ENTITY });
+    }
+  });
+
   it('all stations stays all stations on every page that allows it', () => {
     const all: ContextSelection = { organisationId: ORG, allStations: true };
     for (const item of items) {
