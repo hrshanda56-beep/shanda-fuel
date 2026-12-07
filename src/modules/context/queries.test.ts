@@ -104,4 +104,31 @@ describe('authorised context discovery filtering', () => {
     expect(JSON.stringify(available)).not.toContain('Unauthorised station');
     expect(JSON.stringify(available)).not.toContain('Cross-tenant station');
   });
+  it('shows a tenant owner the first station an approval creates, still setting up', () => {
+    const ownerAuthorization: AuthorizationActor = {
+      ...authorization,
+      roleAssignments: [{ tenantId: ids.tenantA, scopeType: 'TENANT', roleCode: 'OWNER' }],
+    };
+    const ownerAuthority = {
+      ...authority,
+      authorization: ownerAuthorization,
+      membership: { ...authority.membership, roleAssignments: ownerAuthorization.roleAssignments },
+    };
+    const available = filterAuthorizedContextRows(ownerAuthority, [
+      {
+        organisation_id: ids.tenantA,
+        organisation_name: 'Tenant A',
+        legal_entity_id: ids.legalA,
+        legal_entity_name: 'Tenant A',
+        station_id: ids.stationA,
+        station_code: 'MAIN',
+        station_name: 'First station',
+        station_timezone: 'Africa/Harare',
+        station_status: 'ONBOARDING',
+      },
+    ]);
+    expect(available.organisations[0]?.legalEntities[0]?.stations).toEqual([
+      expect.objectContaining({ id: ids.stationA, code: 'MAIN', status: 'ONBOARDING' }),
+    ]);
+  });
 });

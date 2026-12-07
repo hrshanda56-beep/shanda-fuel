@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { EntryShell } from '@/design-system/entry/entry-shell';
 import { readOrganisationSignupState } from '@/modules/signup';
 import { signupUserIdFromHeaders } from '@/modules/signup/identity';
+import { SignupStatusRefresh } from '@/modules/signup/ui/status-refresh';
 
 export const metadata: Metadata = {
   title: 'Your company sign-up',
@@ -31,10 +32,16 @@ export default async function SignupStatusPage() {
           </h1>
           <p>
             {pending
-              ? `${state.organisationName} has been created. We check every new company before it can be used. Once it is approved, sign in as usual.`
+              ? `${state.organisationName} is created. This page opens by itself once it is approved.`
               : `${state.organisationName} was not approved. If you think this is a mistake, contact us.`}
           </p>
         </header>
+        {pending ? <SignupStatusRefresh /> : null}
+        <p className="entry-footnote">
+          <Link className="entry-link" href="/contact-sales">
+            Questions? Talk to us
+          </Link>
+        </p>
         <p className="entry-footnote">
           <Link className="entry-link" href="/login">
             Back to sign in

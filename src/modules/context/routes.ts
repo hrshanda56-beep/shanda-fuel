@@ -68,7 +68,11 @@ export function contextRoutePolicy(pathname: string | null | undefined): Context
   )
     return REPORTING_POLICY;
   if (/^\/(?:reports|customers)(?:\/|$)/.test(path)) return REPORTING_POLICY;
-  if (/^\/(?:suppliers|expenses|purchasing|profitability)(?:\/|$)/.test(path))
+  if (
+    /^\/(?:suppliers|expenses|purchasing|profitability|sales-documents|release-notes)(?:\/|$)/.test(
+      path,
+    )
+  )
     return LEGAL_ENTITY_ALL_STATIONS_POLICY;
   if (
     /^\/stations\/[^/]+(?:\/|$)/.test(path) ||
