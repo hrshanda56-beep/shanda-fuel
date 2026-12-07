@@ -35,7 +35,9 @@ async function main(): Promise<void> {
     out(`\nStations (${stations.length}):`);
     for (const s of stations) {
       const known = entities.some((e) => e.id === s.le);
-      out(`  ${s.code}  ${s.name} | ${s.status} | ${s.timezone} | legal entity ${known ? 'found' : 'MISSING'}`);
+      out(
+        `  ${s.code}  ${s.name} | ${s.status} | ${s.timezone} | legal entity ${known ? 'found' : 'MISSING'}`,
+      );
     }
     const members = await sql<{ email: string | null; status: string; roles: string | null }[]>`
       select u.email, m.status,
@@ -45,7 +47,8 @@ async function main(): Promise<void> {
         from app.memberships m left join app.users u on u.id = m.identity_id
        where m.tenant_id = ${tenantId}`;
     out(`\nMemberships (${members.length}):`);
-    for (const m of members) out(`  ${m.email ?? '(no email)'} | ${m.status} | ${m.roles ?? 'NO ROLES'}`);
+    for (const m of members)
+      out(`  ${m.email ?? '(no email)'} | ${m.status} | ${m.roles ?? 'NO ROLES'}`);
   } finally {
     await sql.end();
   }
