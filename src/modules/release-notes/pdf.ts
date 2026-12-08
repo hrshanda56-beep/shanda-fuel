@@ -207,7 +207,13 @@ export function buildReleaseNotePdf(doc: ReleaseNoteDetail): Buffer {
     if (p.ensure(rowHeight + 4)) header();
     p.text(M + 6, p.y, String(line.lineNo), 10, { color: MUTED });
     product.forEach((text, i) => p.text(colProduct, p.y - i * 12, text, 10));
-    p.text(colSord, p.y, fitText(line.sOrdNumber, W - M - 110 - colSord, 10), 10, { bold: true });
+    p.text(
+      colSord,
+      p.y,
+      fitText(line.sOrdNumber.trim() || '(to be added)', W - M - 110 - colSord, 10),
+      10,
+      { bold: true },
+    );
     p.right(W - M - 6, p.y, `${formatAmount(line.quantity, 3, 0)} ${line.unitLabel}`, 10);
     p.y -= rowHeight;
     p.line(M, p.y + 8, W - M, '0.88 0.9 0.91', 0.4);

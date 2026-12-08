@@ -34,7 +34,6 @@ import {
   checkDriver,
   checkProduct,
   checkQuantity,
-  checkSOrd,
   checkSigner,
   checkTruck,
   firstLineProblem,
@@ -278,11 +277,7 @@ export function NoteEditor({
     if (bad) {
       const target = lines[bad.index]!;
       const found =
-        bad.step === 'product'
-          ? checkProduct(target.description)
-          : bad.step === 'sord'
-            ? checkSOrd(target.sOrdNumber)
-            : checkQuantity(target.quantity);
+        bad.step === 'product' ? checkProduct(target.description) : checkQuantity(target.quantity);
       return { step: bad.step, index: bad.index, found };
     }
     const signer = checkSigner(signMode, signatoryId, furtherSigners);
@@ -387,7 +382,7 @@ export function NoteEditor({
       case 'product':
         return wizard.advance(checkProduct(line.description), 'sord', 'review');
       case 'sord':
-        return wizard.advance(checkSOrd(line.sOrdNumber), 'qty', 'review');
+        return wizard.advance({}, 'qty', 'review');
       case 'qty':
         return wizard.advance(checkQuantity(line.quantity), 'more', 'review');
       case 'more': {
@@ -767,8 +762,9 @@ export function NoteEditor({
           <WizardStep
             wizard={wizard}
             title={`What is the S-ORD number for ${line.description || 'this product'}?`}
+            hint="Don't have it yet? Leave it blank and carry on. You can add it later, but the note cannot be issued without it."
           >
-            <Field id="rn-sord" label="S-ORD number" required error={errors['rn-sord']}>
+            <Field id="rn-sord" label="S-ORD number" optional error={errors['rn-sord']}>
               <input
                 id="rn-sord"
                 value={line.sOrdNumber}
@@ -1003,7 +999,7 @@ export function NoteEditor({
                   label={lines.length > 1 ? `Product ${at + 1}` : 'Product'}
                   onChange={() => wizard.change('product', at)}
                 >
-                  {item.description.trim()} · {item.sOrdNumber.trim()} ·{' '}
+                  {item.description.trim()} · {item.sOrdNumber.trim() || 'S-ORD to be added'} ·{' '}
                   {formatAmount(item.quantity.trim() || '0', 3, 0)}{' '}
                   {item.unitLabel === 'Kilograms' ? 'kg' : 'L'}
                 </WizardSummaryRow>

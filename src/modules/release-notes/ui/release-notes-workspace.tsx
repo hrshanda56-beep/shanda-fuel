@@ -201,6 +201,10 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
           note={initial.detail}
           capabilities={capabilities}
           onEdit={() => go(`edit=${initial.detail!.id}`)}
+          onRemoved={(message) => {
+            setNotice(message);
+            go('');
+          }}
           onChanged={(message) => {
             setNotice(message);
             reload();

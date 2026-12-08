@@ -12,6 +12,7 @@ import {
   formatReleaseNoteNumber,
   needsSignAuthority,
   signatureBlockers,
+  sOrdBlockers,
   signerIdsOf,
   type SignerSlot,
   totalQuantity,
@@ -484,7 +485,7 @@ export async function saveReleaseNoteDriverInTransaction(
 
 type NoteRow = {
   id: string;
-  status: 'DRAFT' | 'ISSUED' | 'VOIDED';
+  status: 'DRAFT' | 'ISSUED' | 'VOIDED' | 'DISCARDED';
   revision: number;
   version: number;
   doc_number: string | null;
@@ -834,6 +835,28 @@ export async function issueReleaseNoteInTransaction(
     throw new AppError('INVARIANT_VIOLATION', 'This release note has already been issued');
   }
   assertVersion(current.version, input.expectedVersion, 'The draft');
+  // The person may choose the date at the moment of issuing (the day it was written, today, or any
+  // other). It moves the draft's own date first, so the printed date and the numbering year agree.
+  let issueDate = current.issue_date;
+  if (input.issueDate && input.issueDate !== current.issue_date) {
+    const parsed = new Date(`${input.issueDate}T00:00:00Z`);
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== input.issueDate) {
+      throw new AppError('VALIDATION_FAILED', 'That is not a real date');
+    }
+    const until = (
+      await tx.execute<{ valid_until: string | null }>(sql`
+        select valid_until::text as valid_until from app.release_notes
+        where tenant_id = ${ctx.tenantId} and id = ${current.id}
+      `)
+    )[0]?.valid_until;
+    if (until && until < input.issueDate) {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'The valid-until date is before the date you chose. Edit the draft to change it first',
+      );
+    }
+    issueDate = input.issueDate;
+  }
   const choice = {
     signMode: current.sign_mode,
     signatoryId: current.signatory_id,
@@ -958,14 +981,28 @@ export async function issueReleaseNoteInTransaction(
   if (Number(lineCount[0]?.n ?? 0) < 1) {
     throw new AppError('INVARIANT_VIOLATION', 'A release note needs at least one line');
   }
+  const unfinished = await tx.execute<{ description: string; s_ord_number: string }>(sql`
+    select description, s_ord_number from app.release_note_lines
+    where tenant_id = ${ctx.tenantId} and document_id = ${current.id} and revision = ${current.revision}
+    order by line_no
+  `);
+  const sOrdProblems = sOrdBlockers(
+    unfinished.map((row) => ({ description: row.description, sOrdNumber: row.s_ord_number })),
+  );
+  if (sOrdProblems[0]) {
+    throw new AppError(
+      'INVARIANT_VIOLATION',
+      `${sOrdProblems.join('. ')}. Open the draft, add it, then issue the note`,
+    );
+  }
   const profile = await requireProfile(tx, ctx);
   const settings = await loadSettings(tx, ctx);
   const boardMembers = current.show_letterhead ? (settings?.board_members ?? []) : [];
-  const year = Number(current.issue_date.slice(0, 4));
+  const year = Number(issueDate.slice(0, 4));
   const { sequence, number } = await takeNumber(tx, ctx, settings?.number_prefix ?? 'RN', year);
   await tx.execute(sql`
     update app.release_notes set
-      status = 'ISSUED', doc_year = ${year}, doc_seq = ${sequence}, doc_number = ${number},
+      status = 'ISSUED', issue_date = ${issueDate}, doc_year = ${year}, doc_seq = ${sequence}, doc_number = ${number},
       letterhead = ${JSON.stringify(letterheadSnapshot(profile))}::jsonb,
       board_members = ${JSON.stringify(boardMembers)}::jsonb,
       authority = ${JSON.stringify(authority)}::jsonb,
@@ -1052,6 +1089,34 @@ export async function approveReleaseNoteSignatureInTransaction(
     version: current.version,
     approved: input.approve,
     slots: mine,
+  };
+}
+
+export async function discardReleaseNoteDraftInTransaction(
+  tx: Tx,
+  ctx: Ctx,
+  input: ReleaseNoteCommandInput<'DiscardReleaseNoteDraft'>,
+) {
+  const current = await lockNote(tx, ctx, input.documentId);
+  if (current.status !== 'DRAFT') {
+    throw new AppError(
+      'INVARIANT_VIOLATION',
+      current.status === 'DISCARDED'
+        ? 'This draft has already been removed'
+        : 'Only a draft can be removed. An issued release note has to be cancelled instead',
+    );
+  }
+  assertVersion(current.version, input.expectedVersion, 'The draft');
+  await tx.execute(sql`
+    update app.release_notes set status = 'DISCARDED', discarded_at = now(),
+      discarded_by = ${actorId(ctx)}, version = version + 1,
+      updated_by = ${actorId(ctx)}, updated_at = now()
+    where tenant_id = ${ctx.tenantId} and id = ${current.id}
+  `);
+  return {
+    documentId: current.id,
+    status: 'DISCARDED' as const,
+    version: current.version + 1,
   };
 }
 

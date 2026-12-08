@@ -52,6 +52,8 @@ export type ReleaseNoteListRow = {
   driverName: string;
   issueDate: string;
   totalQuantity: string;
+  /** How many lines still have no S-ORD number (only ever above zero on a draft). */
+  missingSOrdCount: number;
   version: number;
 };
 
@@ -74,15 +76,30 @@ export async function listReleaseNotesFromRequest(
       driver_name: string;
       issue_date: string;
       total_quantity: string;
+      missing_sord: string;
       version: number;
     }>(sql`
+      -- Every draft is always listed, however many newer notes there are; the limit only trims
+      -- issued and cancelled notes, so a draft left hanging never drops off the screen.
+      with scoped as (
+        select n.*, (
+          select count(*) from app.release_note_lines l
+          where l.tenant_id = n.tenant_id and l.document_id = n.id and l.revision = n.revision
+            and btrim(l.s_ord_number) = ''
+        )::text as missing_sord
+        from app.release_notes n
+        where n.tenant_id = ${context.tenantId} and n.legal_entity_id = ${context.legalEntityId}
+          and n.status <> 'DISCARDED'
+          ${input.status ? sql`and n.status = ${input.status}` : sql``}
+      ), kept as (
+        (select * from scoped where status = 'DRAFT' order by created_at desc limit 500)
+        union all
+        (select * from scoped where status <> 'DRAFT' order by created_at desc limit ${input.limit})
+      )
       select id, status, doc_number, release_order_ref, buyer_name, depot_name, truck_reg, driver_name,
-             issue_date::text as issue_date, total_quantity::text as total_quantity, version
-      from app.release_notes
-      where tenant_id = ${context.tenantId} and legal_entity_id = ${context.legalEntityId}
-        ${input.status ? sql`and status = ${input.status}` : sql``}
+             issue_date::text as issue_date, total_quantity::text as total_quantity, missing_sord, version
+      from kept
       order by created_at desc
-      limit ${input.limit}
     `);
     return rows.map((row) => ({
       id: row.id,
@@ -95,6 +112,7 @@ export async function listReleaseNotesFromRequest(
       driverName: row.driver_name,
       issueDate: row.issue_date,
       totalQuantity: row.total_quantity,
+      missingSOrdCount: Number(row.missing_sord),
       version: Number(row.version),
     }));
   });
@@ -138,7 +156,7 @@ export type ReleaseNoteAuthority = {
 
 export type BoardMemberRow = { name: string; role: string | null; email: string | null };
 
-export type ReleaseNoteDetail = ReleaseNoteListRow & {
+export type ReleaseNoteDetail = Omit<ReleaseNoteListRow, 'missingSOrdCount'> & {
   revision: number;
   customerId: string | null;
   buyerAddress: string | null;
@@ -172,6 +190,8 @@ export type ReleaseNoteDetail = ReleaseNoteListRow & {
    * same rule as the issue step, so the owner's own signature never shows as waiting.
    */
   issueBlockers?: string[];
+  /** On a draft: the fuels that still have no S-ORD number. The note cannot be issued until it is empty. */
+  missingSOrd: string[];
   applyStamp: boolean;
   letterhead: Record<string, string | null> | null;
   /** The board list printed as a footer band; empty until the company sets one up. */
@@ -274,7 +294,7 @@ export async function getReleaseNoteFromRequest(
       left join app.release_note_signatories s4
         on s4.tenant_id = n.tenant_id and s4.id = n.signatory4_id
       where n.tenant_id = ${context.tenantId} and n.legal_entity_id = ${context.legalEntityId}
-        and n.id = ${input.documentId}
+        and n.id = ${input.documentId} and n.status <> 'DISCARDED'
     `);
     const doc = docs[0];
     if (!doc) throw new AppError('NOT_FOUND', 'The release note was not found');
@@ -412,6 +432,12 @@ export async function getReleaseNoteFromRequest(
                 requestedScope: context.scope,
               }),
             })
+          : [],
+      missingSOrd:
+        doc.status === 'DRAFT'
+          ? lines
+              .filter((line) => line.s_ord_number.trim() === '')
+              .map((line) => line.description.trim() || 'a product')
           : [],
       mySignerSlots: [
         ...(doc.s1_membership === me ? [1 as const] : []),

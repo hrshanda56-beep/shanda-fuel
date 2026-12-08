@@ -51,8 +51,8 @@ export const releaseNoteLineSchema = z.object({
   /** A fuel from the system, when the line is one. Its name is copied into the description. */
   productId: uuid.nullable().optional(),
   description: text(300).min(1),
-  /** The release order (S-ORD) this quantity is taken from. */
-  sOrdNumber: text(40).min(1),
+  /** The release order (S-ORD) this quantity is taken from. May be empty on a draft; issuing needs it. */
+  sOrdNumber: text(40).default(''),
   quantity: decimal(3).refine((value) => Number(value) > 0, 'Quantity must be more than zero'),
   unitLabel: text(20).min(1).default('Litres'),
 });
@@ -215,6 +215,17 @@ export const issueReleaseNoteSchema = z.object({
   legalEntityId: uuid,
   documentId: uuid,
   expectedVersion: version,
+  // The date the note carries and takes its number year from. Left out, the draft's own date stays.
+  issueDate: date.optional(),
+});
+
+/** Removes a draft that is no longer wanted. Nothing is deleted; it just leaves the lists. */
+export const discardReleaseNoteDraftSchema = z.object({
+  commandType: z.literal('DiscardReleaseNoteDraft'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  documentId: uuid,
+  expectedVersion: version,
 });
 
 export const voidReleaseNoteSchema = z.object({
@@ -237,6 +248,7 @@ export const RELEASE_NOTE_COMMAND_SCHEMAS = {
   SaveReleaseNoteDraft: saveReleaseNoteDraftSchema,
   ApproveReleaseNoteSignature: approveReleaseNoteSignatureSchema,
   IssueReleaseNote: issueReleaseNoteSchema,
+  DiscardReleaseNoteDraft: discardReleaseNoteDraftSchema,
   VoidReleaseNote: voidReleaseNoteSchema,
 } as const;
 
@@ -297,6 +309,11 @@ export const RELEASE_NOTE_COMMAND_POLICY: Record<
   IssueReleaseNote: {
     permissionCode: 'release_note.issue',
     auditActionCode: 'RELEASE_NOTE.ISSUED',
+  },
+  // Whoever may prepare drafts may also remove one; an issued note can only be cancelled (void).
+  DiscardReleaseNoteDraft: {
+    permissionCode: 'release_note.create',
+    auditActionCode: 'RELEASE_NOTE.DRAFT_DISCARDED',
   },
   VoidReleaseNote: {
     permissionCode: 'release_note.void',

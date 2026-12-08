@@ -28,9 +28,6 @@ export const checkDriver = (savedName: string | null, typedName: string): Errors
 export const checkProduct = (description: string): Errors =>
   description.trim() ? {} : { 'rn-product': 'Say which product.' };
 
-export const checkSOrd = (sOrdNumber: string): Errors =>
-  sOrdNumber.trim() ? {} : { 'rn-sord': 'Add the S-ORD number.' };
-
 export const checkQuantity = (quantity: string): Errors =>
   QUANTITY.test(quantity.trim()) && Number(quantity) > 0
     ? {}
@@ -56,14 +53,16 @@ export const checkSigner = (
 
 export type LineDraft = { description: string; sOrdNumber: string; quantity: string };
 
-/** The first line step that still has a mistake, for the final check before saving. */
+/**
+ * The first line step that still has a mistake, for the final check before saving. The S-ORD number
+ * is not checked here: a draft may be saved without it and finished later. Issuing needs it.
+ */
 export function firstLineProblem(
   lines: readonly LineDraft[],
-): { index: number; step: 'product' | 'sord' | 'qty' } | null {
+): { index: number; step: 'product' | 'qty' } | null {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!;
     if (Object.keys(checkProduct(line.description)).length) return { index, step: 'product' };
-    if (Object.keys(checkSOrd(line.sOrdNumber)).length) return { index, step: 'sord' };
     if (Object.keys(checkQuantity(line.quantity)).length) return { index, step: 'qty' };
   }
   return null;

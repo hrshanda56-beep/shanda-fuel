@@ -8,7 +8,7 @@ import type { ReleaseNoteListRow } from '../queries';
 import styles from './release-notes.module.css';
 import { noteStatusView } from './status';
 
-type Filter = 'ALL' | 'DRAFT' | 'ISSUED' | 'VOIDED';
+type Filter = 'ALL' | 'DRAFT' | 'NEEDS_SORD' | 'ISSUED' | 'VOIDED';
 
 export function NoteList({
   rows,
@@ -23,13 +23,15 @@ export function NoteList({
     const needle = search.trim().toLowerCase();
     return rows.filter(
       (row) =>
-        (filter === 'ALL' || row.status === filter) &&
+        (filter === 'ALL' ||
+          (filter === 'NEEDS_SORD' ? row.missingSOrdCount > 0 : row.status === filter)) &&
         (!needle ||
           [row.docNumber, row.releaseOrderRef, row.depotName, row.truckReg, row.driverName]
             .filter(Boolean)
             .some((value) => value!.toLowerCase().includes(needle))),
     );
   }, [rows, filter, search]);
+  const waiting = rows.filter((row) => row.missingSOrdCount > 0).length;
 
   if (rows.length === 0) {
     return (
@@ -50,6 +52,9 @@ export function NoteList({
           options={[
             { value: 'ALL', label: 'All' },
             { value: 'DRAFT', label: 'Drafts' },
+            ...(waiting > 0
+              ? [{ value: 'NEEDS_SORD' as const, label: `Needs S-ORD (${waiting})` }]
+              : []),
             { value: 'ISSUED', label: 'Issued' },
             { value: 'VOIDED', label: 'Cancelled' },
           ]}
@@ -62,6 +67,14 @@ export function NoteList({
           onChange={(event) => setSearch(event.target.value)}
         />
       </div>
+      {waiting > 0 ? (
+        <p className={styles.muted} role="status">
+          {waiting === 1
+            ? '1 draft is waiting for its S-ORD number.'
+            : `${waiting} drafts are waiting for their S-ORD numbers.`}{' '}
+          Open a draft and choose Edit to add it. A note cannot be issued without one.
+        </p>
+      ) : null}
       <Card>
         {shown.length === 0 ? (
           <p className={styles.muted} style={{ padding: 'var(--space-4)' }}>
@@ -90,6 +103,11 @@ export function NoteList({
                     {formatAmount(row.totalQuantity, 3, 0)} L
                   </span>
                   <StatusBadge tone={view.tone}>{view.text}</StatusBadge>
+                  {row.missingSOrdCount > 0 ? (
+                    <span className={styles.rowMeta} style={{ display: 'block' }}>
+                      S-ORD number missing
+                    </span>
+                  ) : null}
                 </span>
               </button>
             );
