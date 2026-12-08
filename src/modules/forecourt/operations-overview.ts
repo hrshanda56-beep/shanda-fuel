@@ -371,6 +371,7 @@ async function loadOperationsOverview(
     completedAt: Date | string | null;
     notOperatedReason: string | null;
     shiftTemplateId: string | null;
+    shiftTemplateName: string | null;
     attendantCount: number | string;
   };
   type ReconciliationRow = {
@@ -395,15 +396,18 @@ async function loadOperationsOverview(
            s.version, s.opened_at as "openedAt", s.meter_closed_at as "meterClosedAt",
            s.completed_at as "completedAt", s.not_operated_reason as "notOperatedReason",
            s.shift_template_id as "shiftTemplateId",
+           st.name as "shiftTemplateName",
            count(distinct ra.attendant_id)::int as "attendantCount"
     from app.shifts s
+    left join app.shift_templates st
+      on st.tenant_id=s.tenant_id and st.station_id=s.station_id and st.id=s.shift_template_id
     left join app.reconciliations r
       on r.tenant_id=s.tenant_id and r.station_id=s.station_id and r.shift_id=s.id
     left join app.reconciliation_attendants ra
       on ra.tenant_id=r.tenant_id and ra.station_id=r.station_id and ra.reconciliation_id=r.id
     where s.tenant_id=${context.tenantId} and s.station_id=${context.stationId}
       and s.business_day_id=${selectedDay.id}
-    group by s.id
+    group by s.id, st.name
     order by s.planned_start_at, s.id
 `;
   const reconciliationQuery = permissions.canViewReconciliations
@@ -558,6 +562,7 @@ async function loadOperationsOverview(
       completedAt: iso(shift.completedAt),
       notOperatedReason: shift.notOperatedReason,
       shiftTemplateId: shift.shiftTemplateId,
+      shiftTemplateName: shift.shiftTemplateName,
       attendantCount: Number(shift.attendantCount),
     })),
     shiftTemplates,

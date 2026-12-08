@@ -40,6 +40,8 @@ type DailyOperationsContext = {
     plannedStartAt: string;
     plannedEndAt: string;
     version: number;
+    /** The shift's own name (for example Night shift), when it was opened from one. */
+    name: string | null;
   };
   attendants: Array<{ id: string; name: string }>;
   /** Attendants whose usual station is another one; they can still be added to a shift here. */
@@ -120,13 +122,17 @@ async function loadDailyOperationsContext(
     planned_start_at: Date | string;
     planned_end_at: Date | string;
     version: number | string;
+    name: string | null;
   }>(sql`
-    select id, state, business_date, planned_start_at, planned_end_at, version
-    from app.shifts
-    where tenant_id = ${context.tenantId}
-      and station_id = ${input.stationId}
-      and business_day_id = ${input.businessDayId}
-      and id = ${input.shiftId}
+    select s.id, s.state, s.business_date, s.planned_start_at, s.planned_end_at, s.version,
+           t.name
+    from app.shifts s
+    left join app.shift_templates t
+      on t.tenant_id = s.tenant_id and t.station_id = s.station_id and t.id = s.shift_template_id
+    where s.tenant_id = ${context.tenantId}
+      and s.station_id = ${input.stationId}
+      and s.business_day_id = ${input.businessDayId}
+      and s.id = ${input.shiftId}
   `);
   const shift = shiftRows[0];
   if (!shift) throw new AppError('NOT_FOUND', 'The requested shift was not found');
@@ -227,6 +233,7 @@ async function loadDailyOperationsContext(
       plannedStartAt: shiftStart,
       plannedEndAt: shiftEnd,
       version: Number(shift.version),
+      name: shift.name,
     },
     attendants,
     otherAttendants,

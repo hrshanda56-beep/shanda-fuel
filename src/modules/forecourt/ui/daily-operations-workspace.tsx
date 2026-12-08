@@ -1,5 +1,6 @@
 'use client';
 import type { RecordData } from '../daily-operations-read-model';
+import { shiftHeading } from '../shift-names';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -149,6 +150,8 @@ type OperationsContext = {
     plannedStartAt: string;
     plannedEndAt: string;
     version: number;
+    /** The shift's own name (for example Night shift), when it was opened from one. */
+    name?: string | null;
   };
   attendants: Array<{ id: string; name: string }>;
   otherAttendants?: Array<{ id: string; name: string; stationName: string }>;
@@ -2259,8 +2262,10 @@ export function DailyOperationsWorkspace({
         <p className="profit-period">
           <strong>{formatBusinessDate(record.business_date)}</strong>
           <span>
-            {formatTimeInTimeZone(operation.shift.plannedStartAt, operation.station.timezone)} –{' '}
-            {formatTimeInTimeZone(operation.shift.plannedEndAt, operation.station.timezone)}
+            {shiftHeading(
+              operation.shift.name,
+              `${formatTimeInTimeZone(operation.shift.plannedStartAt, operation.station.timezone)} – ${formatTimeInTimeZone(operation.shift.plannedEndAt, operation.station.timezone)}`,
+            )}
           </span>
         </p>
         <div className="workspace-status">

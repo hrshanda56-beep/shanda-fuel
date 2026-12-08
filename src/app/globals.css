@@ -4610,6 +4610,41 @@ a.operations-attention-row:hover {
   transform: translateY(0);
 }
 
+.next-step-shifts {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) 0 0;
+  border-top: var(--border-width) solid var(--ns-line);
+}
+
+.next-step-shifts h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.next-step-shifts ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.next-step-shifts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.next-step-shifts li > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.next-step-shifts li > small {
+  flex-basis: 100%;
+}
+
 .next-step-trail {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

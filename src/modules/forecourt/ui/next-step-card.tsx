@@ -9,6 +9,7 @@ import { dailyDayHref, overviewApiHref } from './daily-href';
 import { dailyOperationsProblem } from './daily-operations-state';
 import {
   canRunShift,
+  dayShiftRows,
   nextStep,
   TRAIL,
   trailActions,
@@ -91,6 +92,7 @@ export function NextStepCard({
   const step = nextStep(overview, { tenantId, stationId }, () => crypto.randomUUID());
   const { action } = step;
   const trail = trailActions(overview, { tenantId, stationId }, () => crypto.randomUUID());
+  const shiftRows = dayShiftRows(overview, { tenantId, stationId }, () => crypto.randomUUID());
   // When closing the shift is refused, the usual fix is on the figures: point the way there.
   const closing =
     action?.kind === 'command' &&
@@ -307,6 +309,31 @@ export function NextStepCard({
           );
         })}
       </ol>
+      {shiftRows.length >= 2 ? (
+        <div className="next-step-shifts">
+          <h3>Shifts on this day</h3>
+          <ul aria-label="Shifts on this day">
+            {shiftRows.map((row) => (
+              <li key={row.key}>
+                <span>
+                  <strong>{row.heading}</strong> <small>{row.status}</small>
+                </span>
+                {row.link ? (
+                  <a className="button button-secondary" href={row.link.href}>
+                    {row.link.label}
+                  </a>
+                ) : null}
+                {row.action ? (
+                  <Button variant="secondary" disabled={busy} onClick={() => void run(row.action)}>
+                    Open this shift
+                  </Button>
+                ) : null}
+                {row.note ? <small className="panel-detail">{row.note}</small> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

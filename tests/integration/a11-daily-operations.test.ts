@@ -232,6 +232,13 @@ describe('A11 daily operations composition read', () => {
     await client?.end();
   });
 
+  it('gives a shift opened without a template no name, never the text "null"', async () => {
+    const response = await dailyOperationsGet(await signedRequest(ids.tenant, ids.station));
+    const body = (await response.json()) as { shift: { name: string | null } };
+    expect(response.status).toBe(200);
+    expect(body.shift.name).toBeNull();
+  });
+
   it('uses the requested shift interval for price, installation, and prior-boundary context', async () => {
     const response = await dailyOperationsGet(await signedRequest(ids.tenant, ids.station));
     const body = (await response.json()) as {
