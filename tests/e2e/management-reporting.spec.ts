@@ -124,7 +124,7 @@ test.describe('management reporting surface', () => {
       await expect(page).toHaveURL(/\/reports\/cash-movement\?.*period=last-month/);
       // The URL changes before the new page has finished loading; wait for its title so the
       // accessibility check runs on the loaded page, not on the transition.
-      await expect(page).toHaveTitle(/Cash Movement/);
+      await expect(page).toHaveTitle(/Cash movement/);
       const results = await new AxeBuilder({ page }).analyze();
       expect(results.violations).toEqual([]);
     });
