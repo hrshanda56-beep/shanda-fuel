@@ -713,7 +713,15 @@ export async function saveReconciliationExpensesFromRequest(request: Request, in
     async (transaction, context) => {
       await replaceRows(transaction, 'reconciliation_expenses', payload.reconciliationId, context);
       for (const item of payload.expenses) {
-        const amount = money(item.amount).amount;
+        let amount;
+        try {
+          amount = money(item.amount).amount;
+        } catch {
+          throw new AppError(
+            'VALIDATION_FAILED',
+            'Enter the expense amount using numbers only, for example 25.50.',
+          );
+        }
         if (amount.value.isNegative())
           throw new AppError('VALIDATION_FAILED', 'Expense amounts cannot be negative');
         await transaction.execute(sql`

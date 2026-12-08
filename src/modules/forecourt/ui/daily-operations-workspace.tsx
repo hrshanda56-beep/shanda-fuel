@@ -53,6 +53,8 @@ import {
   checkCashCounted,
   checkClosing,
   checkMoney,
+  keepUnsavedExpenses,
+  savableExpenses,
   checkPaymentLine,
   paymentNeeds,
   indexOfScreen,
@@ -532,7 +534,9 @@ export function DailyOperationsWorkspace({
           );
       setReadings(nextReadings);
       setPayments(next.payments.map(paymentFromRecord));
-      setExpenses(next.expenses.map(expenseFromRecord));
+      setExpenses((previous) =>
+        keepUnsavedExpenses(next.expenses.map(expenseFromRecord), previous),
+      );
       const saved = startingAttendants(next, nextOperation);
       setAttendantIds(saved);
       setCashCounted(moneyInputValue(next.cash?.countedCash ?? ''));
@@ -770,8 +774,10 @@ export function DailyOperationsWorkspace({
             {
               commandType: 'SaveExpenses',
               values: {
-                expenses: expenses.map(({ rowKey: _rowKey, ...expense }) => ({
+                expenses: savableExpenses(expenses).map(({ rowKey, ...expense }) => ({
                   ...expense,
+                  // The line keeps the same key after it is saved, so the screen stays where it is.
+                  id: expense.id ?? rowKey,
                   personPaid: expense.personPaid || undefined,
                   reference: expense.reference || undefined,
                 })),

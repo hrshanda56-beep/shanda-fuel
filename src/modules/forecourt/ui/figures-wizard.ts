@@ -170,6 +170,31 @@ export function checkMoney(raw: string, what = 'the amount'): Checked {
   return OK;
 }
 
+/**
+ * The expense lines that can be saved. A line whose amount is not typed yet (the person has said
+ * what it was for and not yet how much) stays on the screen but is not sent: the server refuses an
+ * empty amount, which stopped the whole save.
+ */
+export function savableExpenses<T extends { amount: string }>(lines: readonly T[]): T[] {
+  return lines.filter((line) => line.amount.trim() !== '');
+}
+
+/**
+ * After a save the lines are read back from the server, which only holds the lines that have an
+ * amount. A line still being typed (no amount yet) is kept on the screen, after the saved ones, so
+ * the question being answered does not disappear.
+ */
+export function keepUnsavedExpenses<T extends { rowKey: string; amount: string }>(
+  saved: readonly T[],
+  previous: readonly T[],
+): T[] {
+  const known = new Set(saved.map((line) => line.rowKey));
+  return [
+    ...saved,
+    ...previous.filter((line) => line.amount.trim() === '' && !known.has(line.rowKey)),
+  ];
+}
+
 /** Cash counted: zero is a real answer (an empty till), so only a missing or odd value is refused. */
 export function checkCashCounted(raw: string): Checked {
   const value = raw.trim();

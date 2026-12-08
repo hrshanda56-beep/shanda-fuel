@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildScreens,
+  keepUnsavedExpenses,
+  savableExpenses,
   checkCashCounted,
   checkClosing,
   checkExpenseLine,
@@ -225,5 +227,32 @@ describe('figures wizard: checking answers', () => {
       description: expect.any(String),
       amount: expect.any(String),
     });
+  });
+});
+
+describe('expense lines that can be saved', () => {
+  it('leaves out a line whose amount is not typed yet and keeps the rest', () => {
+    const lines = [
+      { category: 'Lunch', amount: '' },
+      { category: 'Paper', amount: ' 2.50 ' },
+      { category: 'Tea', amount: '   ' },
+    ];
+    expect(savableExpenses(lines)).toEqual([{ category: 'Paper', amount: ' 2.50 ' }]);
+    expect(savableExpenses([])).toEqual([]);
+  });
+});
+
+describe('keeping a line still being typed after a save', () => {
+  it('keeps the saved lines and the line with no amount yet, once each', () => {
+    const saved = [{ rowKey: 'a', amount: '2' }];
+    const previous = [
+      { rowKey: 'a', amount: '2' },
+      { rowKey: 'b', amount: '' },
+    ];
+    expect(keepUnsavedExpenses(saved, previous)).toEqual([
+      { rowKey: 'a', amount: '2' },
+      { rowKey: 'b', amount: '' },
+    ]);
+    expect(keepUnsavedExpenses([], [])).toEqual([]);
   });
 });
