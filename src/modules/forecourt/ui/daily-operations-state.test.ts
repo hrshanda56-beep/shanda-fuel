@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allDifferencesExplained,
+  explanationHint,
+  explanationStatus,
   dayReadyToLock,
   dailyOperationsStatusLabel,
   dailyOperationsStatusTone,
@@ -438,5 +441,53 @@ describe('dayReadyToLock', () => {
     expect(
       dayReadyToLock({ ...ok, actions: { LockBusinessDay: { permissionGranted: false } } }),
     ).toBeNull();
+  });
+});
+
+describe('approval stopped by missing stock', () => {
+  const noOpening =
+    'This tank has no opening stock before this date. Record opening stock dated on or before 15 Jan 2026, then approve again.';
+
+  it('keeps the plain sentence and links to the opening balance form', () => {
+    const problem = dailyOperationsProblem(409, 'CONFLICT', noOpening);
+    expect(problem.message).toBe(noOpening);
+    expect(problem.fix).toEqual({
+      kind: 'link',
+      label: 'Record opening stock',
+      href: '/go-live/opening-balances',
+    });
+  });
+
+  it('does the same for the not-enough-stock sentence', () => {
+    const text =
+      'This tank does not hold enough stock for the fuel sold on 15 Jan 2026. Check the opening stock and the deliveries dated on or before 15 Jan 2026, then approve again.';
+    const problem = dailyOperationsProblem(409, 'CONFLICT', text);
+    expect(problem.message).toBe(text);
+    expect(problem.fix?.kind).toBe('link');
+  });
+});
+
+describe('difference explanations have one source of truth', () => {
+  it('asks for a reason only when one is needed and missing', () => {
+    expect(explanationStatus(true, '')).toBe('NEEDED');
+    expect(explanationStatus(true, '   ')).toBe('NEEDED');
+    expect(explanationStatus(true, 'Pump 2 was serviced')).toBe('EXPLAINED');
+    expect(explanationStatus(false, '')).toBe('NOT_NEEDED');
+  });
+
+  it('checklist and hint agree: with an explanation both say done, without both say missing', () => {
+    const need = { SALES: true, CASH: false, STOCK: false };
+    const without = {};
+    const withText = { SALES: 'Pump 2 was serviced' };
+    expect(allDifferencesExplained(need, without)).toBe(false);
+    expect(explanationHint(explanationStatus(need.SALES, undefined))).toMatch(/Please explain/);
+    expect(allDifferencesExplained(need, withText)).toBe(true);
+    expect(explanationHint(explanationStatus(need.SALES, withText.SALES))).toBe('Explained.');
+  });
+
+  it('is not satisfied while any one difference is still missing its reason', () => {
+    const need = { SALES: true, CASH: true, STOCK: false };
+    expect(allDifferencesExplained(need, { SALES: 'x' })).toBe(false);
+    expect(allDifferencesExplained(need, { SALES: 'x', CASH: 'y' })).toBe(true);
   });
 });

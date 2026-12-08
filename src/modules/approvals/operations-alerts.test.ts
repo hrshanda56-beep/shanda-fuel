@@ -75,9 +75,15 @@ describe('buildOperationsAlerts', () => {
     expect(alerts({ tanks: [tank()] })).toEqual([]);
   });
 
-  it('starts with no grace: an unsubmitted report is late from the next day', () => {
-    expect(DEFAULT_ALERT_SETTINGS.reportGraceDays).toBe(0);
-    expect(alerts({ unsubmittedDates: ['2026-10-21'] })).toHaveLength(1);
+  it('starts with one day of grace: a report is late once a whole day has passed', () => {
+    expect(DEFAULT_ALERT_SETTINGS.reportGraceDays).toBe(1);
+    expect(alerts({ unsubmittedDates: ['2026-10-21'] })).toEqual([]);
+    expect(alerts({ unsubmittedDates: ['2026-10-20'] })).toHaveLength(1);
+  });
+
+  it('can still be set to no grace', () => {
+    const none = { ...DEFAULT_ALERT_SETTINGS, reportGraceDays: 0 };
+    expect(alerts({ unsubmittedDates: ['2026-10-21'] }, none)).toHaveLength(1);
   });
 
   it('flags a late report only after the grace period', () => {

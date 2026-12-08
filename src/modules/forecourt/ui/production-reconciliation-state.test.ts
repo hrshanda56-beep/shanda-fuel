@@ -26,14 +26,14 @@ describe('missingReconciliationEvidence', () => {
     ]);
   });
 
-  it('requires an approver note for a red variance and an attendant for submission', () => {
+  it('requires an approver note for a red variance, and does not require an attendant', () => {
     expect(
       missingReconciliationEvidence({
         ...base,
         attendantsCount: 0,
         requiresApproverNote: true,
       }),
-    ).toEqual(['at least one attendant', 'approver note for the red variance']);
+    ).toEqual(['approver note for the red variance']);
   });
 
   it('clears a gate once the required explanations are present', () => {

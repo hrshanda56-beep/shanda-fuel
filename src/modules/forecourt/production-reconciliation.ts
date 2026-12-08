@@ -22,6 +22,7 @@ import {
   type ForecourtTransaction,
 } from './application';
 import { databaseForecourtPorts, loadForecourtStation } from './persistence';
+import { isStockShortageMessage, stockShortageMessage } from './stock-approval-message';
 import { resolveForecourtCommandContext } from './application';
 import { authorize, isPermissionGranted } from '../../platform/security/permissions';
 import { deriveSegmentSaleAllocations } from './segment-sale-chronology';
@@ -360,6 +361,40 @@ const meterPayload = basePayload.extend({
   /** Required when an administrator changes an opening reading that was already recorded. */
   openingCorrectionReason: z.string().trim().max(500).optional(),
 });
+/**
+ * The price on a reading must have been in force when its shift started, the same rule the screen
+ * uses to offer it. A price that starts later on the same station day still counts. A price that
+ * ended during the shift is fine: a change part-way through a shift is handled by its segments.
+ */
+async function assertPriceCoversShift(
+  transaction: ForecourtTransaction,
+  context: { tenantId: string; stationId: string },
+  reading: { sellingPriceId: string; shiftId: string; productId: string },
+) {
+  const rows = await transaction.execute<{ covers: boolean; fuel: string; day: string }>(sql`
+    select (
+             sp.effective_from <= sh.planned_start_at
+             or (sp.effective_from at time zone st.timezone)::date = sh.business_date::date
+           )
+           and (sp.effective_to is null or sp.effective_to > sh.planned_start_at) as covers,
+           pr.name as fuel, sh.business_date::text as day
+    from app.selling_prices sp
+    join app.shifts sh
+      on sh.tenant_id = sp.tenant_id and sh.station_id = sp.station_id and sh.id = ${reading.shiftId}
+    join app.stations st on st.tenant_id = sp.tenant_id and st.id = sp.station_id
+    join app.products pr on pr.tenant_id = sp.tenant_id and pr.id = sp.product_id
+    where sp.tenant_id = ${context.tenantId} and sp.station_id = ${context.stationId}
+      and sp.id = ${reading.sellingPriceId}
+  `);
+  const row = rows[0];
+  if (row && !row.covers) {
+    throw new AppError(
+      'CONFLICT',
+      `${row.fuel} had no price on ${row.day}. Set a price that starts on or before that day, then save the opening readings again.`,
+    );
+  }
+}
+
 export async function saveReconciliationMeterReadingsFromRequest(request: Request, input: unknown) {
   const payload = meterPayload.parse(input);
   return runEditableDetailCommand(
@@ -441,6 +476,7 @@ export async function saveReconciliationMeterReadingsFromRequest(request: Reques
       `);
         if (!price[0] || price[0].product_id !== reading.productId)
           throw new AppError('CONFLICT', 'The selling price is not active for this product');
+        await assertPriceCoversShift(transaction, context, reading);
         const sold = closing
           .subtract(opening)
           .quantize({ name: 'Litres', precision: 18, scale: 3 });
@@ -1109,6 +1145,45 @@ export async function returnProductionReconciliationFromRequest(request: Request
   );
 }
 
+/**
+ * Runs one stock step of an approval. When the tank has too little stock on that day the system
+ * refusal is replaced by a plain sentence that says what to do (opening stock missing, or not
+ * enough stock). The step's own writes are not kept either way: the whole approval stops.
+ */
+export async function withPlainStockError<T>(
+  transaction: ForecourtTransaction,
+  where: { tenantId: string; stationId: string; tankId: string; businessDate: string },
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!(error instanceof AppError) || !isStockShortageMessage(error.message)) throw error;
+    const rows = await transaction.execute<{ found: boolean }>(sql`
+      select exists (
+        select 1
+        from app.inventory_movements movement
+        join app.tanks tank on tank.id = movement.tank_id
+        where movement.tenant_id=${where.tenantId}
+          and movement.station_id=${where.stationId}
+          and movement.movement_type='OPENING_BALANCE'
+          and movement.business_date <= ${where.businessDate}
+          and tank.cost_pool_tank_id = (
+            select cost_pool_tank_id from app.tanks
+            where tenant_id=${where.tenantId} and station_id=${where.stationId} and id=${where.tankId}
+          )
+      ) as found
+    `);
+    // Only the words change: the error keeps its own code, so the status and what callers test for
+    // stay as they were (negative stock is 422, a missing opening balance or cost is 409).
+    throw new AppError(
+      error.code,
+      stockShortageMessage(where.businessDate, rows[0]?.found === true),
+      error.details,
+    );
+  }
+}
+
 export async function approveProductionReconciliationFromRequest(request: Request, input: unknown) {
   const payload = approvalPayload.parse(input);
   const key = request.headers.get('idempotency-key')?.trim();
@@ -1343,19 +1418,29 @@ export async function approveProductionReconciliationFromRequest(request: Reques
                 'Canonical sale movement already exists for a sealed meter segment',
               );
             }
-            movementId = await postInventoryMovementInTransaction(transaction, {
-              tenantId: context.tenantId,
-              stationId: context.stationId,
-              tankId: tankId!,
-              productId: reading.product_id,
-              movementType: 'SALE',
-              quantityLitres: `-${allocation.litres}`,
-              effectiveAt: new Date(allocation.segmentEndAt),
-              businessDate: allocation.businessDate,
-              sourceType: 'METER_SEGMENT_SALE',
-              sourceId: allocation.segmentId,
-              actorMembershipId: context.actor.membershipId,
-            });
+            movementId = await withPlainStockError(
+              transaction,
+              {
+                tenantId: context.tenantId,
+                stationId: context.stationId,
+                tankId: tankId!,
+                businessDate: allocation.businessDate,
+              },
+              () =>
+                postInventoryMovementInTransaction(transaction, {
+                  tenantId: context.tenantId,
+                  stationId: context.stationId,
+                  tankId: tankId!,
+                  productId: reading.product_id,
+                  movementType: 'SALE',
+                  quantityLitres: `-${allocation.litres}`,
+                  effectiveAt: new Date(allocation.segmentEndAt),
+                  businessDate: allocation.businessDate,
+                  sourceType: 'METER_SEGMENT_SALE',
+                  sourceId: allocation.segmentId,
+                  actorMembershipId: context.actor.membershipId,
+                }),
+            );
             const segment = segmentRows.find((candidate) => candidate.id === allocation.segmentId);
             if (!segment) {
               throw new AppError('INTERNAL_ERROR', 'The allocated meter segment disappeared');
@@ -1432,14 +1517,24 @@ export async function approveProductionReconciliationFromRequest(request: Reques
         (item): item is CostingMovement & { kind: 'MOVEMENT' } => item.kind === 'MOVEMENT',
       );
       for (const sale of orderedSaleCostCandidates) {
-        await postCanonicalSaleCostInTransaction(transaction, {
-          tenantId: context.tenantId,
-          stationId: context.stationId,
-          movementId: sale.id,
-          meterSegmentId: sale.sourceId,
-          actorMembershipId: context.actor.membershipId,
-          persistProjection: false,
-        });
+        await withPlainStockError(
+          transaction,
+          {
+            tenantId: context.tenantId,
+            stationId: context.stationId,
+            tankId: sale.tankId,
+            businessDate: sale.businessDate ?? '9999-12-31',
+          },
+          () =>
+            postCanonicalSaleCostInTransaction(transaction, {
+              tenantId: context.tenantId,
+              stationId: context.stationId,
+              movementId: sale.id,
+              meterSegmentId: sale.sourceId,
+              actorMembershipId: context.actor.membershipId,
+              persistProjection: false,
+            }),
+        );
       }
       for (const stream of saleCostStreams.values()) {
         await persistInventoryCostProjectionInTransaction(transaction, {
@@ -1573,19 +1668,7 @@ async function transitionProductionReconciliation(
             'Only a draft or returned reconciliation can be submitted',
           );
         metrics = await loadMetrics(transaction, context, payload.reconciliationId);
-        const attendants = await transaction.execute<{ count: number }>(sql`
-          select count(*)::int as count
-          from app.reconciliation_attendants
-          where tenant_id=${context.tenantId}
-            and station_id=${context.stationId}
-            and reconciliation_id=${payload.reconciliationId}
-        `);
-        if (Number(attendants[0]?.count ?? 0) === 0) {
-          throw new AppError(
-            'VALIDATION_FAILED',
-            'Select at least one attendant before submitting this reconciliation.',
-          );
-        }
+        // Naming the attendants is optional: a day with none recorded is submitted as it is.
         const unmeasured = await tanksMissingClosingDip(transaction, {
           tenantId: context.tenantId,
           stationId: context.stationId,

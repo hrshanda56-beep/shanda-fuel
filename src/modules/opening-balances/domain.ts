@@ -1,4 +1,5 @@
 import { ExactDecimal, DECIMAL_POLICIES } from '../../platform/domain/primitives';
+import { RECORDING_FLOOR_DATE } from '../../platform/domain/recording-floor';
 
 export const OPENING_LINE_TYPES = [
   'SUPPLIER_INVOICE',
@@ -423,4 +424,20 @@ export function parseOpeningBalanceCsv(csv: string): OpeningCsvParseResult {
     });
   });
   return { headers, rows, issues };
+}
+
+export const OPENING_DAY_TOO_EARLY_MESSAGE =
+  'Opening figures cannot be dated before 01 Jan 2026. Choose 01 Jan 2026 or a later day.';
+export const OPENING_DAY_FUTURE_MESSAGE =
+  'Opening figures cannot be dated in the future. Choose today or an earlier day.';
+
+/**
+ * What is wrong with the day an opening figure is dated, or null. It cannot be before the recording
+ * floor (the same date as everywhere else) and cannot be after today. `today` is the station's own
+ * date, never the browser's. Days are `YYYY-MM-DD`, so they compare as text.
+ */
+export function openingDayProblem(day: string, today: string): string | null {
+  if (day < RECORDING_FLOOR_DATE) return OPENING_DAY_TOO_EARLY_MESSAGE;
+  if (day > today) return OPENING_DAY_FUTURE_MESSAGE;
+  return null;
 }

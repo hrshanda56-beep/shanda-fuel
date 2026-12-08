@@ -4,6 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { AppError } from '../../platform/errors';
+import { deriveBusinessDate } from '../../platform/domain/business-time';
+import { openingDayProblem } from './domain';
 import { ExactDecimal } from '../../platform/domain/primitives';
 import { inventoryMovements } from '../../platform/db/schema/a4';
 import {
@@ -72,6 +74,30 @@ function idempotencyKey(request: Request): string {
   return request.headers.get('idempotency-key')?.trim() ?? '';
 }
 
+/**
+ * Today at the company's stations: the latest date any of its stations is on right now, so a day
+ * that is today anywhere is never refused. It never uses the server's or the browser's own clock
+ * zone. A company with no station yet falls back to the UTC date.
+ */
+export async function latestStationToday(
+  transaction: OpeningBalanceTransaction,
+  tenantId: string,
+  now: Date = new Date(),
+): Promise<string> {
+  const zones = await transaction.execute<{ timezone: string | null }>(sql`
+    select distinct timezone from app.stations
+    where tenant_id = ${tenantId} and status <> 'RETIRED' and timezone is not null
+  `);
+  const days = zones.flatMap((row) => {
+    try {
+      return row.timezone ? [deriveBusinessDate(now, row.timezone) as string] : [];
+    } catch {
+      return [];
+    }
+  });
+  return days.length ? days.sort().at(-1)! : now.toISOString().slice(0, 10);
+}
+
 function asOfDateIsValid(value: string): boolean {
   const parsed = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
@@ -123,7 +149,10 @@ async function resolveLines(
 ): Promise<{ lines: ResolvedLine[]; issues: ResolutionIssue[] }> {
   const lines = rows.map(normalizeLine);
   const issues: ResolutionIssue[] = [];
+  const today = await latestStationToday(transaction, context.tenantId);
   for (const line of lines) {
+    const dayProblem = openingDayProblem(line.effectiveDate, today);
+    if (dayProblem) issues.push(issue(line, 'effective_date', dayProblem));
     if (asOfDate && line.effectiveDate > asOfDate)
       issues.push(
         issue(line, 'effective_date', 'The effective date cannot be after the batch as-of date.'),
@@ -430,6 +459,11 @@ export async function createOpeningBalanceBatchFromRequest(request: Request, bod
       subjectId: (result) => (result as { batchId: string }).batchId,
     },
     execute: async (transaction) => {
+      const batchDayProblem = openingDayProblem(
+        input.asOfDate,
+        await latestStationToday(transaction, context.tenantId),
+      );
+      if (batchDayProblem) throw new AppError('VALIDATION_FAILED', batchDayProblem);
       const resolved = await resolveLines(transaction, context, parsed.rows, input.asOfDate);
       if (resolved.issues.length)
         throw new AppError(

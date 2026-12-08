@@ -446,7 +446,10 @@ export function buildReportCsv(slug: ReportDefinition['slug'], report: Managemen
           text('unit', (row) => row.unit ?? 'LITRES'),
           number('expected_litres', (row) => row.expectedLitres),
           number('physical_litres', (row) => row.physicalLitres),
-          number('variance_litres', (row) => row.varianceLitres),
+          // Measured but nothing expected: there is no variance, so it says so instead of a figure.
+          number('variance_litres', (row) =>
+            row.varianceLitres === null && row.physicalLitres !== null ? 'n/a' : row.varianceLitres,
+          ),
           number('delivery_litres', (row) => row.deliveryLitres),
           number('delivery_value', (row) => row.deliveryValue),
           text('as_of_date', () => report.filters.toDate),

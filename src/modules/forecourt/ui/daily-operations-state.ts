@@ -1,5 +1,6 @@
 import type { StatusTone } from '../../../design-system/primitives';
 import { mapA12OperatorError } from '../../costing/operator-errors';
+import { STOCK_SHORTAGE_PATTERN } from '../stock-approval-message';
 import { clientErrorMessage } from '../../../platform/errors/client';
 import { sumDecimals } from '../../cash/ui/cash-visuals';
 
@@ -234,6 +235,14 @@ export function dailyOperationsProblem(
           : undefined,
     };
   }
+  // A tank with too little stock on the day: the server already says what to do; the link opens
+  // the form where opening stock is recorded.
+  if (STOCK_SHORTAGE_PATTERN.test(message ?? '')) {
+    return {
+      message: message ?? '',
+      fix: link('Record opening stock', '/go-live/opening-balances'),
+    };
+  }
   const a12Message = mapA12OperatorError(code, message);
   if (a12Message)
     return { message: a12Message, fix: link('Open inventory valuation', '/inventory/valuation') };
@@ -288,7 +297,7 @@ export function dailyOperationsProblem(
     return {
       message:
         'This shift has not been closed yet, so there is nothing to approve. Press Close Shift to close it, then approve again.',
-      fix: { kind: 'close-shift', label: 'Close Shift' },
+      fix: { kind: 'close-shift', label: 'Close shift' },
     };
   }
   if (/sealed meter segment does not match/i.test(text)) {
@@ -431,4 +440,35 @@ export function dayReadyToLock(
   if (overview.lockBlockedReason) return null;
   if (!overview.actions.LockBusinessDay.permissionGranted) return null;
   return { id: day.id, version: day.version };
+}
+
+export type ExplanationCategory = 'SALES' | 'CASH' | 'STOCK';
+export type ExplanationStatus = 'NOT_NEEDED' | 'NEEDED' | 'EXPLAINED';
+
+/**
+ * Where one difference stands. This is the one place the question is answered: the checklist, the
+ * hint under each box and the "explain" screen all read it, so they cannot disagree. A difference
+ * that is written about is explained, whatever the figures say; one that needs a reason and has
+ * none is NEEDED.
+ */
+export function explanationStatus(required: boolean, text: string | undefined): ExplanationStatus {
+  if ((text ?? '').trim() !== '') return required ? 'EXPLAINED' : 'NOT_NEEDED';
+  return required ? 'NEEDED' : 'NOT_NEEDED';
+}
+
+/** True when no difference is still waiting for its reason. */
+export function allDifferencesExplained(
+  required: Readonly<Record<ExplanationCategory, boolean>>,
+  explanations: Readonly<Partial<Record<ExplanationCategory, string>>>,
+): boolean {
+  return (['SALES', 'CASH', 'STOCK'] as const).every(
+    (category) => explanationStatus(required[category], explanations[category]) !== 'NEEDED',
+  );
+}
+
+/** The line under an explanation box. */
+export function explanationHint(status: ExplanationStatus): string {
+  if (status === 'NEEDED') return 'Please explain this difference before submitting.';
+  if (status === 'EXPLAINED') return 'Explained.';
+  return 'Only needed if there is a difference.';
 }

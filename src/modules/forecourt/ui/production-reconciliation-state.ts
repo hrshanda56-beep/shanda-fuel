@@ -14,7 +14,6 @@ function isZeroDecimal(value: string): boolean {
 /** Mirrors the server's evidence requirements as a proactive UI guard. The server remains authoritative. */
 export function missingReconciliationEvidence(input: ReconciliationEvidenceForGates): string[] {
   const missing: string[] = [];
-  if (input.attendantsCount === 0) missing.push('at least one attendant');
   if (!isZeroDecimal(input.salesVariance) && !input.explanations.SALES?.trim()) {
     missing.push('sales variance explanation');
   }

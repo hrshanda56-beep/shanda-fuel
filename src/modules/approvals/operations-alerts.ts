@@ -30,7 +30,8 @@ export type AlertSettings = Readonly<{
 export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   dueSoonDays: 7,
   posSettlementLagDays: 3,
-  reportGraceDays: 0,
+  // One day, the same as the database default: a report is late once a whole day has passed.
+  reportGraceDays: 1,
   cashShortageMinimum: '0.01',
 };
 

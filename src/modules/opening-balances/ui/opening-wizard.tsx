@@ -10,6 +10,7 @@ import {
   Field,
   LoadingState,
 } from '@/design-system/primitives';
+import { RECORDING_FLOOR_DATE } from '@/platform/domain/recording-floor';
 import {
   WizardActions,
   WizardNotice,
@@ -449,6 +450,8 @@ function Questions({
             <input
               id="asOf"
               type="date"
+              min={RECORDING_FLOOR_DATE}
+              max={options.today}
               value={answers.asOf}
               onChange={(event) => setAnswers((c) => ({ ...c, asOf: event.target.value }))}
             />
@@ -456,7 +459,7 @@ function Questions({
           <WizardActions
             wizard={wizard}
             onContinue={() => {
-              const found = checkAsOf(answers.asOf);
+              const found = checkAsOf(answers.asOf, options.today);
               wizard.setErrors(found);
               if (Object.keys(found).length === 0) enter('tank', 0);
               else wizard.setFocusId('asOf');

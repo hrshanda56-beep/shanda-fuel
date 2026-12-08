@@ -1,6 +1,9 @@
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { ContextRequiredState } from '@/design-system/primitives';
-import { listOpeningBalanceBatchesFromRequest } from '@/modules/opening-balances/queries';
+import {
+  getOpeningDayLimitsFromRequest,
+  listOpeningBalanceBatchesFromRequest,
+} from '@/modules/opening-balances/queries';
 import { OpeningBalanceWorkspace } from '@/modules/opening-balances/ui/opening-balance-workspace';
 
 export const metadata = { title: 'Opening balances' };
@@ -27,11 +30,16 @@ export default async function OpeningBalancesPage({
         if (!resolution.current) return null;
         const tenantId = resolution.current.organisationId;
         const batches = await listOpeningBalanceBatchesFromRequest(request, tenantId);
-        return { tenantId, batches };
+        const { today } = await getOpeningDayLimitsFromRequest(request, tenantId);
+        return { tenantId, batches, today };
       }}
       render={(data) =>
         data ? (
-          <OpeningBalanceWorkspace tenantId={data.tenantId} initialBatches={data.batches} />
+          <OpeningBalanceWorkspace
+            tenantId={data.tenantId}
+            initialBatches={data.batches}
+            today={data.today}
+          />
         ) : (
           <ContextRequiredState
             title="Choose an organisation"

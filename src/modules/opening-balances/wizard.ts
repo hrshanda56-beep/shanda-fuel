@@ -1,6 +1,7 @@
 import { tankLabel } from '../inventory/ui/tank-overview-model';
 import { OPENING_BALANCE_CSV_HEADERS } from './domain';
 import { formatMoney } from '@/design-system/formatters';
+import { openingDayProblem } from './domain';
 
 /**
  * The rules of the opening-balances wizard (#250): the figures a station starts with, asked one
@@ -11,6 +12,8 @@ import { formatMoney } from '@/design-system/formatters';
 
 /** What a person can pick from for one station; read from the server. */
 export type OpeningOptions = Readonly<{
+  /** Today at this station, so a future day can be refused on the screen. */
+  today?: string;
   station: Readonly<{
     id: string;
     code: string;
@@ -89,8 +92,11 @@ export function isCalendarDay(value: string): boolean {
 
 /* --------------------------------- checks --------------------------------- */
 
-export function checkAsOf(asOf: string): Errors {
-  return isCalendarDay(asOf) ? {} : { asOf: 'Choose the day these figures are for.' };
+export function checkAsOf(asOf: string, today?: string): Errors {
+  if (!isCalendarDay(asOf)) return { asOf: 'Choose the day these figures are for.' };
+  // The floor applies even when today is not known; a future day needs today.
+  const problem = openingDayProblem(asOf, today ?? '9999-12-31');
+  return problem ? { asOf: problem } : {};
 }
 
 export function checkLitres(entry: TankEntry, capacityLitres: string, word = 'litres'): Errors {
