@@ -57,6 +57,7 @@ import {
   checkMoney,
   keepUnsavedExpenses,
   savableExpenses,
+  savablePayments,
   checkPaymentLine,
   paymentNeeds,
   indexOfScreen,
@@ -537,7 +538,9 @@ export function DailyOperationsWorkspace({
             readingFromContext(reading, context.shiftId),
           );
       setReadings(nextReadings);
-      setPayments(next.payments.map(paymentFromRecord));
+      setPayments((previous) =>
+        keepUnsavedExpenses(next.payments.map(paymentFromRecord), previous),
+      );
       setExpenses((previous) =>
         keepUnsavedExpenses(next.expenses.map(expenseFromRecord), previous),
       );
@@ -761,8 +764,10 @@ export function DailyOperationsWorkspace({
             {
               commandType: 'SavePaymentAllocations',
               values: {
-                payments: payments.map(({ rowKey: _rowKey, ...payment }) => ({
+                payments: savablePayments(payments).map(({ rowKey, ...payment }) => ({
                   ...payment,
+                  // The line keeps the same key after it is saved, so the screen stays where it is.
+                  id: payment.id ?? rowKey,
                   reference: payment.reference || undefined,
                   note: payment.note || undefined,
                   customerAccountId: ACCOUNT_TYPE_FOR_METHOD[payment.method]
