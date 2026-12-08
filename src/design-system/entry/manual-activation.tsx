@@ -111,10 +111,10 @@ export function ManualActivationForm() {
       </header>
       <form className="entry-form" onSubmit={submit} noValidate>
         <div className="entry-form-pair">
-          <Field id="staff-number" label="Staff Number" required>
+          <Field id="staff-number" label="Staff number" required>
             <input id="staff-number" name="staffNumber" autoComplete="username" required />
           </Field>
-          <Field id="activation-code" label="Activation Code" required>
+          <Field id="activation-code" label="Activation code" required>
             <input
               id="activation-code"
               name="activationCode"

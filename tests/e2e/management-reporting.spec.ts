@@ -108,7 +108,7 @@ test.describe('management reporting surface', () => {
     }) => {
       await signIn(context);
       await gotoAndWaitForHydration(page, `/reports?tenantId=${ids.tenant}&period=3m`);
-      await expect(page.getByRole('heading', { name: 'Available reports' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Featured reports' })).toBeVisible();
       await expect(page.getByText('Nothing shared or exported yet.')).toBeVisible();
       // The page keeps its period in the link; a row's title opens the report with it.
       await page.getByRole('link', { name: 'Cash Movement' }).click();
@@ -151,7 +151,7 @@ test.describe('management reporting surface', () => {
       // Click away closes.
       await menuButton.click();
       await expect(page.getByRole('menu')).toBeVisible();
-      await page.getByRole('heading', { name: 'Available reports' }).click();
+      await page.getByRole('heading', { name: 'Featured reports' }).click();
       await expect(page.getByRole('menu')).toHaveCount(0);
 
       // Share.

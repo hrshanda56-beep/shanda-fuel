@@ -9,7 +9,7 @@ import type { TableReportDefinition, TableReportRow } from './definitions';
 
 export const STOCK_VARIANCE_REPORT: TableReportDefinition = {
   slug: 'stock-variance',
-  title: 'Stock Variances',
+  title: 'Stock variances',
   description:
     'Each tank dip against the stock the books expected, with a green, yellow or red judgement. A day that is not yet approved has its sales not yet counted, so its difference can look larger than it is.',
   category: 'inventory',

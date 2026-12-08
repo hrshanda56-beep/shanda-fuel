@@ -51,7 +51,7 @@ const COMMAND_SUCCESS_MESSAGES: Record<string, string> = {
 type StaffFilter = 'all' | 'active' | 'invited' | 'deactivated';
 
 const FILTERS: ReadonlyArray<{ value: StaffFilter; label: string }> = [
-  { value: 'all', label: 'All Staff' },
+  { value: 'all', label: 'All staff' },
   { value: 'active', label: 'Active' },
   { value: 'invited', label: 'Invited' },
   { value: 'deactivated', label: 'Deactivated' },
@@ -833,11 +833,11 @@ export function StaffPanel({
         {manualActivation ? (
           <dl>
             <div>
-              <dt>Staff Number</dt>
+              <dt>Staff number</dt>
               <dd>{manualActivation.staffNumber}</dd>
             </div>
             <div>
-              <dt>Activation Code</dt>
+              <dt>Activation code</dt>
               <dd>{manualActivation.activationCode}</dd>
             </div>
             <div>

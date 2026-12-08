@@ -16,7 +16,7 @@ import type { TableReportDefinition, TableReportRow } from './definitions';
 
 export const CUSTOMER_AGEING_REPORT: TableReportDefinition = {
   slug: 'customer-ageing',
-  title: 'Customer Debtors Ageing',
+  title: 'Customer debtors ageing',
   description:
     'Which credit customers owe money and for how long past their credit days (30 unless set on the account). Payments are counted against the oldest unpaid charge first.',
   category: 'credit',
