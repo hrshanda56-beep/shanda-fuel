@@ -783,14 +783,14 @@
   gap: var(--space-3);
   margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--border-subtle);
+  border: var(--border-width) solid var(--tone-warning-border, var(--border-subtle));
   border-radius: var(--radius-lg);
-  background: var(--bg-surface);
+  background: var(--tone-warning-bg, var(--bg-surface));
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
 }
 
 .reviewBarText {
-  color: var(--text-primary);
+  color: var(--tone-warning-text, var(--text-primary));
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
 }

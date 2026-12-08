@@ -1,6 +1,6 @@
 import { stationLocalToInstant } from '../../../platform/domain/business-time';
 import { shiftOpensAt } from '../shift-schedule';
-import { shiftHeading, shiftStatusWords, templateTimes } from '../shift-names';
+import { NOT_STARTED, shiftHeading, shiftStatusWords, templateTimes } from '../shift-names';
 
 export type StepOverview = Readonly<{
   currentBusinessDate: string;
@@ -252,7 +252,7 @@ function dueShift(overview: StepOverview, dayDate: string, now: Date): DueShift 
   return open[open.length - 1] ?? candidates[0] ?? null;
 }
 
-function openShiftAction(
+export function openShiftAction(
   base: Record<string, string>,
   businessDayId: string,
   due: DueShift,
@@ -760,9 +760,16 @@ export type DayShiftRow = Readonly<{
   link: Readonly<{ label: string; href: string }> | null;
   /** A shift not yet opened can be opened here, at any time of the day. */
   action: Extract<StepAction, { kind: 'command' }> | null;
-  /** Why there is no button, or what the person should know before pressing it. */
+  /** The button's words for a shift not yet started: `Start the Night shift`. */
+  startLabel: string | null;
+  /** True when another shift has to be closed first: the button is shown but cannot be pressed. */
+  blocked: boolean;
+  /** Why there is no button, or why it cannot be pressed. */
   note: string | null;
 }>;
+
+/** A shift that is finished, or was never run, does not hold up the next one. */
+const DOES_NOT_BLOCK = ['COMPLETED', 'CANCELLED_BEFORE_START', 'NOT_OPERATED'];
 
 /**
  * Every shift of the day as one clickable line, so a day with the numbers of only one shift always
@@ -797,6 +804,8 @@ export function dayShiftRows(
         href: `/operations/daily?${new URLSearchParams({ ...base, businessDayId: day.id, shiftId: shift.id }).toString()}`,
       },
       action: null,
+      startLabel: null,
+      blocked: false,
       note: null,
     };
   });
@@ -805,20 +814,24 @@ export function dayShiftRows(
   const waiting = templates
     .filter((template) => !used.has(template.id))
     .sort((a, b) => (a.startTime ?? '99:99').localeCompare(b.startTime ?? '99:99'));
-  // The server decides whether this shift has to wait (it refuses one that overlaps another); the
-  // button stays, with a note, so the missing shift is always there to press.
-  const inProgress = overview.shifts.some((shift) =>
-    ['PLANNED', 'OPEN', 'METER_CLOSED'].includes(shift.state),
-  );
+  // The server refuses a shift whose time overlaps a shift that is not yet closed (the rule in
+  // StartShift, app.shift_schedule_conflict). The same planned times are compared here, so the button
+  // is disabled, with the reason, only when another shift of this day really is in the way.
   for (const template of waiting) {
     const times = templateTimes(template.startTime, template.durationMinutes);
     const heading = shiftHeading(template.name, times);
-    const row = (action: DayShiftRow['action'], note: string | null): DayShiftRow => ({
+    const row = (
+      action: DayShiftRow['action'],
+      note: string | null,
+      blocked = false,
+    ): DayShiftRow => ({
       key: template.id,
       heading,
-      status: 'not opened yet',
+      status: NOT_STARTED,
       link: null,
       action,
+      startLabel: action ? `Start the ${shiftName(template.name)}` : null,
+      blocked,
       note,
     });
     if (day.state !== 'OPEN') {
@@ -836,6 +849,16 @@ export function dayShiftRows(
         rows.push(row(null, 'This shift’s start time could not be worked out.'));
         continue;
       }
+      const endsAt = new Date(startsAt.getTime() + template.durationMinutes * 60_000);
+      const inTheWay = opened.find(
+        (shift) =>
+          !DOES_NOT_BLOCK.includes(shift.state) &&
+          new Date(shift.plannedStartAt).getTime() < endsAt.getTime() &&
+          startsAt.getTime() < new Date(shift.plannedEndAt).getTime(),
+      );
+      const inTheWayName =
+        inTheWay?.shiftTemplateName ??
+        templates.find((item) => item.id === inTheWay?.shiftTemplateId)?.name;
       rows.push(
         row(
           openShiftAction(
@@ -850,9 +873,10 @@ export function dayShiftRows(
             },
             newId,
           ),
-          inProgress
-            ? 'A shift is still open. The system will say if this one has to wait for it.'
+          inTheWay
+            ? `Close the ${inTheWayName?.trim() ? shiftName(inTheWayName) : 'open shift'} first, then start the ${shiftName(template.name)}.`
             : null,
+          Boolean(inTheWay),
         ),
       );
     }

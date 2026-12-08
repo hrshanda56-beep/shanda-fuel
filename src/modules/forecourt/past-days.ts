@@ -43,6 +43,8 @@ export type PastDaysData = {
   missing: string[];
   /** Days that already have a record (any kind), so the picker can mark them as added. */
   addedDates: string[];
+  /** Every day that has a record since the floor: its id, and the shifts opened on it (cancelled ones left out). */
+  days: { id: string; date: string; shifts: { templateId: string | null; state: string }[] }[];
   /** Days already recorded late, newest first. */
   recorded: { id: string; date: string; state: string; version: number }[];
 };
@@ -140,6 +142,16 @@ export async function getPastDaysFromRequest(
       where t.tenant_id = ${context.tenantId} and t.station_id = ${context.stationId} and t.active
       order by t.start_time nulls last, t.code
     `);
+    const shiftRows = await transaction.execute<{
+      day_id: string;
+      template_id: string | null;
+      state: string;
+    }>(sql`
+      select s.business_day_id as day_id, s.shift_template_id as template_id, s.state
+      from app.shifts s
+      where s.tenant_id = ${context.tenantId} and s.station_id = ${context.stationId}
+        and s.state <> 'CANCELLED_BEFORE_START'
+    `);
     return {
       stationName: row.name,
       timezone: row.timezone,
@@ -154,6 +166,13 @@ export async function getPastDaysFromRequest(
       earliestDay: earliestRecordableDay(row.go_live_date),
       startBeforeFloor: startDateIsBeforeFloor(row.go_live_date),
       addedDates: days.map((day) => day.date).sort(),
+      days: days.map((day) => ({
+        id: day.id,
+        date: day.date,
+        shifts: shiftRows
+          .filter((shift) => shift.day_id === day.id)
+          .map((shift) => ({ templateId: shift.template_id, state: shift.state })),
+      })),
       canRecord,
       canGoBack,
       missing: canRecord

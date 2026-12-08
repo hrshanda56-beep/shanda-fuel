@@ -115,10 +115,10 @@ export function DayShiftsStrip({
               {row.action ? (
                 <Button
                   variant="secondary"
-                  disabled={busy || unsaved}
+                  disabled={busy || unsaved || row.blocked}
                   onClick={() => void open(row.action!)}
                 >
-                  Open this shift
+                  {row.startLabel}
                 </Button>
               ) : null}
               {row.action && unsaved ? (

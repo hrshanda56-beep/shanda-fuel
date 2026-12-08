@@ -901,8 +901,8 @@ export function StationStaging({
       {count > 0 && !guiding ? (
         <div className={styles.reviewBar} role="region" aria-label="Changes waiting to be saved">
           <span className={styles.reviewBarText}>
-            {count === 1 ? '1 change is waiting.' : `${count} changes are waiting.`} Nothing is
-            saved yet.
+            {count === 1 ? 'You have an unsaved change.' : `You have ${count} unsaved changes.`}{' '}
+            Press Review and save to finish.
           </span>
           <Button onClick={() => setReviewing(true)}>Review and save</Button>
         </div>
