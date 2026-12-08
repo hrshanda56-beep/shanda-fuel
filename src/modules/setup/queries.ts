@@ -209,8 +209,12 @@ export async function getSetupOverview(args: {
     const station = await tx.execute<{
       status: string;
       responsible_supervisor_membership_id: string | null;
+      today: string | null;
+      timezone: string | null;
     }>(sql`
-      select status, responsible_supervisor_membership_id from app.stations
+      select status, responsible_supervisor_membership_id,
+             to_char(clock_timestamp() at time zone timezone, 'YYYY-MM-DD') as today, timezone
+      from app.stations
       where tenant_id = ${tenantId} and id = ${stationId}`);
 
     const overview: Omit<ConfigurationSetupOverview, 'blockers'> = {
@@ -286,6 +290,8 @@ export async function getSetupOverview(args: {
       supervisors:
         supervisors?.map((r) => ({ membershipId: r.membership_id, name: r.name })) ?? null,
       responsibleSupervisorMembershipId: station[0]?.responsible_supervisor_membership_id ?? null,
+      stationToday: station[0]?.today ?? null,
+      stationTimezone: station[0]?.timezone ?? null,
     };
     return { ...overview, blockers: computeSetupBlockers(overview) };
   });

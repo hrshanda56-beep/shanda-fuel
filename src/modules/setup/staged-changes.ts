@@ -453,6 +453,18 @@ export function applyStaged(
   };
 }
 
+/** "06:00 to 18:00" from a start time and a length in minutes; just the start if the length is unknown. */
+function shiftHours(start: unknown, minutes: unknown): string {
+  const match = /^(\d{1,2}):(\d{2})/.exec(str(start));
+  if (!match) return `Starts at ${str(start)}`;
+  const from = Number(match[1]) * 60 + Number(match[2]);
+  const length = Number(minutes);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const clock = (total: number) => `${pad(Math.floor(total / 60) % 24)}:${pad(total % 60)}`;
+  if (!Number.isFinite(length) || length <= 0) return `Starts at ${clock(from)}`;
+  return `${clock(from)} to ${clock(from + length)}`;
+}
+
 const litres = (value: unknown): string => {
   const n = Number(value);
   return Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 3 }) : str(value);
@@ -612,7 +624,7 @@ export function describeStaged(
             : b.expectedVersion === 0
               ? `Add shift: ${str(b.name)}`
               : `Change shift: ${str(b.name)}`,
-        detail: b.active === false ? undefined : `Starts at ${str(b.startTime)}`,
+        detail: b.active === false ? undefined : shiftHours(b.startTime, b.durationMinutes),
       };
     case 'SetResponsibleSupervisor': {
       const name = data.supervisors?.find((s) => s.membershipId === b.membershipId)?.name;

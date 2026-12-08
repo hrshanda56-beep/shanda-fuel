@@ -3,6 +3,7 @@ import {
   minutesBetween,
   parsePositiveDecimal,
   planPriceAdvance,
+  nameAsTyped,
   suggestCode,
   validateFuelChoice,
   type FuelUnitChoice,
@@ -246,7 +247,7 @@ export function planSetupChanges(input: {
       const capacity = parsePositiveDecimal(fuel.tank.capacity, 3);
       if (capacity) {
         const optional = (text: string) => (text.trim() ? parsePositiveDecimal(text, 3) : null);
-        const tankCode = suggestCode(fuel.tank.name, takenTanks);
+        const tankCode = nameAsTyped(fuel.tank.name, takenTanks);
         takenTanks.push(tankCode);
         create(
           '/api/inventory/commands',
