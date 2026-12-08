@@ -1,3 +1,4 @@
+import { GET as dailyOperationsGet } from '../../src/app/api/forecourt/operations/daily/route';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import postgres, { type Sql } from 'postgres';
@@ -252,11 +253,28 @@ describe('past-day entry: OpenPastBusinessDay', () => {
           shiftId,
           expectedVersion: 0,
           shiftTemplateId: templateId,
+          // The Open button on the day's shift list sends the schedule time with the template.
+          ...(templateId === ids.afternoon ? { plannedStartAt: `${date}T12:00:00.000Z` } : {}),
         },
         supervisorToken,
       );
       expect(start.status).toBe(200);
     }
+    // The same shift cannot be added to the day twice.
+    const again = await post(
+      {
+        commandType: 'StartShift',
+        tenantId: ids.tenant,
+        stationId: ids.station,
+        businessDayId: dayId,
+        shiftId: randomUUID(),
+        expectedVersion: 0,
+        shiftTemplateId: ids.afternoon,
+        plannedStartAt: `${date}T12:00:00.000Z`,
+      },
+      supervisorToken,
+    );
+    expect(again.status).toBe(409);
     const shifts = await client<{ code: string; start: string; opened: string }[]>`
       select t.code,
         to_char(s.planned_start_at at time zone 'Africa/Harare', 'HH24:MI') as start,
@@ -268,6 +286,27 @@ describe('past-day entry: OpenPastBusinessDay', () => {
       { code: 'AM', start: '06:00', opened: '06:00' },
       { code: 'PM', start: '14:00', opened: '14:00' },
     ]);
+
+    // The day's screen is told each shift's own name, so Morning and Afternoon can be told apart.
+    const overview = await getOperationsOverviewFromRequest(
+      new Request('http://127.0.0.1:3000/api/forecourt/operations/overview', {
+        headers: clerkHeaders(supervisorToken, {}),
+      }),
+      { tenantId: ids.tenant, stationId: ids.station, businessDayId: dayId },
+    );
+    expect(overview.shifts.map((item) => item.shiftTemplateName)).toEqual(['Morning', 'Afternoon']);
+    expect(overview.shiftTemplates?.map((item) => item.name)).toEqual(['Morning', 'Afternoon']);
+
+    // The shift's own screen is told its name too.
+    const firstShift = overview.shifts[0]!;
+    const daily = await dailyOperationsGet(
+      new Request(
+        `http://127.0.0.1:3000/api/forecourt/operations/daily?tenantId=${ids.tenant}&stationId=${ids.station}&businessDayId=${dayId}&shiftId=${firstShift.id}`,
+        { headers: clerkHeaders(supervisorToken, {}) },
+      ),
+    );
+    expect(daily.status).toBe(200);
+    expect(((await daily.json()) as { shift: { name: string | null } }).shift.name).toBe('Morning');
   });
   it('closes two late shifts end to end: readings chain, times come from the schedule', async () => {
     const date = addDays(await stationToday(), -4);

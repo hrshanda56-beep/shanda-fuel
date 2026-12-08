@@ -1,5 +1,6 @@
 import { stationLocalToInstant } from '../../../platform/domain/business-time';
 import { shiftOpensAt } from '../shift-schedule';
+import { shiftHeading, shiftStatusWords, templateTimes } from '../shift-names';
 
 export type StepOverview = Readonly<{
   currentBusinessDate: string;
@@ -14,6 +15,8 @@ export type StepOverview = Readonly<{
       version: number;
       /** The scheduled shift this one was opened from, when it came from one. */
       shiftTemplateId?: string | null;
+      /** That shift's own name (for example Night shift). */
+      shiftTemplateName?: string | null;
     }>
   >;
   /** The station's scheduled shifts (for example Day and Night). */
@@ -744,4 +747,115 @@ export function trailActions(
     };
   }
   return none;
+}
+
+/** One line of "Shifts on this day": a shift that has been opened, or one still to be opened. */
+export type DayShiftRow = Readonly<{
+  key: string;
+  /** `Night shift · 18:00 – 06:00`. */
+  heading: string;
+  /** Where it stands, in plain words. */
+  status: string;
+  /** An opened shift opens its own screen. */
+  link: Readonly<{ label: string; href: string }> | null;
+  /** A shift not yet opened can be opened here, at any time of the day. */
+  action: Extract<StepAction, { kind: 'command' }> | null;
+  /** Why there is no button, or what the person should know before pressing it. */
+  note: string | null;
+}>;
+
+/**
+ * Every shift of the day as one clickable line, so a day with the numbers of only one shift always
+ * shows the other, with a button to add it. An opened shift links to its screen. A shift not yet
+ * opened has an Open button whatever the time: the server refuses a shift that is too early or that
+ * overlaps another shift, and says which. While a shift is still open the button stays, with a note.
+ */
+export function dayShiftRows(
+  overview: StepOverview,
+  context: StepContext,
+  newId: () => string,
+): DayShiftRow[] {
+  const day = overview.selectedBusinessDay;
+  if (!day || day.state === 'NOT_STARTED') return [];
+  const base = { tenantId: context.tenantId, stationId: context.stationId };
+  const timezone = overview.station.timezone;
+  const templates = overview.shiftTemplates ?? [];
+  const opened = [...overview.shifts]
+    .filter((shift) => shift.state !== 'CANCELLED_BEFORE_START')
+    .sort((a, b) => a.plannedStartAt.localeCompare(b.plannedStartAt));
+  const rows: DayShiftRow[] = opened.map((shift) => {
+    const fromStation = templates.find((item) => item.id === shift.shiftTemplateId)?.name;
+    return {
+      key: shift.id,
+      heading: shiftHeading(
+        shift.shiftTemplateName ?? fromStation,
+        timeRange(shift.plannedStartAt, shift.plannedEndAt, timezone),
+      ),
+      status: shiftStatusWords(shift.state),
+      link: {
+        label: 'Open',
+        href: `/operations/daily?${new URLSearchParams({ ...base, businessDayId: day.id, shiftId: shift.id }).toString()}`,
+      },
+      action: null,
+      note: null,
+    };
+  });
+
+  const used = new Set(opened.map((shift) => shift.shiftTemplateId).filter(Boolean));
+  const waiting = templates
+    .filter((template) => !used.has(template.id))
+    .sort((a, b) => (a.startTime ?? '99:99').localeCompare(b.startTime ?? '99:99'));
+  // The server decides whether this shift has to wait (it refuses one that overlaps another); the
+  // button stays, with a note, so the missing shift is always there to press.
+  const inProgress = overview.shifts.some((shift) =>
+    ['PLANNED', 'OPEN', 'METER_CLOSED'].includes(shift.state),
+  );
+  for (const template of waiting) {
+    const times = templateTimes(template.startTime, template.durationMinutes);
+    const heading = shiftHeading(template.name, times);
+    const row = (action: DayShiftRow['action'], note: string | null): DayShiftRow => ({
+      key: template.id,
+      heading,
+      status: 'not opened yet',
+      link: null,
+      action,
+      note,
+    });
+    if (day.state !== 'OPEN') {
+      rows.push(row(null, 'The day is closed, so no more shifts can be added to it.'));
+    } else if (!overview.actions.StartShift.canExecute) {
+      rows.push(row(null, 'A supervisor can open this shift.'));
+    } else if (!template.startTime) {
+      rows.push(row(null, 'This shift has no start time. Set one in Settings, then open it.'));
+    } else {
+      const startsAt = stationLocalToInstant(
+        `${day.date}T${template.startTime.slice(0, 5)}`,
+        timezone,
+      );
+      if (!startsAt) {
+        rows.push(row(null, 'This shift’s start time could not be worked out.'));
+        continue;
+      }
+      rows.push(
+        row(
+          openShiftAction(
+            base,
+            day.id,
+            {
+              id: template.id,
+              name: template.name,
+              startTime: template.startTime.slice(0, 5),
+              startsAt,
+              openNow: true,
+            },
+            newId,
+          ),
+          inProgress
+            ? 'A shift is still open. The system will say if this one has to wait for it.'
+            : null,
+        ),
+      );
+    }
+  }
+  return rows;
 }

@@ -16,6 +16,13 @@ import { formatBusinessDate, formatStatusLabel } from '../../../design-system/fo
 import { Select } from '../../../design-system/forms';
 import { stationLocalToInstant } from '@/platform/domain/business-time';
 import { SHIFT_EARLY_START_MINUTES } from '../shift-schedule';
+import {
+  dayShiftStatus,
+  dayShiftStatusLine,
+  shiftHeading,
+  showsDayShiftStatus,
+  templateTimes,
+} from '../shift-names';
 import { eventLabel, isEarlierOpenDay } from './operations-labels';
 import { dailyOperationsLinkFix, dailyOperationsProblem } from './daily-operations-state';
 import { NextStepCard } from './next-step-card';
@@ -93,6 +100,8 @@ type Overview = {
     completedAt: string | null;
     notOperatedReason: string | null;
     shiftTemplateId?: string | null;
+    /** The shift's own name (for example Night shift), when it was opened from one. */
+    shiftTemplateName?: string | null;
     attendantCount: number;
   }>;
   reconciliations: Array<{
@@ -224,14 +233,20 @@ function OpenFirstShift({
         aria-label="Shift to open"
         value={templateId}
         onChange={(event) => setChosen(event.target.value)}
-        options={templates.map((template) => ({
-          value: template.id,
-          label: `${template.name} (${templateLength(template.durationMinutes)})`,
-        }))}
+        options={templates.map((template) => {
+          const times = templateTimes(template.startTime, template.durationMinutes);
+          return {
+            value: template.id,
+            label: `${template.name}${times ? ` · ${times}` : ''} (${templateLength(template.durationMinutes)})`,
+          };
+        })}
       />
       <Button disabled={busy || !templateId} onClick={() => onOpen(templateId)}>
         Open shift
       </Button>
+      <small className="panel-detail">
+        A shift can be opened up to {SHIFT_EARLY_START_MINUTES} minutes before it starts.
+      </small>
     </div>
   );
 }
@@ -539,6 +554,11 @@ export function OperationsControlRoom({
     (template) => !usedTemplates.has(template.id),
   );
   const selectedShift = overview.shifts[0];
+  /** Every shift the station runs and where each stands today, so Day and Night are both visible. */
+  const shiftStatusItems = dayShiftStatus(
+    (overview.shiftTemplates ?? []).map((template) => ({ id: template.id, name: template.name })),
+    day ? overview.shifts : [],
+  );
   const openDayId = day?.id ?? crypto.randomUUID();
   const openBusinessDay = overview.actions.OpenBusinessDay;
   const lockBusinessDay = overview.actions.LockBusinessDay;
@@ -562,7 +582,10 @@ export function OperationsControlRoom({
   const shiftLabel = (shiftId: string | null) => {
     const shift = shiftId ? overview.shifts.find((item) => item.id === shiftId) : undefined;
     return shift
-      ? timeRange(shift.plannedStartAt, shift.plannedEndAt, overview.station.timezone)
+      ? shiftHeading(
+          shift.shiftTemplateName,
+          timeRange(shift.plannedStartAt, shift.plannedEndAt, overview.station.timezone),
+        )
       : 'Shift';
   };
 
@@ -831,6 +854,11 @@ export function OperationsControlRoom({
                     <h2 id="shifts-title">Shifts</h2>
                   </div>
                 </div>
+                {showsDayShiftStatus(shiftStatusItems) ? (
+                  <p className="panel-detail" role="status" aria-label="Shifts on this day">
+                    {dayShiftStatusLine(shiftStatusItems)}
+                  </p>
+                ) : null}
                 {!day || overview.shifts.length === 0 ? (
                   <>
                     <EmptyState
@@ -887,10 +915,13 @@ export function OperationsControlRoom({
                         >
                           <div>
                             <strong>
-                              {timeRange(
-                                shift.plannedStartAt,
-                                shift.plannedEndAt,
-                                overview.station.timezone,
+                              {shiftHeading(
+                                shift.shiftTemplateName,
+                                timeRange(
+                                  shift.plannedStartAt,
+                                  shift.plannedEndAt,
+                                  overview.station.timezone,
+                                ),
                               )}
                             </strong>
                             <small>

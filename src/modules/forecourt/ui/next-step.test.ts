@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canRunShift, nextStep, type StepOverview } from './next-step';
+import { canRunShift, dayShiftRows, nextStep, type StepOverview } from './next-step';
 
 const ctx = { tenantId: 't', stationId: 's' };
 const allowed = { canExecute: true };
@@ -394,5 +394,121 @@ describe('canRunShift', () => {
   it('stays true when the permission is held but a step cannot run right now', () => {
     const held = { canExecute: false, permissionGranted: true };
     expect(canRunShift({ ...base, actions: { ...noneAllowed, CompleteShift: held } })).toBe(true);
+  });
+});
+
+describe('dayShiftRows: every shift of the day, so the missing one can always be added', () => {
+  const templates = [
+    { id: 'day', name: 'Day shift', startTime: '06:00', durationMinutes: 720 },
+    { id: 'night', name: 'Night shift', startTime: '18:00', durationMinutes: 720 },
+  ];
+  const dayDone = {
+    id: 'd1',
+    state: 'COMPLETED',
+    plannedStartAt: '2026-10-15T04:00:00Z',
+    plannedEndAt: '2026-10-15T16:00:00Z',
+    version: 4,
+    shiftTemplateId: 'day',
+    shiftTemplateName: 'Day shift',
+  };
+  const rows = (o: Partial<StepOverview> = {}) =>
+    dayShiftRows(
+      { ...base, shiftTemplates: templates, shifts: [dayDone], ...o },
+      ctx,
+      () => 'new-id',
+    );
+
+  it('shows the shift that has numbers and the missing one with a button, whatever the time', () => {
+    const [first, second] = rows();
+    expect(first).toMatchObject({
+      heading: 'Day shift · 06:00 – 18:00',
+      status: 'closed',
+      action: null,
+    });
+    expect(first?.link?.href).toContain('shiftId=d1');
+    expect(first?.link?.href).toContain('businessDayId=d');
+    expect(second).toMatchObject({
+      heading: 'Night shift · 18:00 – 06:00',
+      status: 'not opened yet',
+      link: null,
+      note: null,
+    });
+    expect(second?.action).toMatchObject({
+      kind: 'command',
+      commandType: 'StartShift',
+      values: {
+        businessDayId: 'd',
+        shiftId: 'new-id',
+        shiftTemplateId: 'night',
+        expectedVersion: 0,
+        plannedStartAt: '2026-10-15T16:00:00.000Z',
+      },
+    });
+  });
+
+  it('puts the missing shift first in line when it is the earlier one', () => {
+    const nightDone = {
+      ...dayDone,
+      id: 'n1',
+      plannedStartAt: '2026-10-15T16:00:00Z',
+      plannedEndAt: '2026-10-16T04:00:00Z',
+      shiftTemplateId: 'night',
+      shiftTemplateName: 'Night shift',
+    };
+    const result = rows({ shifts: [nightDone] });
+    expect(result.map((row) => row.heading)).toEqual([
+      'Night shift · 18:00 – 06:00',
+      'Day shift · 06:00 – 18:00',
+    ]);
+    expect(result[1]?.action).toMatchObject({ values: { shiftTemplateId: 'day' } });
+  });
+
+  it('keeps the button while another shift is still open, with a note, and leaves the refusal to the server', () => {
+    const open = { ...dayDone, state: 'OPEN' };
+    const second = rows({ shifts: [open] })[1];
+    expect(second?.action).toMatchObject({ commandType: 'StartShift' });
+    expect(second?.note).toContain('A shift is still open');
+    expect(rows()[1]?.note).toBeNull();
+  });
+
+  it('says why when the day is closed or the person may not start a shift', () => {
+    const closed = rows({
+      selectedBusinessDay: { ...base.selectedBusinessDay!, state: 'CLOSED' },
+    })[1];
+    expect(closed?.action).toBeNull();
+    expect(closed?.note).toContain('day is closed');
+    const noRights = rows({ actions: { ...base.actions, StartShift: { canExecute: false } } })[1];
+    expect(noRights?.action).toBeNull();
+    expect(noRights?.note).toContain('supervisor');
+  });
+
+  it('does not offer a shift that has no start time, and says what to do', () => {
+    const second = rows({
+      shiftTemplates: [templates[0]!, { ...templates[1]!, startTime: null }],
+    })[1];
+    expect(second?.action).toBeNull();
+    expect(second?.note).toContain('no start time');
+  });
+
+  it('offers a shift again when the earlier one was cancelled before it started', () => {
+    const cancelled = { ...dayDone, state: 'CANCELLED_BEFORE_START' };
+    const result = rows({ shifts: [cancelled] });
+    expect(result.map((row) => row.status)).toEqual(['not opened yet', 'not opened yet']);
+    expect(result[0]?.action).toMatchObject({ values: { shiftTemplateId: 'day' } });
+  });
+
+  it('shows nothing before the day has started', () => {
+    expect(rows({ selectedBusinessDay: undefined, shifts: [] })).toEqual([]);
+    expect(
+      rows({
+        selectedBusinessDay: { ...base.selectedBusinessDay!, state: 'NOT_STARTED' },
+        shifts: [],
+      }),
+    ).toEqual([]);
+  });
+
+  it('names a shift from the station list when the shift itself carries no name', () => {
+    const { shiftTemplateName: _name, ...unnamed } = dayDone;
+    expect(rows({ shifts: [unnamed] })[0]?.heading).toBe('Day shift · 06:00 – 18:00');
   });
 });
