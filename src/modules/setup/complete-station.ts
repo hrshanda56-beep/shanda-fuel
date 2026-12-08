@@ -84,6 +84,7 @@ export function stationTasks(
       (p) =>
         p.productId === product.id &&
         p.state !== 'SUPERSEDED' &&
+        p.state !== 'CANCELLED' &&
         (p.state === 'ACTIVE' || !canTakeFurther(p.state, data.capabilities)),
     );
     if (!priced) {

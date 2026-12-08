@@ -273,7 +273,9 @@ export function DailyReportView({ report }: { report: DailyReport }) {
           <div>
             <dt>Attendants</dt>
             <dd>
-              {report.attendantNames.length ? report.attendantNames.join(', ') : 'None recorded'}
+              {report.attendantNames.length
+                ? report.attendantNames.join(', ')
+                : 'No attendants recorded'}
             </dd>
           </div>
           <div>

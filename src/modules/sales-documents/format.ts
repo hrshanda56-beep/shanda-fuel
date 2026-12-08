@@ -50,6 +50,8 @@ export function isStepUpMessage(message: string): boolean {
 export function friendlyError(message: string | null | undefined, fallback: string): string {
   const text = (message ?? '').trim();
   if (!text) return fallback;
+  // Messages already written for the screen are shown exactly as they are.
+  if (/^(Amount can|Enter an amount)/.test(text)) return text;
   const rules: ReadonlyArray<[RegExp, string]> = [
     [
       /changed since it was loaded|version/i,

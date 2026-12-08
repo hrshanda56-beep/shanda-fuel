@@ -428,6 +428,40 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
     expect(stale.status).toBe(409);
   });
 
+  it('keeps a draft without its S-ORD number and refuses to issue it until it is added', async () => {
+    const saved = await command(
+      tokens.finance,
+      draft({ lines: [line({ sOrdNumber: ' ' }), line({ description: 'Diesel' })] }),
+    );
+    expect(saved.status).toBe(201);
+    const listed = await listReleaseNotesFromRequest(readRequest(tokens.finance), entity);
+    expect(listed.find((row) => row.id === saved.json.documentId)?.missingSOrd).toBe(1);
+    const issue = (documentId: string, expectedVersion: number) =>
+      command(tokens.finance, {
+        ...entity,
+        commandType: 'IssueReleaseNote',
+        documentId,
+        expectedVersion,
+      });
+    const refused = await issue(saved.json.documentId, saved.json.version);
+    expect(refused.status).toBe(422);
+    // Straight in the database too: the state guard refuses, and no number is taken.
+    await expect(
+      client`update app.release_notes set status = 'ISSUED' where id = ${saved.json.documentId}`,
+    ).rejects.toThrow(/S-ORD/);
+    const completed = await command(
+      tokens.finance,
+      draft({
+        documentId: saved.json.documentId,
+        expectedVersion: saved.json.version,
+        lines: [line(), line({ description: 'Diesel', sOrdNumber: 'S-ORD 77' })],
+      }),
+    );
+    expect(completed.status).toBe(201);
+    const done = await issue(saved.json.documentId, completed.json.version);
+    expect(done.status).toBe(200);
+  });
+
   it('rejects bad input without writing anything', async () => {
     const count = async () =>
       (
@@ -442,7 +476,8 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
       (await command(tokens.finance, draft({ lines: [line({ quantity: '0' })] }))).status,
     ).toBe(400);
     expect(
-      (await command(tokens.finance, draft({ lines: [line({ sOrdNumber: ' ' })] }))).status,
+      (await command(tokens.finance, draft({ lines: [line({ sOrdNumber: 'x'.repeat(41) })] })))
+        .status,
     ).toBe(400);
     expect((await command(tokens.finance, draft({ validUntil: '2026-01-01' }))).status).toBe(400);
     expect((await command(tokens.finance, draft({ signMode: 'STORED' }))).status).toBe(400);

@@ -29,11 +29,12 @@ const ADMIN = 'a9d-admin-token';
 const STATION_ADMIN = 'a9d-station-admin-token';
 let client: Sql;
 let key = 0;
+const run = Date.now().toString(36);
 
 async function handover(counted: string, reason?: string) {
   const headers = new Headers({
     'content-type': 'application/json',
-    'idempotency-key': `a9d-${(key += 1)}`,
+    'idempotency-key': `a9d-${run}-${(key += 1)}`,
   });
   for (const [name, value] of Object.entries(clerkHeaders(SUPERVISOR))) headers.set(name, value);
   const response = await cashCommandPost(
@@ -171,6 +172,24 @@ describe('audit viewer', () => {
       JSON.stringify([item.subject, item.action, item.reason, item.changes]),
     );
     expect(shown.join(' ')).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/i);
+  });
+
+  it('stores the real moment an event happened, not the clock reading shifted by the time zone', async () => {
+    const before = Date.now();
+    await handover('100');
+    const after = Date.now();
+    const { body } = await read(ADMIN, { area: 'CASH', limit: '1' });
+    const shown = Date.parse(body.items[0].occurredAt);
+    // What a manager sees is the true clock time, within a few seconds.
+    expect(shown).toBeGreaterThanOrEqual(before - 5000);
+    expect(shown).toBeLessThanOrEqual(after + 5000);
+    // And the stored value agrees with the database's own clock, as a time-stamped table does.
+    const [row] = await client.unsafe(
+      `select abs(extract(epoch from (e.occurred_at::timestamptz - now()))) as seconds
+       from platform.security_events e where e.tenant_id = '${ids.tenant}'
+       order by e.occurred_at desc limit 1`,
+    );
+    expect(Number(row?.seconds)).toBeLessThan(10);
   });
 
   it('shows who did what, with the values recorded, to an organisation-level reader', async () => {

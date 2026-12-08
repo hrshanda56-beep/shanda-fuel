@@ -10,6 +10,7 @@ import { SectionCard } from '@/design-system/section-card';
 
 import type { AuditItem } from '../audit-view';
 import styles from './audit-panel.module.css';
+import { auditMetaLine } from './audit-row-text';
 
 type Page = { items: AuditItem[]; next: string | null };
 
@@ -39,25 +40,6 @@ function splitAction(action: string): { area: string; what: string } {
   const area = colon < 0 ? '' : action.slice(0, colon);
   const what = colon < 0 ? action : action.slice(colon + 2);
   return { area, what: what.charAt(0).toUpperCase() + what.slice(1) };
-}
-
-/**
- * The station's own clock when one is chosen. With every station in view there is no single clock,
- * so the time is shown in UTC and says so rather than guessing a zone.
- */
-function when(iso: string, timeZone: string | undefined): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const format = (zone: string) =>
-    date.toLocaleString('en-GB', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' });
-  if (timeZone) {
-    try {
-      return format(timeZone);
-    } catch {
-      // An unreadable zone falls through to the explicit UTC time below.
-    }
-  }
-  return `${format('UTC')} UTC`;
 }
 
 /**
@@ -187,11 +169,7 @@ export function AuditPanel({
                       <span className={styles.subject}> · {item.subject}</span>
                     ) : null}
                   </span>
-                  <p className={styles.meta}>
-                    {[areaName, `by ${item.who}`, when(item.occurredAt, timezone)]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
+                  <p className={styles.meta}>{auditMetaLine(item, areaName, timezone)}</p>
                   {item.reason ? <p className={styles.meta}>Reason: {item.reason}</p> : null}
                 </div>
                 {item.changes.length > 0 ? (

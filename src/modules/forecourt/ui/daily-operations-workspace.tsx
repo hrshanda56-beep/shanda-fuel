@@ -44,6 +44,7 @@ import { useRouter } from 'next/navigation';
 import { InfoTip } from '../../../design-system/info-tip';
 import { DailyTankDips } from './daily-tank-dips';
 import { PumpReadout } from './pump-readout';
+import { dailyDayHref } from './daily-href';
 import { OpeningReadingsEntry } from './opening-readings-entry';
 import { WizardQuiet, useWizard } from '../../../design-system/wizard';
 import {
@@ -76,7 +77,7 @@ import {
   TankScreen,
   TeamScreen,
 } from './figures-screens';
-import { TRANSITION_SUCCESS } from './transition-messages';
+import { TRANSITION_SUCCESS, submitSuccessMessage } from './transition-messages';
 import { sumDecimals } from '../../cash/ui/cash-visuals';
 import {
   formatBusinessDate,
@@ -90,10 +91,13 @@ import {
   moneyInputValue,
 } from '../../../design-system/formatters';
 import {
+  allDifferencesExplained,
   dailyOperationsProblem,
   dailyOperationsStatusLabel,
   dailyOperationsStatusTone,
   dayReadyToLock,
+  explanationHint,
+  explanationStatus,
   isEditableDailyOperationsState,
   liveCashFigures,
   liveLitresSold,
@@ -457,6 +461,8 @@ export function DailyOperationsWorkspace({
       startingAttendants(initialData?.record ?? null, initialData!.operation).length > 0,
   );
   const [step, setStep] = useState(0);
+  // Set once the person has been asked about going on with nobody ticked; ticking anyone resets it.
+  const [noOneAsked, setNoOneAsked] = useState(false);
   // The supervisor entering a shift's figures goes through them one question per screen (#253);
   // `wizard.step` is the id of the screen showing. Everyone else keeps the stepped overview.
   const wizard = useWizard<string>({ start: 'team', sequence: [], onCancel: () => undefined });
@@ -935,7 +941,10 @@ export function DailyOperationsWorkspace({
         ...values,
       });
       await load();
-      let done = TRANSITION_SUCCESS[commandType] ?? 'Workflow state updated.';
+      let done =
+        commandType === 'SubmitProductionReconciliation'
+          ? submitSuccessMessage(operation?.shift.state)
+          : (TRANSITION_SUCCESS[commandType] ?? 'Workflow state updated.');
       if (commandType === 'ApproveProductionReconciliation' && (await lockDayIfReady())) {
         done = 'Approved, and the business day is locked.';
       }
@@ -1137,7 +1146,7 @@ export function DailyOperationsWorkspace({
       title: 'Close this shift?',
       consequence:
         'The pump readings become the official meter records for the shift, and the shift is finished. This cannot be undone from here.',
-      confirmLabel: 'Close Shift',
+      confirmLabel: 'Close shift',
       tone: 'warning',
     });
     if (!agreed) return;
@@ -1290,12 +1299,6 @@ export function DailyOperationsWorkspace({
   ) : undefined;
 
   async function submitForReview() {
-    if (attendantIds.length === 0) {
-      setError('Select at least one attendant before submitting this reconciliation.');
-      setStep(0);
-      wizard.show('team');
-      return;
-    }
     if (!dirty) {
       await transition('SubmitProductionReconciliation');
       return;
@@ -1324,6 +1327,16 @@ export function DailyOperationsWorkspace({
   const approvalWaitsForSomeoneElse =
     inReview && record?.canApprove === true && Boolean(record.approvalBlocked);
   const requiresApproverNote = mayApprove && Boolean(record?.requiresApproverNote);
+  // Whatever stops an approval or a return is shown right beside those buttons, where the person is
+  // looking, instead of only in the banner at the top of the page.
+  const reviewErrorHere = Boolean(error) && (mayApprove || mayReturn);
+  useEffect(() => {
+    if (reviewErrorHere) {
+      document
+        .getElementById('review-error')
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [reviewErrorHere, error]);
 
   const checklist = record
     ? [
@@ -1339,10 +1352,14 @@ export function DailyOperationsWorkspace({
         },
         {
           label: 'Differences explained',
-          ok:
-            (!requiresSalesExplanation || (explanations.SALES ?? '').trim() !== '') &&
-            (!requiresCashExplanation || (explanations.CASH ?? '').trim() !== '') &&
-            (!requiresStockExplanation || (explanations.STOCK ?? '').trim() !== ''),
+          ok: allDifferencesExplained(
+            {
+              SALES: requiresSalesExplanation,
+              CASH: requiresCashExplanation,
+              STOCK: requiresStockExplanation,
+            },
+            explanations,
+          ),
         },
       ]
     : [];
@@ -1492,7 +1509,12 @@ export function DailyOperationsWorkspace({
       if (saved === null && !savedForLater.current) return;
     }
     router.push(
-      `/operations/daily?${new URLSearchParams({ tenantId: context.tenantId, stationId: context.stationId }).toString()}`,
+      dailyDayHref({
+        tenantId: context.tenantId,
+        stationId: context.stationId,
+        businessDayId: context.businessDayId,
+        shiftId: context.shiftId,
+      }),
     );
   }
 
@@ -1505,8 +1527,12 @@ export function DailyOperationsWorkspace({
     };
     stop({});
     if (kind === 'team') {
+      // Nobody ticked: ask once, then let the day go on without anyone named.
       if (attendantIds.length === 0 && ((operation?.attendants.length ?? 0) > 0 || hasVisiting)) {
-        return stop({}, 'Tick at least one person who worked this shift.');
+        if (!noOneAsked) {
+          setNoOneAsked(true);
+          return stop({}, 'No one is ticked. Continue without?');
+        }
       }
     } else if (kind === 'pump') {
       const reading = readings.find((item) => item.rowKey === key);
@@ -1683,9 +1709,11 @@ export function DailyOperationsWorkspace({
       <OpeningReadingsEntry
         tenantId={context.tenantId}
         stationId={context.stationId}
+        businessDayId={context.businessDayId}
         shiftId={context.shiftId}
         reconciliationId={activeReconciliationId}
         version={record.version}
+        businessDate={operation.businessDay.date}
         pumps={operation.availableReadings.map((reading) => ({
           nozzleId: reading.nozzleId,
           pumpNumber: reading.pumpNumber,
@@ -1734,21 +1762,34 @@ export function DailyOperationsWorkspace({
       methods.map((method) => ({ value: method, label: methodLabels[method] }));
     const toggle = (id: string, checked: boolean) => {
       setDirty(true);
+      setNoOneAsked(false);
       setAttendantIds((ids) => (checked ? [...ids, id] : ids.filter((item) => item !== id)));
     };
 
     if (kind === 'team') {
       return (
         <TeamScreen
-          nav={nav}
+          nav={noOneAsked ? { ...nav, continueLabel: 'Continue without' } : nav}
           title="Who worked this shift?"
           hint="Tick everyone who worked."
           people={operation.attendants}
           selected={attendantIds}
           onToggle={toggle}
-          emptyText={
-            operation.attendants.length === 0
-              ? 'No attendants are set up yet. Ask your manager to add them.'
+          noneSetUp={
+            operation.attendants.length === 0 && !hasVisiting
+              ? {
+                  addHref: `/settings?${new URLSearchParams({
+                    tab: 'staff',
+                    tenantId: context.tenantId,
+                    stationId: context.stationId,
+                    returnTo: `${dailyDayHref({
+                      tenantId: context.tenantId,
+                      stationId: context.stationId,
+                      businessDayId: context.businessDayId,
+                      shiftId: context.shiftId,
+                    })}&screen=team`,
+                  })}`,
+                }
               : undefined
           }
           problem={wizard.problem}
@@ -2246,9 +2287,9 @@ export function DailyOperationsWorkspace({
         )}
       </div>
 
-      {error || (notice && !wizardMode) ? (
+      {(error && !reviewErrorHere) || (notice && !wizardMode) ? (
         <div className="entry-notices">
-          {error ? (
+          {error && !reviewErrorHere ? (
             <ErrorState
               title={conflict ? 'Refresh required' : 'Something needs attention'}
               message={error}
@@ -2404,10 +2445,7 @@ export function DailyOperationsWorkspace({
                     <fieldset className="attendant-fieldset" disabled={!editable}>
                       <legend className="sr-only">Attendants</legend>
                       {operation.attendants.length === 0 ? (
-                        <p className="panel-detail">
-                          No attendants are set up for this station yet. Ask your manager to add
-                          them.
-                        </p>
+                        <p className="panel-detail">No attendants recorded</p>
                       ) : (
                         <div className="attendant-group">
                           {visitingAttendants.length > 0 ? (
@@ -3199,11 +3237,9 @@ export function DailyOperationsWorkspace({
                             key={category}
                             id={`explanation-${category.toLowerCase()}`}
                             label={`Why is ${category === 'SALES' ? 'the sales' : category === 'CASH' ? 'the cash' : 'the stock'} different?`}
-                            hint={
-                              required
-                                ? 'Please explain this difference before submitting.'
-                                : 'Only needed if there is a difference.'
-                            }
+                            hint={explanationHint(
+                              explanationStatus(required, explanations[category]),
+                            )}
                           >
                             <textarea
                               id={`explanation-${category.toLowerCase()}`}
@@ -3324,6 +3360,17 @@ export function DailyOperationsWorkspace({
                           onChange={(event) => setReturnReason(event.target.value)}
                         />
                       </Field>
+                    ) : null}
+                    {reviewErrorHere ? (
+                      <div className="state state-error" role="alert" id="review-error">
+                        <p>{error}</p>
+                        <div className="form-actions">
+                          {errorFixButton}
+                          <Button variant="secondary" onClick={() => setError(undefined)}>
+                            Dismiss
+                          </Button>
+                        </div>
+                      </div>
                     ) : null}
                     <div className="form-actions">
                       <Button

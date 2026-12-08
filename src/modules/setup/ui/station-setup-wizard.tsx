@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { Select } from '@/design-system/forms';
+import { formatUnitPriceText } from '@/design-system/formatters';
 import { Button, Field, NumericInput } from '@/design-system/primitives';
 import {
   WizardActions,
@@ -754,7 +755,9 @@ function FuelSummary({
         </small>
       </WizardSummaryRow>
       <WizardSummaryRow label="Price" onChange={() => onChange('price', index)}>
-        {item.price.trim() ? `${item.price} per ${perUnit(item.unit)}` : 'Set later'}
+        {item.price.trim()
+          ? formatUnitPriceText(item.price, perUnit(item.unit)).replace('/', ' per ')
+          : 'Set later'}
       </WizardSummaryRow>
       <WizardSummaryRow label="Tank" onChange={() => onChange('tank', index)}>
         {item.tank

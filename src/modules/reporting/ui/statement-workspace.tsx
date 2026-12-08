@@ -14,9 +14,9 @@ import { useReportActions } from './use-report-actions';
 import { InfoTip } from '@/design-system/info-tip';
 import { TabLinks } from '@/design-system/tabs';
 
-function amount(value: string | null, unit?: StatementUnit) {
+function amount(value: string | null, unit?: StatementUnit, notApplicable?: boolean) {
   if (value !== null && exact(value).value.isZero()) return '–';
-  return formatStatementAmount({ label: '', value, unit });
+  return formatStatementAmount({ label: '', value, unit, notApplicable });
 }
 
 /** Change from the previous period: the difference, and how large it is against what it was. */
@@ -221,7 +221,7 @@ export function StatementWorkspace({
                     className="income-num"
                     data-unavailable={(!isHeading && row.current === null) || undefined}
                   >
-                    {isHeading ? null : amount(row.current, row.unit)}
+                    {isHeading ? null : amount(row.current, row.unit, row.notApplicable)}
                   </td>
                   <td className="income-num income-prev" data-muted="true">
                     {isHeading

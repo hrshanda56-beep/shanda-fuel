@@ -8,7 +8,7 @@ import type { ReleaseNoteListRow } from '../queries';
 import styles from './release-notes.module.css';
 import { noteStatusView } from './status';
 
-type Filter = 'ALL' | 'DRAFT' | 'ISSUED' | 'VOIDED';
+type Filter = 'ALL' | 'DRAFT' | 'NEEDS_SORD' | 'ISSUED' | 'VOIDED';
 
 export function NoteList({
   rows,
@@ -23,7 +23,8 @@ export function NoteList({
     const needle = search.trim().toLowerCase();
     return rows.filter(
       (row) =>
-        (filter === 'ALL' || row.status === filter) &&
+        (filter === 'ALL' ||
+          (filter === 'NEEDS_SORD' ? row.missingSOrd > 0 : row.status === filter)) &&
         (!needle ||
           [row.docNumber, row.releaseOrderRef, row.depotName, row.truckReg, row.driverName]
             .filter(Boolean)
@@ -50,6 +51,7 @@ export function NoteList({
           options={[
             { value: 'ALL', label: 'All' },
             { value: 'DRAFT', label: 'Drafts' },
+            { value: 'NEEDS_SORD', label: 'Needs S-ORD' },
             { value: 'ISSUED', label: 'Issued' },
             { value: 'VOIDED', label: 'Cancelled' },
           ]}
@@ -83,6 +85,7 @@ export function NoteList({
                   </span>
                   <span className={styles.rowMeta} style={{ display: 'block' }}>
                     {row.truckReg} · {row.driverName} · {friendlyDate(row.issueDate)}
+                    {row.missingSOrd > 0 ? ' · S-ORD missing' : ''}
                   </span>
                 </span>
                 <span style={{ textAlign: 'end' }}>

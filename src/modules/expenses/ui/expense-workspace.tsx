@@ -851,8 +851,8 @@ export function ExpenseWorkspace({ initial }: { initial?: ExpenseInitial }) {
               value={listTab}
               onChange={setListTab}
               tabs={[
-                { value: 'all', label: 'All Expenses' },
-                { value: 'regular', label: 'Regular Costs' },
+                { value: 'all', label: 'All expenses' },
+                { value: 'regular', label: 'Regular costs' },
               ]}
             />
           ) : null}

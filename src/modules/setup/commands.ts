@@ -1,8 +1,10 @@
 import 'server-only';
 
+import { RECORDING_FLOOR_DATE } from '../../platform/domain/recording-floor';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { formatBusinessDate } from '../../design-system/formatters';
 import { AppError } from '../../platform/errors';
 import { unitPrice } from '../../platform/domain/primitives';
 import { authorize } from '../../platform/security/permissions';
@@ -49,6 +51,7 @@ export const SETUP_COMMAND_TYPES = [
   'RetireNozzle',
   'SetMeterWorkingSince',
   'DraftPriceChange',
+  'CancelPriceChange',
   'UpdateSupplier',
   'SetResponsibleSupervisor',
   'SetAlertSettings',
@@ -111,6 +114,18 @@ const draftPricePayload = authority.extend({
     .trim()
     .regex(/^[A-Za-z]{3}$/, 'A 3-letter currency code is required'),
   effectiveFrom: z.string().datetime({ offset: true }),
+  /**
+   * The station day the price starts on (YYYY-MM-DD). When given it replaces `effectiveFrom`, and
+   * the server turns it into the start of that day in the station's own time zone.
+   */
+  startsOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date')
+    .refine((value) => {
+      const at = new Date(`${value}T00:00:00Z`);
+      return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === value;
+    }, 'Pick a real date')
+    .optional(),
 });
 
 const updateSupplierPayload = authority
@@ -1076,6 +1091,95 @@ export function deletePumpCommand(
 }
 
 /**
+ * When a drafted price starts and, for a price that fills the time before the first one, ends.
+ * Refuses the same price on the same station day twice, and a day another price already covers.
+ */
+async function priceTiming(
+  transaction: Parameters<Parameters<typeof executeInventoryCommand>[0]['execute']>[0],
+  context: InventoryCommandContext,
+  payload: { productId: string; unitPrice: string; effectiveFrom: string; startsOn?: string },
+): Promise<{ from: string; to: string | null }> {
+  const rows = await transaction.execute<{ from: Date | string; day: string; zone: string }>(sql`
+    select ${
+      payload.startsOn
+        ? sql`((${payload.startsOn}::date)::timestamp at time zone st.timezone)`
+        : sql`${payload.effectiveFrom}::timestamptz`
+    } as "from",
+    to_char((${
+      payload.startsOn
+        ? sql`((${payload.startsOn}::date)::timestamp at time zone st.timezone)`
+        : sql`${payload.effectiveFrom}::timestamptz`
+    }) at time zone st.timezone, 'YYYY-MM-DD') as day, st.timezone as zone
+    from app.stations st
+    where st.tenant_id = ${context.tenantId} and st.id = ${context.stationId}
+  `);
+  const start = rows[0];
+  if (!start) throw new AppError('NOT_FOUND', 'The station was not found');
+  const from = new Date(start.from).toISOString();
+
+  // A price can start on any station day from the recording floor up to today; never earlier or later.
+  const todayRows = await transaction.execute<{ today: string }>(sql`
+    select to_char(clock_timestamp() at time zone st.timezone, 'YYYY-MM-DD') as today
+    from app.stations st
+    where st.tenant_id = ${context.tenantId} and st.id = ${context.stationId}
+  `);
+  const today = todayRows[0]?.today ?? '';
+  if (payload.startsOn) {
+    if (start.day < RECORDING_FLOOR_DATE) {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'A price cannot start before 01 Jan 2026. Pick 01 Jan 2026 or a later day.',
+      );
+    }
+    if (today && start.day > today) {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'A price cannot start on a day that has not happened yet. Pick today or an earlier day.',
+      );
+    }
+  }
+
+  const same = await transaction.execute<{ found: number }>(sql`
+    select 1 as found from app.selling_prices
+    where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+      and product_id = ${payload.productId} and state <> 'CANCELLED'
+      and unit_price = ${payload.unitPrice}::numeric
+      and to_char(effective_from at time zone ${start.zone}, 'YYYY-MM-DD') = ${start.day}
+    limit 1
+  `);
+  if (same.length > 0) {
+    throw new AppError(
+      'CONFLICT',
+      `This fuel already has the same price starting on ${formatBusinessDate(start.day)}. Pick a different price or a different date.`,
+    );
+  }
+
+  const earliest = await transaction.execute<{ at: Date | string | null }>(sql`
+    select min(effective_from) as at from app.selling_prices
+    where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+      and product_id = ${payload.productId} and state in ('ACTIVE', 'SUPERSEDED')
+  `);
+  const first = earliest[0]?.at ? new Date(earliest[0].at) : null;
+  if (first && new Date(from) < first) return { from, to: first.toISOString() };
+
+  const covered = await transaction.execute<{ found: number }>(sql`
+    select 1 as found from app.selling_prices
+    where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+      and product_id = ${payload.productId} and state in ('ACTIVE', 'SUPERSEDED')
+      and effective_to is not null
+      and effective_from <= ${from}::timestamptz and effective_to > ${from}::timestamptz
+    limit 1
+  `);
+  if (covered.length > 0) {
+    throw new AppError(
+      'CONFLICT',
+      `A price that was already used covers ${start.day}, so it cannot be changed. Pick a later day.`,
+    );
+  }
+  return { from, to: null };
+}
+
+/**
  * Creates the DRAFT selling price that the existing RequestPriceChange ->
  * ApprovePriceChange -> PreparePriceActivation -> ActivatePriceChange flow then
  * moves forward. It never makes a price effective by itself.
@@ -1103,12 +1207,13 @@ export function draftPriceChangeCommand(
         throw new AppError('VALIDATION_FAILED', 'The selling price must be greater than zero');
       }
       const priceId = randomUUID();
+      const timing = await priceTiming(transaction, context, payload);
       await transaction.execute(sql`
         insert into app.selling_prices
-          (id, tenant_id, station_id, product_id, effective_from, unit_price, currency,
-           state, requested_by, version)
+          (id, tenant_id, station_id, product_id, effective_from, effective_to, unit_price,
+           currency, state, requested_by, version)
         values (${priceId}, ${context.tenantId}, ${context.stationId}, ${payload.productId},
-          ${payload.effectiveFrom}::timestamptz, ${price.toString()},
+          ${timing.from}::timestamptz, ${timing.to}::timestamptz, ${price.toString()},
           ${payload.currency.toUpperCase()}, 'DRAFT',
           ${context.authority.membership.membershipId}, 0)
       `);
@@ -1122,6 +1227,83 @@ export function draftPriceChangeCommand(
       };
     },
   });
+}
+
+const cancelPricePayload = authority.extend({ priceId: uuid });
+
+/** The states a waiting price can be cancelled from, matching the database's allowed moves. */
+const CANCELLABLE_PRICE_STATES = ['PENDING_APPROVAL', 'APPROVED', 'PENDING_STATION_ACTIVATION'];
+
+/**
+ * Cancels a price that is waiting: sent for approval, approved, or approved and waiting to start.
+ * A price already in use, or one whose switch has begun, is never touched. Refused once pump
+ * readings were taken for it, because those readings belong to the change. The cancelled price
+ * stays on record and is written to the activity log.
+ */
+export function cancelPriceChangeCommand(
+  context: InventoryCommandContext,
+  payload: Payload<typeof cancelPricePayload>,
+  key: string,
+) {
+  return executeInventoryCommand({
+    context,
+    commandType: 'Setup.CancelPriceChange',
+    permissionCode: 'price.change.approve',
+    idempotencyKey: key,
+    requestHash: requestHash(payload),
+    audit: {
+      actionCode: 'SETUP.PRICE_CANCELLED',
+      subjectType: 'SellingPrice',
+      subjectId: payload.priceId,
+      readBefore: async (transaction) => {
+        const rows = await transaction.execute<{ state: string; unit_price: string }>(sql`
+          select state, unit_price::text as unit_price from app.selling_prices
+          where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+            and id = ${payload.priceId}
+        `);
+        return rows[0] ? { state: rows[0].state, unitPrice: rows[0].unit_price } : undefined;
+      },
+    },
+    execute: async (transaction) => {
+      const rows = await transaction.execute<{ state: string; product_id: string }>(sql`
+        select state, product_id from app.selling_prices
+        where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+          and id = ${payload.priceId}
+        for update
+      `);
+      const price = rows[0];
+      if (!price) throw new AppError('NOT_FOUND', 'The price was not found at this station');
+      if (!CANCELLABLE_PRICE_STATES.includes(price.state)) {
+        throw new AppError(
+          'CONFLICT',
+          'This price can no longer be cancelled. Only a price that has not started can be.',
+        );
+      }
+      const readings = await transaction.execute<{ found: number }>(sql`
+        select 1 as found from app.meter_boundaries
+        where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+          and price_change_id = ${payload.priceId}
+        limit 1
+      `);
+      if (readings.length > 0) {
+        throw new AppError(
+          'CONFLICT',
+          'Pump readings were already taken for this price, so it cannot be cancelled.',
+        );
+      }
+      await transaction.execute(sql`
+        update app.selling_prices set state = 'CANCELLED', version = version + 1
+        where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+          and id = ${payload.priceId} and state = ${price.state}
+      `);
+      return { priceId: payload.priceId, state: 'CANCELLED' as const };
+    },
+  });
+}
+
+export async function cancelPriceChangeFromRequest(request: Request, input: unknown) {
+  const payload = cancelPricePayload.parse(input);
+  return cancelPriceChangeCommand(await contextFor(request, payload), payload, keyOf(request));
 }
 
 export async function createProductFromRequest(request: Request, input: unknown) {

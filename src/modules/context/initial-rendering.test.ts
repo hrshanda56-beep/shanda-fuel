@@ -166,7 +166,10 @@ it('renders valuation and tank data together without a loading stream', () => {
   expect(html).toContain('Tanks');
 });
 
-vi.mock('@clerk/nextjs', () => ({ useReverification: (work: unknown) => work }));
+vi.mock('@clerk/nextjs', () => ({
+  useReverification: (work: unknown) => work,
+  useClerk: () => ({ loaded: true }),
+}));
 import { OperationsControlRoom } from '../forecourt/ui/operations-control-room';
 import { DailyOperationsWorkspace } from '../forecourt/ui/daily-operations-workspace';
 import { MyShiftWorkspace } from '../forecourt/ui/my-shift-workspace';

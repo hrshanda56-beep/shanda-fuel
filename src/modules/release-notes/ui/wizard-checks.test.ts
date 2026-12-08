@@ -47,7 +47,8 @@ describe('release note guide checks', () => {
   it('finds the first line step with a mistake', () => {
     const ok = { description: 'Diesel', sOrdNumber: 'S-1', quantity: '100' };
     expect(firstLineProblem([ok, ok])).toBeNull();
-    expect(firstLineProblem([ok, { ...ok, sOrdNumber: '' }])).toEqual({ index: 1, step: 'sord' });
+    // A blank S-ORD number is allowed on a draft, so it is not a mistake here.
+    expect(firstLineProblem([ok, { ...ok, sOrdNumber: '' }])).toBeNull();
     expect(firstLineProblem([{ ...ok, quantity: '0' }])).toEqual({ index: 0, step: 'qty' });
   });
 });

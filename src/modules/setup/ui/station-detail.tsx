@@ -238,8 +238,24 @@ function StationDetailView({
       : undefined;
   // Coming from "Change a price" on Daily Operations: the one fuel's price wizard, or a choice of fuel.
   const activeFuels = (shown?.products ?? []).filter((p) => p.status === 'ACTIVE');
+  // A station that had no fuel when the page opened goes to the setup guide instead; once that
+  // saves, the fuel it just added must not pop open a price form the person never asked for.
+  const [fuelsAtStart, setFuelsAtStart] = useState<boolean>();
+  if (fuelsAtStart === undefined && shown) setFuelsAtStart(activeFuels.length > 0);
+  const focusUsed = meterHandled || fuelsAtStart === false;
+  useEffect(() => {
+    if (!focus || !focusUsed) return;
+    try {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has('focus')) return;
+      url.searchParams.delete('focus');
+      window.history.replaceState(window.history.state, '', url);
+    } catch {
+      // The address keeps its old form; the screen is already right.
+    }
+  }, [focus, focusUsed]);
   const priceStart: WizardPart | undefined =
-    focus === 'prices' && canSetUp && !meterHandled && shown && activeFuels.length > 0
+    focus === 'prices' && canSetUp && !focusUsed && shown && activeFuels.length > 0
       ? activeFuels.length === 1
         ? { kind: 'price', productId: activeFuels[0]!.id }
         : { kind: 'pickPrice' }
@@ -439,6 +455,11 @@ function StationDetailView({
                         {fuel.unitWord !== 'litres' ? (
                           <span className={styles.muted}>Sold in {fuel.unitWord}</span>
                         ) : null}
+                        {fuel.waitingNotes.map((note) => (
+                          <span key={note} className={styles.muted}>
+                            {note}
+                          </span>
+                        ))}
                         <div className={styles.fuelPart}>
                           <span className={styles.cellLabel}>Tanks</span>
                           {fuel.tanks.length ? (
@@ -601,6 +622,11 @@ function FuelPage({
               ) : (
                 <span className={styles.fuelHeroUnit}>{fuel.priceNote}</span>
               )}
+              {fuel.waitingNotes.map((note) => (
+                <span key={note} className={styles.muted}>
+                  {note}
+                </span>
+              ))}
             </div>
           </section>
           <section className={styles.fuelTile}>

@@ -6,3 +6,16 @@ export const TRANSITION_SUCCESS: Record<string, string> = {
     'Returned for corrections. The supervisor can fix the figures and submit again.',
   ApproveProductionReconciliation: 'Approved and locked. The sales are now recorded.',
 };
+
+/**
+ * The line added to the submit message while the shift is still open: a shift is closed on its own
+ * step, and approving needs it closed. A day whose shift is already closed is told nothing extra.
+ */
+export const NEXT_CLOSE_SHIFT = 'Next: close the shift, then approve.';
+
+export function submitSuccessMessage(shiftState: string | undefined): string {
+  const base = TRANSITION_SUCCESS.SubmitProductionReconciliation!;
+  return shiftState === 'OPEN' || shiftState === 'METER_CLOSED'
+    ? `${base} ${NEXT_CLOSE_SHIFT}`
+    : base;
+}

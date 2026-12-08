@@ -15,6 +15,7 @@ import {
   setProductStatusFromRequest,
   createPumpFromRequest,
   draftPriceChangeFromRequest,
+  cancelPriceChangeFromRequest,
   recordBankBalanceFromRequest,
   setAlertSettingsFromRequest,
   setMeterWorkingSinceFromRequest,
@@ -88,6 +89,9 @@ export const POST = withRequestObservability(
           break;
         case 'DraftPriceChange':
           result = await draftPriceChangeFromRequest(request, body);
+          break;
+        case 'CancelPriceChange':
+          result = await cancelPriceChangeFromRequest(request, body);
           break;
         case 'UpdateSupplier':
           result = await updateSupplierFromRequest(request, body);

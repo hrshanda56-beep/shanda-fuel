@@ -13,6 +13,15 @@ export type ColumnChartRow = {
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
+/** What a chart shows when it has nothing to plot, so it never draws an empty made-up axis. */
+export function NoChartData({ label }: { label: string }) {
+  return (
+    <p className="state column-chart-empty" role="status" aria-label={`${label}: no data yet`}>
+      No data yet
+    </p>
+  );
+}
+
 /** Round axis: five equal steps of 1, 2, 2.5, 5 or 10 times a power of ten that cover the data. */
 function axisScale(max: number): { top: number; ticks: number[] } {
   const intervals = 5;
@@ -40,7 +49,10 @@ export function ColumnChart({
   rows: readonly ColumnChartRow[];
   label: string;
 }) {
-  const { top, ticks } = axisScale(Math.max(0, ...rows.map((row) => row.value)));
+  const highest = Math.max(0, ...rows.map((row) => row.value));
+  // Nothing to draw: say so, instead of an empty chart with a made-up 0 to 5 axis.
+  if (!(highest > 0)) return <NoChartData label={label} />;
+  const { top, ticks } = axisScale(highest);
   const height = (value: number) => `${Math.max((Math.max(value, 0) / top) * 100, 1)}%`;
   return (
     <figure

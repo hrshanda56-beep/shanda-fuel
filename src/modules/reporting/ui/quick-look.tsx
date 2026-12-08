@@ -119,10 +119,10 @@ export function QuickLook({
 }
 
 const PLACEHOLDERS = [
-  'Total Sales',
-  'Gross Profit',
-  'Total Expenses',
-  'Net Profit',
+  'Total sales',
+  'Gross profit',
+  'Total expenses',
+  'Net profit',
   'Cash banked this period',
   'Cash not banked by period end',
   'Stock on Hand',

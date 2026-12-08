@@ -40,6 +40,7 @@ export function NoteDetail({
     applyStamp: note.applyStamp,
   });
   const cannotIssue = isDraft && wantsSign && !capabilities.sign;
+  const missingSOrd = isDraft ? note.lines.filter((line) => !line.sOrdNumber.trim()).length : 0;
 
   function run(body: Record<string, unknown>, message: string) {
     void command.send({ ...scope, ...body }, () => {
@@ -126,7 +127,7 @@ export function NoteDetail({
           {isDraft && capabilities.issue ? (
             <Button
               loading={command.busy}
-              disabled={cannotIssue}
+              disabled={cannotIssue || missingSOrd > 0}
               onClick={() =>
                 run(
                   {
@@ -224,6 +225,14 @@ export function NoteDetail({
               ) : null}
             </div>
           ) : null}
+          {missingSOrd > 0 ? (
+            <div className={styles.notice} role="status">
+              {missingSOrd === 1
+                ? 'One product has no S-ORD number yet.'
+                : `${missingSOrd} products have no S-ORD number yet.`}{' '}
+              Edit the draft and add {missingSOrd === 1 ? 'it' : 'them'} before you issue this note.
+            </div>
+          ) : null}
           {cannotIssue ? (
             <div className={styles.notice} role="status">
               This note uses a stored signature or the company stamp. The owner or an administrator
@@ -239,7 +248,7 @@ export function NoteDetail({
                   <div>
                     <div>{line.description}</div>
                     <div className={`${styles.muted} ${styles.rowMeta}`}>
-                      S-ORD {line.sOrdNumber}
+                      {line.sOrdNumber.trim() ? `S-ORD ${line.sOrdNumber}` : 'S-ORD not added yet'}
                     </div>
                   </div>
                   <strong>

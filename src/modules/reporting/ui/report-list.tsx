@@ -73,9 +73,13 @@ export function ReportList({
     <Card as="section" className="panel" aria-labelledby="available-reports-title">
       <div className="panel-heading">
         <div className="report-heading-main">
-          <h2 id="available-reports-title">Available reports</h2>
+          <h2 id="available-reports-title">
+            {narrowed ? 'Featured reports' : 'Available reports'}
+          </h2>
           <span className="report-count">
-            {reports.length} {reports.length === 1 ? 'report' : 'reports'}
+            {narrowed
+              ? `${reports.length} featured`
+              : `${reports.length} ${reports.length === 1 ? 'report' : 'reports'}`}
           </span>
         </div>
         <div className="report-heading-tools">

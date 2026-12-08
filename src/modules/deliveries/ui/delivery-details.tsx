@@ -1055,7 +1055,7 @@ export function DeliveryDetails({
             {blocker.href ? (
               <>
                 {' '}
-                <Link href={blocker.href}>Open Purchasing</Link>
+                <Link href={blocker.href}>Open purchasing</Link>
               </>
             ) : null}
           </Notice>

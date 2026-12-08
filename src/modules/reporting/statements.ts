@@ -21,6 +21,8 @@ export type StatementLine = Readonly<{
   label: string;
   /** Null means the figure is unavailable, never zero. */
   value: string | null;
+  /** Shown as "n/a" instead of "Unavailable": the figure has nothing to be measured against. */
+  notApplicable?: boolean;
   unit?: StatementUnit;
   /** A subtotal or total is ruled off from the lines above it. */
   kind?: 'item' | 'subtotal' | 'total';
@@ -291,6 +293,9 @@ export function buildStockStatement(report: ManagementReport): Statement {
           {
             label: 'Variance',
             value: inventory.varianceLitres,
+            // Stock was measured but nothing was expected (no opening stock or movements recorded),
+            // so there is no variance to show, and no percentage either.
+            notApplicable: inventory.varianceLitres === null && inventory.physicalLitres !== null,
             unit,
             kind: 'total',
           },
@@ -608,10 +613,10 @@ export function buildQuickFigures(report: ManagementReport): QuickFigure[] {
     approvedFuelBenefit(report),
   );
   return [
-    { id: 'sales', label: 'Total Sales', value: report.sales.salesValue, slug: 'sales' },
-    { id: 'gross', label: 'Gross Profit', value: gross, slug: 'profit-loss' },
-    { id: 'expenses', label: 'Total Expenses', value: totalExpenses, slug: 'profit-loss' },
-    { id: 'net', label: 'Net Profit', value: net, slug: 'profit-loss' },
+    { id: 'sales', label: 'Total sales', value: report.sales.salesValue, slug: 'sales' },
+    { id: 'gross', label: 'Gross profit', value: gross, slug: 'profit-loss' },
+    { id: 'expenses', label: 'Total expenses', value: totalExpenses, slug: 'profit-loss' },
+    { id: 'net', label: 'Net profit', value: net, slug: 'profit-loss' },
     {
       id: 'banked',
       label: 'Cash banked this period',
@@ -664,6 +669,7 @@ export type IncomeRow = Readonly<{
   /** Detail rows belong to the section above them and fold away with it. */
   parentId?: string;
   current: string | null;
+  notApplicable?: boolean;
   /** Null when the previous period is unavailable. */
   previous: string | null;
   note?: string;
@@ -792,6 +798,7 @@ export function compareStatement(current: Statement, previous: Statement | null)
         parentId: kind === 'item' ? parentId : undefined,
         unit: line.unit,
         current: line.value,
+        notApplicable: line.notApplicable,
         previous: previous ? (before.get(key) ?? null) : null,
         note: line.note,
       });

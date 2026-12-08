@@ -21,6 +21,7 @@ import { dailyOperationsLinkFix, dailyOperationsProblem } from './daily-operatio
 import { NextStepCard } from './next-step-card';
 import { canRunShift } from './next-step';
 import { ReconciliationBoard } from './reconciliation-board';
+import { reconciliationDayChoices } from './reconciliation-days';
 import { InfoTip } from '@/design-system/info-tip';
 
 type Context = Readonly<{ tenantId: string; stationId: string; businessDayId?: string }>;
@@ -63,6 +64,8 @@ type Overview = {
     closedAt: string | null;
     updatedAt: string | null;
   }>;
+  /** Days of any age with a reconciliation waiting for review. */
+  waitingDays?: Array<{ id: string; date: string; waiting: number }>;
   selectedBusinessDay?: {
     id: string;
     date: string;
@@ -697,6 +700,7 @@ export function OperationsControlRoom({
           <NextStepCard
             tenantId={context.tenantId}
             stationId={context.stationId}
+            businessDayId={context.businessDayId}
             onChanged={() => void load()}
           />
           {wizardOnly ? (
@@ -755,6 +759,25 @@ export function OperationsControlRoom({
       {focus === 'reconciliations' ? (
         overview.visibility.reconciliations ? (
           <>
+            <div className="field">
+              <label htmlFor="reconciliation-day">Day</label>
+              <Select
+                id="reconciliation-day"
+                value={day?.id ?? ''}
+                placeholder={day ? undefined : 'Choose a day'}
+                onChange={(event) => {
+                  // The page reads the chosen day from the address, so the pick can be shared and reloaded.
+                  const next = new URL(window.location.href);
+                  next.searchParams.set('businessDayId', event.target.value);
+                  window.location.assign(next.toString());
+                }}
+                options={reconciliationDayChoices({
+                  businessDays: overview.businessDays,
+                  waitingDays: overview.waitingDays ?? [],
+                  selected: day,
+                })}
+              />
+            </div>
             <ReconciliationBoard
               tenantId={context.tenantId}
               stationId={context.stationId}

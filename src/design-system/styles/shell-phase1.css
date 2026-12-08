@@ -1691,12 +1691,6 @@ button.today-period {
   }
 }
 
-/* Dashboard card names read as titles: every word starts with a capital. */
-.today-figure dt,
-.metric-grid.today-money .metric-label {
-  text-transform: capitalize;
-}
-
 /* Cards in a row are the same width, so when a label can wrap onto a second line every
    card keeps room for two. The figures then start level, whichever labels wrap. */
 @media (min-width: 48rem) {

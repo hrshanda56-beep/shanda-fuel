@@ -137,7 +137,7 @@ export function isFinanceWorkspaceActor({ actor, scope }: NavigationProjectionIn
 
 /**
  * Pages whose server check is organisation-wide. A station-scoped role (a supervisor) must be
- * judged at that same scope here, or the menu offers a page that only answers "Access Restricted".
+ * judged at that same scope here, or the menu offers a page that only answers "Access restricted".
  */
 const TENANT_WIDE_NAVIGATION_KEYS: ReadonlySet<NavigationKey> = new Set(['purchasing']);
 

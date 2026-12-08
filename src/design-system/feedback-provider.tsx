@@ -332,7 +332,12 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   const toast = useCallback((tone: ToastTone, message: string) => {
     const id = nextId.current++;
-    setToasts((current) => [...current.slice(-3), { id, tone, message }]);
+    // Saving several things at once makes one request each; the same message shows only once.
+    setToasts((current) =>
+      current.some((item) => item.tone === tone && item.message === message)
+        ? current
+        : [...current.slice(-3), { id, tone, message }],
+    );
     setTimeout(
       () => setToasts((current) => current.filter((item) => item.id !== id)),
       tone === 'error' ? 8000 : 4500,

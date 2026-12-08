@@ -23,7 +23,7 @@ import {
   readClerkStepUpChallenge,
   stepUpTtlMs,
 } from '../../platform/auth/clerk-step-up';
-import { isLocalDevBypassEnabled } from '../../platform/auth/dev-bypass';
+import { isLocalStepUpFallbackAllowed } from '../../platform/auth/dev-bypass';
 import { appendSecurityEvent } from '../audit/contracts';
 import type { TenantExecutionContext } from '../tenancy/authority';
 
@@ -139,8 +139,9 @@ export async function establishStepUp(input: {
   );
   // Local development only (DEC-050): the dev sign-in never contacts Clerk, so there is no Clerk
   // identity check to pass. The same guards as the dev sign-in apply (local database, not CI, not
-  // deployed), so this branch cannot run in any deployed build.
-  if (isLocalDevBypassEnabled()) {
+  // deployed) and the request must have come to a loopback address, so this branch cannot run in
+  // any deployed build or through a LAN address or tunnel.
+  if (isLocalStepUpFallbackAllowed(input.request)) {
     const expiresAt = new Date(
       Math.min(session.expiresAt.getTime(), now.getTime() + stepUpTtlMs()),
     );

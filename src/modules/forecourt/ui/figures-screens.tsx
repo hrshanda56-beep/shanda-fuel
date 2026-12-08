@@ -94,6 +94,7 @@ export function TeamScreen({
   selected,
   onToggle,
   emptyText,
+  noneSetUp,
   problem,
 }: {
   nav: Navigation;
@@ -103,11 +104,26 @@ export function TeamScreen({
   selected: readonly string[];
   onToggle: (id: string, checked: boolean) => void;
   emptyText?: string;
+  /** Shown when the station has no attendants at all: add them now, or go on without. */
+  noneSetUp?: { addHref: string };
   problem?: string | null;
 }) {
   return (
     <Screen title={title} hint={hint} nav={nav} problem={problem}>
-      {people.length === 0 && emptyText ? <WizardNotice>{emptyText}</WizardNotice> : null}
+      {people.length === 0 && noneSetUp ? (
+        <WizardNotice>
+          No attendants are recorded for this station. Would you like to add them now, or continue
+          without?{' '}
+          <a className="button button-secondary" href={noneSetUp.addHref}>
+            Add attendants now
+          </a>{' '}
+          <Button variant="secondary" onClick={nav.onContinue}>
+            Continue without
+          </Button>
+        </WizardNotice>
+      ) : people.length === 0 && emptyText ? (
+        <WizardNotice>{emptyText}</WizardNotice>
+      ) : null}
       <fieldset className="attendant-fieldset">
         <legend className="sr-only">{title}</legend>
         <div className="choice-grid">

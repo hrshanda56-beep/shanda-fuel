@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirm, useToast } from '../../../design-system/feedback-provider';
 import { TRANSITION_SUCCESS } from './transition-messages';
+import { STOCK_SHORTAGE_PATTERN } from '../stock-approval-message';
 import { Button, Card, Field, StatusBadge } from '../../../design-system/primitives';
 import { TableScrollRegion } from '../../../design-system/table';
 import { formatMoney } from '../../../design-system/formatters';
@@ -107,6 +109,14 @@ export function ProductionReconciliationWorkflow({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // A new error is brought into view: the buttons it belongs to are far down a long page.
+  useEffect(() => {
+    if (error) {
+      document
+        .getElementById('review-error')
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [error]);
   const [returnReason, setReturnReason] = useState('');
   const [cashCounted, setCashCounted] = useState('');
   const [explanations, setExplanations] = useState<Record<string, string>>({});
@@ -365,7 +375,7 @@ export function ProductionReconciliationWorkflow({
         </div>
         <StatusBadge tone={tone(record.state)}>{record.state}</StatusBadge>
       </div>
-      {error ? (
+      {error && !(role === 'MANAGEMENT' && record.state === 'SUBMITTED') ? (
         <p className="field-error" role="alert">
           {error}
         </p>
@@ -377,7 +387,9 @@ export function ProductionReconciliationWorkflow({
           <dl className="operational-summary">
             <div>
               <dt>Attendants</dt>
-              <dd>{record.attendants.length}</dd>
+              <dd>
+                {record.attendants.length > 0 ? record.attendants.length : 'No attendants recorded'}
+              </dd>
             </div>
             <div>
               <dt>Meter readings</dt>
@@ -577,6 +589,20 @@ export function ProductionReconciliationWorkflow({
             </>
           ) : null}
         </div>
+        {error && role === 'MANAGEMENT' && record.state === 'SUBMITTED' ? (
+          // Beside the buttons, where the person is looking, not only at the top of a long page.
+          <div className="state state-error" role="alert" id="review-error">
+            <p>{error}</p>
+            {STOCK_SHORTAGE_PATTERN.test(error) ? (
+              <Link
+                className="button button-primary"
+                href={`/go-live/opening-balances?${new URLSearchParams({ tenantId: context.tenantId }).toString()}`}
+              >
+                Record opening stock
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
         {missingEvidence.length > 0 && (editable || record.state === 'SUBMITTED') ? (
           <p className="state" role="status">
             Before this workflow step can continue, add: {missingEvidence.join(', ')}.

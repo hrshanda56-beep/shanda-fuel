@@ -11,7 +11,12 @@ import { type AuthenticatedActorContext } from '../identity';
 import { resolveStationReadAuthority } from '../context/read-authority';
 import { createForecourtCommandContext } from './application';
 import { loadForecourtStationInTransaction } from './persistence';
-import { addDays, missingPastDays, PAST_DAY_WINDOW_DAYS } from './past-day-rules';
+import {
+  earliestRecordableDay,
+  RECORDING_FLOOR_DATE,
+  startDateIsBeforeFloor,
+} from '../../platform/domain/recording-floor';
+import { missingPastDays } from './past-day-rules';
 
 const uuid = z.string().uuid();
 
@@ -30,8 +35,14 @@ export type PastDaysData = {
   canRecord: boolean;
   /** The person may go back the full window, not just a week (owner level). */
   canGoBack: boolean;
+  /** The oldest day anything can be recorded: the later of the start date and 01 Jan 2026. */
+  earliestDay: string;
+  /** The station start date is before 2026, so 01 Jan 2026 is what applies. */
+  startBeforeFloor: boolean;
   /** Dates with no record yet, oldest first, within the person's reach. */
   missing: string[];
+  /** Days that already have a record (any kind), so the picker can mark them as added. */
+  addedDates: string[];
   /** Days already recorded late, newest first. */
   recorded: { id: string; date: string; state: string; version: number }[];
 };
@@ -103,7 +114,7 @@ export async function getPastDaysFromRequest(
       row.now instanceof Date ? row.now.toISOString() : new Date(row.now).toISOString(),
       row.timezone,
     );
-    const since = addDays(today, -(PAST_DAY_WINDOW_DAYS + 1));
+    const since = RECORDING_FLOOR_DATE;
     const days = await transaction.execute<{
       id: string;
       date: string;
@@ -140,6 +151,9 @@ export async function getPastDaysFromRequest(
       })),
       today,
       goLiveDate: row.go_live_date ?? null,
+      earliestDay: earliestRecordableDay(row.go_live_date),
+      startBeforeFloor: startDateIsBeforeFloor(row.go_live_date),
+      addedDates: days.map((day) => day.date).sort(),
       canRecord,
       canGoBack,
       missing: canRecord

@@ -168,9 +168,13 @@ async function loadDailyOperationsContext(
         from app.selling_prices sp
         where sp.tenant_id = n.tenant_id and sp.station_id = n.station_id
           and sp.product_id = n.product_id and sp.state = ${operationalSellingPriceState}
-          and sp.effective_from <= ${shiftStart}::timestamptz
+          and (
+            sp.effective_from <= ${shiftStart}::timestamptz
+            -- A price that starts later on the same station day still covers this shift.
+            or (sp.effective_from at time zone ${station.timezone})::date = ${shift.business_date}::date
+          )
           and (sp.effective_to is null or sp.effective_to > ${shiftEnd}::timestamptz)
-        order by sp.effective_from desc, sp.id desc
+        order by (sp.effective_from <= ${shiftStart}::timestamptz) desc, sp.effective_from desc, sp.id desc
         limit 1
       ) price on true
       left join lateral (

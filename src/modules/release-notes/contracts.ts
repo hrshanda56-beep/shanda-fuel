@@ -51,8 +51,8 @@ export const releaseNoteLineSchema = z.object({
   /** A fuel from the system, when the line is one. Its name is copied into the description. */
   productId: uuid.nullable().optional(),
   description: text(300).min(1),
-  /** The release order (S-ORD) this quantity is taken from. */
-  sOrdNumber: text(40).min(1),
+  /** The release order (S-ORD) this quantity is taken from. May be blank on a draft; issuing needs it. */
+  sOrdNumber: text(40),
   quantity: decimal(3).refine((value) => Number(value) > 0, 'Quantity must be more than zero'),
   unitLabel: text(20).min(1).default('Litres'),
 });

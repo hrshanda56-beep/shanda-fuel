@@ -81,6 +81,20 @@ describe('nextStep', () => {
     expect((result.action as { href: string }).href).toContain('reconciliationId=r1');
   });
 
+  it('keeps step one current until the opening readings are stored', () => {
+    const unsaved = step({
+      shifts: [shift('OPEN')],
+      reconciliations: [{ id: 'r1', shiftId: 'sh', state: 'DRAFT', hasReadings: false }],
+    });
+    expect(unsaved.stage).toBe(0);
+    expect(unsaved.title).toBe('Enter the opening readings');
+    const saved = step({
+      shifts: [shift('OPEN')],
+      reconciliations: [{ id: 'r1', shiftId: 'sh', state: 'DRAFT', hasReadings: true }],
+    });
+    expect(saved.stage).toBe(1);
+  });
+
   it('puts a returned reconciliation ahead of everything else', () => {
     const result = step({
       shifts: [shift('PLANNED', 'a'), shift('OPEN', 'b')],
@@ -89,7 +103,7 @@ describe('nextStep', () => {
     expect(result.title).toBe('Fix and resubmit the figures');
   });
 
-  it('offers one Close Shift button once figures are submitted, asking first', () => {
+  it('offers one Close shift button once figures are submitted, asking first', () => {
     // Another shift is still to come, so closing this one does not end the day.
     const result = step({
       shifts: [shift('OPEN'), shift('PLANNED', 'other')],
@@ -99,7 +113,7 @@ describe('nextStep', () => {
     // The meters are closed first; that raises the shift's version, which the second step expects.
     expect(result.action).toMatchObject({
       kind: 'command',
-      label: 'Close Shift',
+      label: 'Close shift',
       commandType: 'CompleteShift',
       values: { shiftId: 'sh', expectedVersion: 4 },
       before: { commandType: 'CloseMeters', values: { shiftId: 'sh', expectedVersion: 3 } },
@@ -161,23 +175,23 @@ describe('nextStep', () => {
       shiftTemplates: [{ id: 'night', name: 'Night', startTime: '18:00', durationMinutes: 480 }],
     });
     expect(endsDay(result)).toBe(false);
-    expect(result.action).toMatchObject({ label: 'Close Shift' });
+    expect(result.action).toMatchObject({ label: 'Close shift' });
   });
 
-  it('offers only the meters step under the Close Shift label when the person may not complete the shift', () => {
+  it('offers only the meters step under the Close shift label when the person may not complete the shift', () => {
     const result = step({
       shifts: [shift('OPEN')],
       reconciliations: [{ id: 'r1', shiftId: 'sh', state: 'SUBMITTED' }],
       actions: { ...base.actions, CompleteShift: { canExecute: false } },
     });
-    expect(result.action).toMatchObject({ label: 'Close Shift', commandType: 'CloseMeters' });
+    expect(result.action).toMatchObject({ label: 'Close shift', commandType: 'CloseMeters' });
     expect((result.action as { before?: unknown }).before).toBeUndefined();
   });
 
-  it('finishes a shift whose meters are already closed with the same Close Shift button', () => {
+  it('finishes a shift whose meters are already closed with the same Close shift button', () => {
     const result = step({ shifts: [shift('METER_CLOSED')] });
     expect(result.action).toMatchObject({
-      label: 'Close Shift',
+      label: 'Close shift',
       commandType: 'CompleteShift',
       values: { expectedVersion: 3 },
     });

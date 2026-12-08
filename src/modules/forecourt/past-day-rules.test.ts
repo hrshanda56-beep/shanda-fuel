@@ -33,17 +33,12 @@ describe('refusePastDay', () => {
     expect(refusePastDay({ ...base, date: 'last week' })?.code).toBe('BAD_DATE');
   });
 
-  it('sends a supervisor to the owner beyond 7 days, and lets the owner go to 90', () => {
+  it('sends a supervisor to the owner beyond 7 days, and lets the owner go back to 01 Jan 2026', () => {
     expect(refusePastDay({ ...base, date: '2026-11-14' })?.code).toBe('NEEDS_OWNER');
-    expect(
-      refusePastDay({ ...base, date: '2026-11-14', canGoBeyondSupervisorWindow: true }),
-    ).toBeNull();
-    expect(
-      refusePastDay({ ...base, date: '2026-08-24', canGoBeyondSupervisorWindow: true }),
-    ).toBeNull();
-    expect(
-      refusePastDay({ ...base, date: '2026-08-23', canGoBeyondSupervisorWindow: true })?.code,
-    ).toBe('TOO_FAR_BACK');
+    const owner = { ...base, canGoBeyondSupervisorWindow: true };
+    expect(refusePastDay({ ...owner, date: '2026-11-14' })).toBeNull();
+    expect(refusePastDay({ ...owner, date: '2026-01-01' })).toBeNull();
+    expect(refusePastDay({ ...owner, date: '2025-12-31' })?.code).toBe('BEFORE_FLOOR');
   });
 
   it('refuses days before go-live and days that already exist', () => {
@@ -75,5 +70,17 @@ describe('missingPastDays', () => {
     expect(days[0]).toBe('2026-11-10');
     expect(days.at(-1)).toBe('2026-11-21');
     expect(days).toHaveLength(12);
+  });
+});
+
+describe('recording floor', () => {
+  it('lists every day from 01 Jan 2026 for an owner with an early start date', () => {
+    const days = missingPastDays({
+      ...base,
+      canGoBeyondSupervisorWindow: true,
+      goLiveDate: '2024-05-01',
+    });
+    expect(days[0]).toBe('2026-01-01');
+    expect(days).toHaveLength(325);
   });
 });

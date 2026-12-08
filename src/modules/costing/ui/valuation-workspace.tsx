@@ -1,4 +1,5 @@
 'use client';
+import { FALLBACK_TIME_ZONE } from '@/platform/time/station-time';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -129,9 +130,11 @@ type RevaluationResponse = {
 
 function date(value: string | null) {
   if (!value) return 'Not recorded';
-  return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(
-    new Date(value),
-  );
+  return new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: FALLBACK_TIME_ZONE,
+  }).format(new Date(value));
 }
 
 function tone(status: string): 'positive' | 'warning' | 'pending' | 'neutral' | 'critical' {
@@ -292,7 +295,7 @@ export function ValuationOverview({
         tabs={[
           {
             id: 'tanks',
-            label: 'By Tank',
+            label: 'By tank',
             aside: (
               <InfoTip>Average cost per litre (or kilogram) is worked out from deliveries.</InfoTip>
             ),

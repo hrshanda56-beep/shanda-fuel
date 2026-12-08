@@ -270,3 +270,53 @@ it('projects only the authorized station hierarchy for all-stations settings', (
   ]);
   expect(all.context.stations?.some((station) => station.id === ids.otherStation)).toBe(false);
 });
+
+it('lists every authorised station, in every company, even with one station selected', () => {
+  const second = '12121212-1212-4121-8121-121212121212';
+  const third = '13131313-1313-4131-8131-131313131313';
+  const wide: ContextResolution = {
+    ...resolution,
+    available: {
+      organisations: [
+        {
+          id: ids.organisation,
+          name: 'Authorised organisation',
+          legalEntities: [
+            {
+              id: ids.legalEntity,
+              name: 'Trading entity',
+              stations: [
+                { id: ids.station, code: 'STA', name: 'First', timezone: 'Africa/Harare' },
+                {
+                  id: second,
+                  code: 'STB',
+                  name: 'New in the same company',
+                  timezone: 'Africa/Harare',
+                  status: 'ONBOARDING',
+                },
+              ],
+            },
+            {
+              id: ids.otherLegalEntity,
+              name: 'Second company',
+              stations: [
+                {
+                  id: third,
+                  code: 'STC',
+                  name: 'New in another company',
+                  timezone: 'Africa/Harare',
+                  status: 'ONBOARDING',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  };
+  // The first station and its company are selected; a station just added must still be listed.
+  const view = buildSettingsView({ name: 'Owner', email: null }, wide);
+  expect(view.context.selectedStation?.id).toBe(ids.station);
+  expect(view.context.stations?.map((station) => station.id)).toEqual([ids.station, second, third]);
+  expect(view.context.stations?.find((station) => station.id === third)?.status).toBe('ONBOARDING');
+});

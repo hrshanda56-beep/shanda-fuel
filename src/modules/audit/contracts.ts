@@ -66,6 +66,8 @@ export async function appendSecurityEvent(
 ): Promise<SignedSecurityEvent> {
   try {
     const signed = signAuditEvent(draft, key);
+    // occurred_at is a plain timestamp column. Without the ::timestamptz cast Postgres drops the
+    // trailing Z and stores the UTC clock reading, which every reader then takes as local time.
     await executor.execute(sql`
       insert into platform.security_events (
         id, tenant_id, membership_id, actor_id, event_code,
@@ -73,7 +75,7 @@ export async function appendSecurityEvent(
       ) values (
         ${signed.eventId}, ${signed.tenantId},
         ${signed.membershipId ?? null}, ${signed.actorId ?? null}, ${signed.eventCode},
-        ${signed.requestId}, ${signed.occurredAt}, ${JSON.stringify(signed.details)}::jsonb,
+        ${signed.requestId}, ${signed.occurredAt}::timestamptz, ${JSON.stringify(signed.details)}::jsonb,
         ${signed.keyId}, ${signed.algorithm}, ${signed.signature}
       )
     `);

@@ -261,7 +261,7 @@ export function ProfitWorkspace({ initial }: { initial: ProfitInitial }) {
       ? formatBusinessDate(report.filters.fromDate)
       : `${formatBusinessDate(report.filters.fromDate)} to ${formatBusinessDate(report.filters.toDate)}`
     : null;
-  // The first tab follows the chosen period, so it never says "This Month" over three months.
+  // The first tab follows the chosen period, so it never says "This month" over three months.
   const monthTabLabel = REPORT_PERIOD_LABELS[filters.period].replace(/\b\w/g, (c) =>
     c.toUpperCase(),
   );
@@ -281,7 +281,7 @@ export function ProfitWorkspace({ initial }: { initial: ProfitInitial }) {
           tabs={[
             { value: 'month', label: monthTabLabel, controls: 'profit-tabpanel' },
             { value: 'daily', label: 'Daily', controls: 'profit-tabpanel' },
-            { value: 'position', label: 'Financial Position', controls: 'profit-tabpanel' },
+            { value: 'position', label: 'Financial position', controls: 'profit-tabpanel' },
           ]}
         />
       </div>
