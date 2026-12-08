@@ -22,8 +22,8 @@ describe('shift names', () => {
   });
 
   it('says in plain words where a shift stands, and never leaves a state unexplained', () => {
-    expect(shiftStatusWords('COMPLETED')).toBe('closed');
-    expect(shiftStatusWords('OPEN')).toBe('open');
+    expect(shiftStatusWords('COMPLETED')).toBe('Closed');
+    expect(shiftStatusWords('OPEN')).toBe('In progress');
     expect(shiftStatusWords('PLANNED')).toBe('not started yet');
     expect(shiftStatusWords('EXCEPTIONALLY_CLOSED')).toBe('closed as an exception');
     expect(shiftStatusWords('SOMETHING_NEW')).toBe('something new');
@@ -42,7 +42,7 @@ describe('shift names', () => {
         },
       ],
     );
-    expect(dayShiftStatusLine(items)).toBe('Day shift: closed · Night shift: not opened yet');
+    expect(dayShiftStatusLine(items)).toBe('Day shift: Closed · Night shift: Not started');
     expect(showsDayShiftStatus(items)).toBe(true);
   });
 
@@ -67,7 +67,7 @@ describe('shift names', () => {
       ],
     );
     expect(dayShiftStatusLine(items)).toBe(
-      'Day shift: closed · Night shift: open · Weekend shift: not opened yet',
+      'Day shift: Closed · Night shift: In progress · Weekend shift: Not started',
     );
   });
 
@@ -84,9 +84,7 @@ describe('shift names', () => {
         },
       ],
     );
-    expect(dayShiftStatusLine(items)).toBe(
-      'Old morning shift: closed · Night shift: not opened yet',
-    );
+    expect(dayShiftStatusLine(items)).toBe('Old morning shift: Closed · Night shift: Not started');
   });
 
   it('numbers a shift that has no name instead of printing "null"', () => {
@@ -94,7 +92,7 @@ describe('shift names', () => {
       [night],
       [{ id: 's1', state: 'OPEN', plannedStartAt: '2026-12-07T04:00:00Z' }],
     );
-    expect(dayShiftStatusLine(items)).toBe('Shift 1: open · Night shift: not opened yet');
+    expect(dayShiftStatusLine(items)).toBe('Shift 1: In progress · Night shift: Not started');
     expect(dayShiftStatusLine(items)).not.toContain('null');
   });
 
@@ -117,7 +115,7 @@ describe('shift names', () => {
       ],
     );
     expect(showsDayShiftStatus(items)).toBe(true);
-    expect(dayShiftStatusLine(items)).toBe('Late shift: closed · Day shift: not opened yet');
+    expect(dayShiftStatusLine(items)).toBe('Late shift: Closed · Day shift: Not started');
   });
 });
 

@@ -422,15 +422,17 @@ describe('dayShiftRows: every shift of the day, so the missing one can always be
     const [first, second] = rows();
     expect(first).toMatchObject({
       heading: 'Day shift · 06:00 – 18:00',
-      status: 'closed',
+      status: 'Closed',
       action: null,
     });
     expect(first?.link?.href).toContain('shiftId=d1');
     expect(first?.link?.href).toContain('businessDayId=d');
     expect(second).toMatchObject({
       heading: 'Night shift · 18:00 – 06:00',
-      status: 'not opened yet',
+      status: 'Not started',
       link: null,
+      startLabel: 'Start the Night shift',
+      blocked: false,
       note: null,
     });
     expect(second?.action).toMatchObject({
@@ -463,11 +465,21 @@ describe('dayShiftRows: every shift of the day, so the missing one can always be
     expect(result[1]?.action).toMatchObject({ values: { shiftTemplateId: 'day' } });
   });
 
-  it('keeps the button while another shift is still open, with a note, and leaves the refusal to the server', () => {
+  it('disables the button, and says which shift to close, only when an open shift is in the way', () => {
+    // The Day shift is still open and runs into the time the Night shift is due to start.
+    const running = { ...dayDone, state: 'OPEN', plannedEndAt: '2026-10-15T17:00:00Z' };
+    const blocked = rows({ shifts: [running] })[1];
+    expect(blocked?.action).toMatchObject({ commandType: 'StartShift' });
+    expect(blocked?.blocked).toBe(true);
+    expect(blocked?.note).toBe('Close the Day shift first, then start the Night shift.');
+  });
+
+  it('says nothing when an open shift ends before the next one starts, or when none is open', () => {
     const open = { ...dayDone, state: 'OPEN' };
     const second = rows({ shifts: [open] })[1];
-    expect(second?.action).toMatchObject({ commandType: 'StartShift' });
-    expect(second?.note).toContain('A shift is still open');
+    expect(second?.blocked).toBe(false);
+    expect(second?.note).toBeNull();
+    expect(rows()[1]?.blocked).toBe(false);
     expect(rows()[1]?.note).toBeNull();
   });
 
@@ -493,7 +505,7 @@ describe('dayShiftRows: every shift of the day, so the missing one can always be
   it('offers a shift again when the earlier one was cancelled before it started', () => {
     const cancelled = { ...dayDone, state: 'CANCELLED_BEFORE_START' };
     const result = rows({ shifts: [cancelled] });
-    expect(result.map((row) => row.status)).toEqual(['not opened yet', 'not opened yet']);
+    expect(result.map((row) => row.status)).toEqual(['Not started', 'Not started']);
     expect(result[0]?.action).toMatchObject({ values: { shiftTemplateId: 'day' } });
   });
 

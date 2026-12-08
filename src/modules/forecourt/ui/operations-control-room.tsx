@@ -642,8 +642,8 @@ export function OperationsControlRoom({
                   </p>
                   {day && day.state === 'OPEN' && day.date < overview.currentBusinessDate ? (
                     <p className="panel-detail" role="status">
-                      ⚠ This day started on {formatBusinessDate(day.date)} and is still open. Close
-                      it below.
+                      ⚠ {formatBusinessDate(day.date)} is not finished yet. Close each shift when
+                      its figures are done.
                     </p>
                   ) : null}
                   {!oneNextStep &&
@@ -730,8 +730,8 @@ export function OperationsControlRoom({
             <>
               {day && day.state === 'OPEN' && day.date < overview.currentBusinessDate ? (
                 <p className="panel-detail" role="status">
-                  ⚠ This day started on {formatBusinessDate(day.date)} and is still open. Close it
-                  below.
+                  ⚠ {formatBusinessDate(day.date)} is not finished yet. Close each shift when its
+                  figures are done.
                 </p>
               ) : null}
               <div className="ops-wizard-links">
