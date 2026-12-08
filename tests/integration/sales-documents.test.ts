@@ -433,9 +433,9 @@ describe('sales documents PostgreSQL persistence (DEC-045)', () => {
         paymentMethod: 'Cash',
         paidOn: '2026-11-20',
       });
-    const tooMuch = await pay('172.5001');
+    const tooMuch = await pay('172.51');
     expect(tooMuch.status).toBe(422);
-    const part = await pay('72.5000');
+    const part = await pay('72.50');
     expect(part.status).toBe(201);
     expect(part.json.docNumber).toMatch(/^RC-2026-\d{4}$/);
     expect(part.json.invoiceBalanceAfter).toBe('100.0000');

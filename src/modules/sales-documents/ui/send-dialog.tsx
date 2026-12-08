@@ -78,6 +78,7 @@ export function SendDialog({
       open={open}
       onClose={() => !busy && onClose()}
       title={`Send this ${label.toLowerCase()}`}
+      className="dialog-sentence"
       description="Email sends the PDF for you. WhatsApp opens a message you finish yourself."
       footer={
         <>

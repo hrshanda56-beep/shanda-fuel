@@ -61,8 +61,8 @@ describe('computeDocumentTotals', () => {
 
   it('supports fractional quantities such as litres', () => {
     const totals = computeDocumentTotals([line({ quantity: '45.250', unitPrice: '1.543210' })]);
-    // 45.25 x 1.54321 = 69.8302525, rounded once to four decimals
-    expect(totals.total).toBe('69.8303');
+    // 45.25 x 1.54321 = 69.8302525, rounded once to whole cents
+    expect(totals.total).toBe('69.8300');
   });
 
   it('works with no tax and no lines', () => {
@@ -107,5 +107,48 @@ describe('invoice payment state', () => {
 
   it('flags an overpayment instead of hiding it', () => {
     expect(paymentState('100.0000', ['100.0000', '0.0100'])).toBe('OVERPAID');
+  });
+});
+
+describe('whole-cent rounding', () => {
+  it('rounds the tax half up: 1000 x 1.8555 at 15 percent', () => {
+    const totals = computeDocumentTotals([
+      line({ quantity: '1000', unitPrice: '1.8555', taxRate: '15' }),
+    ]);
+    expect(totals.lines[0]!.lineTotal).toBe('2133.8300');
+    expect(totals.subtotal).toBe('1855.5000');
+    expect(totals.taxTotal).toBe('278.3300');
+    expect(totals.total).toBe('2133.8300');
+  });
+
+  it('rounds a half cent up on the line: 3 x 0.335 at 15 percent', () => {
+    const totals = computeDocumentTotals([
+      line({ quantity: '3', unitPrice: '0.335', taxRate: '15' }),
+    ]);
+    expect(totals.subtotal).toBe('1.0100');
+    expect(totals.taxTotal).toBe('0.1500');
+    expect(totals.total).toBe('1.1600');
+  });
+
+  it('keeps the lines adding up to the document tax to the cent', () => {
+    const totals = computeDocumentTotals([
+      line({ quantity: '1', unitPrice: '0.10', taxRate: '15' }),
+      line({ quantity: '1', unitPrice: '0.10', taxRate: '15' }),
+      line({ quantity: '1', unitPrice: '0.10', taxRate: '15' }),
+    ]);
+    const lineTax = totals.lines.reduce((sum, l) => sum + Math.round(Number(l.taxAmount) * 100), 0);
+    expect(lineTax).toBe(Math.round(Number(totals.taxTotal) * 100));
+  });
+
+  it('refuses a document total above 999,999,999.99', () => {
+    expect(() =>
+      computeDocumentTotals([line({ quantity: '10000000', unitPrice: '1000000' })]),
+    ).toThrow(/too large/);
+  });
+
+  it('works out what is owed in whole cents, so the shown balance can be paid exactly', () => {
+    expect(invoiceBalance('2133.8250', ['1000.0000'])).toBe('1133.8300');
+    expect(paymentState('2133.8250', ['1000.0000', '1133.8300'])).toBe('PAID');
+    expect(paymentState('2133.8300', ['1000.0000', '1133.8400'])).toBe('OVERPAID');
   });
 });

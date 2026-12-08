@@ -7,6 +7,7 @@ import {
   getSalesDocumentFromRequest,
   getSalesDocumentFuelOptionsFromRequest,
   getSalesDocumentProfileFromRequest,
+  getSalesDocumentRecentRecipientsFromRequest,
   listSalesDocumentsFromRequest,
 } from '@/modules/sales-documents/queries';
 import {
@@ -56,13 +57,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
               : wantsNew
                 ? 'new'
                 : 'list';
-        const [rows, customers, fuels, detail] = await Promise.all([
+        const [rows, customers, fuels, recipients, detail] = await Promise.all([
           mode === 'list' ? listSalesDocumentsFromRequest(request, { ...scope, limit: 200 }) : [],
           mode === 'new' || mode === 'edit'
             ? getSalesDocumentCustomersFromRequest(request, scope)
             : [],
           mode === 'new' || mode === 'edit'
             ? getSalesDocumentFuelOptionsFromRequest(request, scope)
+            : [],
+          mode === 'new' || mode === 'edit'
+            ? getSalesDocumentRecentRecipientsFromRequest(request, scope)
             : [],
           openId ? getSalesDocumentFromRequest(request, { ...scope, documentId: openId }) : null,
         ]);
@@ -73,6 +77,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
           profile,
           customers,
           fuels,
+          recipients,
           rows,
           mode,
           newType,

@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import { AppError } from '../../platform/errors';
 import { ExactDecimal } from '../../platform/domain/primitives';
 import type { SalesDocumentContext, SalesDocumentTransaction } from './application';
+import { amountOverBalanceMessage } from './field-rules';
 import { formatAmount } from './format';
 import type { SalesDocumentCommandInput, SalesDocumentLineInput } from './contracts';
 import {
@@ -532,7 +533,7 @@ export async function recordSalesReceiptInTransaction(
   if (new ExactDecimal(input.amount).value.gt(new ExactDecimal(balance).value)) {
     throw new AppError(
       'INVARIANT_VIOLATION',
-      `That is more than what is still owed on this invoice (${formatAmount(balance, 2)} left).`,
+      amountOverBalanceMessage(`$${formatAmount(balance, 2)}`),
     );
   }
   const profile = await requireProfile(tx, ctx);

@@ -119,6 +119,10 @@ export function DocumentList({
       <div className="panel-heading">
         <h2 id="sales-document-list-title">All documents</h2>
       </div>
+      <p className={styles.muted}>
+        Quotations, invoices and receipts here are paperwork only. They don&apos;t change your sales
+        reports, cash or customer accounts.
+      </p>
 
       {rows.length > 0 ? (
         <>

@@ -9,6 +9,7 @@ import type {
   SalesDocumentFuelOption,
   SalesDocumentListRow,
   SalesDocumentProfileView,
+  SalesDocumentRecipient,
 } from '../queries';
 import { CompanyForm } from './company-form';
 import { DocumentDetail } from './document-detail';
@@ -24,6 +25,8 @@ export type SalesDocumentsInitial = {
   profile: SalesDocumentProfileView | null;
   customers: { customerId: string; name: string }[];
   fuels: SalesDocumentFuelOption[];
+  /** Who earlier documents were made out to, for typing suggestions. */
+  recipients: SalesDocumentRecipient[];
   rows: SalesDocumentListRow[];
   /** Which screen the address asks for. */
   mode: 'list' | 'new' | 'edit' | 'view';
@@ -159,6 +162,7 @@ export function SalesDocumentsWorkspace({ initial }: { initial: SalesDocumentsIn
           profile={profile}
           customers={initial.customers}
           fuels={initial.fuels}
+          recipients={initial.recipients}
           stationId={initial.stationId}
           onSaved={(id) => {
             window.scrollTo({ top: 0, behavior: 'smooth' });

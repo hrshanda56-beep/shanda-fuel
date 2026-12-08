@@ -88,6 +88,7 @@ export function CompanyForm({
       open={open}
       onClose={() => !command.busy && onClose()}
       title="Your company details"
+      className="dialog-sentence"
       presentation="page"
       backLabel="Documents"
     >
