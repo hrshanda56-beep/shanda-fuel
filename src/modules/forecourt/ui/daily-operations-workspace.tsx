@@ -1,6 +1,7 @@
 'use client';
 import type { RecordData } from '../daily-operations-read-model';
 import { shiftHeading } from '../shift-names';
+import { DayShiftsStrip } from './day-shifts-strip';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -2297,6 +2298,13 @@ export function DailyOperationsWorkspace({
           </nav>
         )}
       </div>
+      <DayShiftsStrip
+        tenantId={context.tenantId}
+        stationId={context.stationId}
+        businessDayId={context.businessDayId}
+        currentShiftId={context.shiftId}
+        unsaved={dirty}
+      />
 
       {(error && !reviewErrorHere) || (notice && !wizardMode) ? (
         <div className="entry-notices">
