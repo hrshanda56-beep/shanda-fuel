@@ -4,6 +4,7 @@ import {
   buildScreens,
   keepUnsavedExpenses,
   savableExpenses,
+  savablePayments,
   checkCashCounted,
   checkClosing,
   checkExpenseLine,
@@ -254,5 +255,15 @@ describe('keeping a line still being typed after a save', () => {
       { rowKey: 'b', amount: '' },
     ]);
     expect(keepUnsavedExpenses([], [])).toEqual([]);
+  });
+});
+
+describe('payment lines that can be saved', () => {
+  it('leaves out a line with no amount yet, such as staff fuel before the amount is asked', () => {
+    const lines = [
+      { method: 'CASH', amount: '10' },
+      { method: 'STAFF_OR_MANAGEMENT_FUEL', amount: '' },
+    ];
+    expect(savablePayments(lines)).toEqual([{ method: 'CASH', amount: '10' }]);
   });
 });

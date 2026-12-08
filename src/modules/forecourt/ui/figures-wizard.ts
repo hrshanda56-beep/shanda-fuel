@@ -180,6 +180,15 @@ export function savableExpenses<T extends { amount: string }>(lines: readonly T[
 }
 
 /**
+ * The payment lines that can be saved. A line added with its method chosen but no amount typed yet
+ * (for example staff fuel, where the name is asked first) stays on the screen but is not sent: the
+ * server refuses an empty amount, which stopped the whole save.
+ */
+export function savablePayments<T extends { amount: string }>(lines: readonly T[]): T[] {
+  return lines.filter((line) => line.amount.trim() !== '');
+}
+
+/**
  * After a save the lines are read back from the server, which only holds the lines that have an
  * amount. A line still being typed (no amount yet) is kept on the screen, after the saved ones, so
  * the question being answered does not disappear.
