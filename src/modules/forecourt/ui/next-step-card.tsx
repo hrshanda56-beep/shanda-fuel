@@ -324,8 +324,12 @@ export function NextStepCard({
                   </a>
                 ) : null}
                 {row.action ? (
-                  <Button variant="secondary" disabled={busy} onClick={() => void run(row.action)}>
-                    Open this shift
+                  <Button
+                    variant="secondary"
+                    disabled={busy || row.blocked}
+                    onClick={() => void run(row.action)}
+                  >
+                    {row.startLabel}
                   </Button>
                 ) : null}
                 {row.note ? <small className="panel-detail">{row.note}</small> : null}

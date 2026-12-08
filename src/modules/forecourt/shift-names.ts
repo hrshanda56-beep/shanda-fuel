@@ -34,11 +34,11 @@ export function shiftStatusWords(state: string): string {
     case 'PLANNED':
       return 'not started yet';
     case 'OPEN':
-      return 'open';
+      return 'In progress';
     case 'METER_CLOSED':
       return 'meters closed, report to finish';
     case 'COMPLETED':
-      return 'closed';
+      return 'Closed';
     case 'EXCEPTIONALLY_CLOSED':
       return 'closed as an exception';
     case 'NOT_OPERATED':
@@ -50,7 +50,8 @@ export function shiftStatusWords(state: string): string {
   }
 }
 
-const NOT_OPENED = 'not opened yet';
+/** What a shift that has not been started shows as its state. */
+export const NOT_STARTED = 'Not started';
 
 /** A name worth showing: trimmed, and null when there is none. */
 export function cleanShiftName(name: string | null | undefined): string | null {
@@ -90,7 +91,7 @@ export function dayShiftStatus(
     .map<ShiftStatusItem>((shift) => ({
       key: shift.id,
       name: cleanShiftName(shift.name),
-      status: NOT_OPENED,
+      status: NOT_STARTED,
       startsAt: null,
     }));
   // Opened shifts first, in the order they run; the ones still to come follow, as the station lists them.
@@ -98,7 +99,7 @@ export function dayShiftStatus(
   return [...items, ...waiting];
 }
 
-/** `Day shift: closed · Night shift: not opened yet`. A shift with no name is counted, not named. */
+/** `Day shift: Closed · Night shift: Not started`. A shift with no name is counted, not named. */
 export function dayShiftStatusLine(items: readonly ShiftStatusItem[]): string {
   let unnamed = 0;
   return items
