@@ -755,7 +755,9 @@ function SnapshotTiles({
         value={formatTileMoney(cash.expected)}
         meta={
           cashTone === 'none'
-            ? 'Matches'
+            ? varianceTone(cash.expected) === 'none'
+              ? 'No cash expected yet'
+              : 'Matches'
             : cashWaiting
               ? 'Not collected yet'
               : `${signedMoney(cash.difference)} difference`

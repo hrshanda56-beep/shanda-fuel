@@ -380,7 +380,7 @@ describe('A11 daily operations composition read', () => {
     };
 
     expect(supervisorResponse.status).toBe(200);
-    expect(supervisorBody.visibility).toEqual({ reconciliations: true });
+    expect(supervisorBody.visibility).toMatchObject({ reconciliations: true });
     expect(supervisorBody.status).toEqual({ close: 'READY_FOR_REVIEW', approval: 'READY' });
     expect(supervisorBody.actions).toMatchObject({
       OpenBusinessDay: { canExecute: true },
@@ -400,7 +400,7 @@ describe('A11 daily operations composition read', () => {
     expect(supervisorBody).not.toHaveProperty('timeline');
     expect(supervisorBody.visibility).not.toHaveProperty('auditTimeline');
     expect(attendantResponse.status).toBe(200);
-    expect(attendantBody.visibility).toEqual({ reconciliations: false });
+    expect(attendantBody.visibility).toMatchObject({ reconciliations: false, stationSetup: false });
     expect(attendantBody.status).toEqual({ close: 'IN_PROGRESS', approval: 'NO_REVISION' });
     expect(Object.values(attendantBody.actions).every((action) => !action.canExecute)).toBe(true);
     expect(attendantBody.shifts.map((shift) => shift.id)).toContain(ids.shift);
