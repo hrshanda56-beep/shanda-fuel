@@ -2,7 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import postgres, { type Sql } from 'postgres';
 import { POST as forecourtCommandPost } from '../../src/app/api/forecourt/commands/route';
-import { seedClerkSession, clerkHeaders } from './auth-session-fixtures';
+import { seedClerkSession, seedActiveStepUp, clerkHeaders } from './auth-session-fixtures';
+import { getDailyReportFromRequest } from '../../src/modules/forecourt/daily-report';
+import { getOperationsOverviewFromRequest } from '../../src/modules/forecourt/operations-overview';
 import { addDays } from '../../src/modules/forecourt/past-day-rules';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -138,6 +140,7 @@ describe('past-day entry: OpenPastBusinessDay', () => {
     `);
     await seedClerkSession(client, ids.supervisorSession, supervisorToken, ids.supervisor, true);
     await seedClerkSession(client, ids.ownerSession, ownerToken, ids.owner, true);
+    await seedActiveStepUp(client, ids.ownerSession, ids.tenant);
   });
 
   afterAll(async () => {
@@ -176,7 +179,9 @@ describe('past-day entry: OpenPastBusinessDay', () => {
     expect((await openPast(addDays(today, -7))).status).toBe(200);
     expect((await openPast(addDays(today, -8))).status).toBe(400);
     expect((await openPast(addDays(today, -8), ownerToken)).status).toBe(200);
-    expect((await openPast(addDays(today, -91), ownerToken)).status).toBe(400);
+    // The old 90-day limit is gone; the limit is now 01 Jan 2026.
+    expect((await openPast(addDays(today, -91), ownerToken)).status).toBe(200);
+    expect((await openPast('2025-12-31', ownerToken)).status).toBe(400);
   });
 
   it('refuses days before the station go-live date', async () => {
@@ -382,5 +387,161 @@ describe('past-day entry: OpenPastBusinessDay', () => {
       ['AM', 200, '06:00', '14:00'],
       ['PM', 300, '14:00', '22:00'],
     ]);
+  });
+
+  describe('naming the attendants is optional', () => {
+    /** One shift for one past day, submitted, and its report read. */
+    const submitOnly = async (
+      daysBack: number,
+      opening: string,
+      closing: string,
+      attendantIds: string[] | null,
+      opener = supervisorToken,
+    ) => {
+      const date = addDays(await stationToday(), -daysBack);
+      const dayId = randomUUID();
+      const shiftId = randomUUID();
+      const reconciliationId = randomUUID();
+      const common = { tenantId: ids.tenant, stationId: ids.station, reconciliationId };
+      const ok = async (input: Record<string, unknown>, token = supervisorToken) => {
+        const response = await post(input, token);
+        if (response.status !== 200) {
+          throw new Error(
+            `${String(input.commandType)} gave ${response.status}: ${await response.text()}`,
+          );
+        }
+      };
+      await ok(
+        {
+          commandType: 'OpenPastBusinessDay',
+          tenantId: ids.tenant,
+          stationId: ids.station,
+          businessDayId: dayId,
+          businessDate: date,
+        },
+        opener,
+      );
+      await ok({
+        commandType: 'StartShift',
+        tenantId: ids.tenant,
+        stationId: ids.station,
+        businessDayId: dayId,
+        shiftId,
+        expectedVersion: 0,
+        shiftTemplateId: ids.morning,
+      });
+      await ok({
+        ...common,
+        commandType: 'CreateProductionReconciliation',
+        businessDayId: dayId,
+        shiftId,
+        expectedVersion: 0,
+      });
+      const value = ((Number(closing) - Number(opening)) * 1.5).toFixed(2);
+      await ok({
+        ...common,
+        commandType: 'SaveMeterReadings',
+        expectedVersion: 0,
+        readings: [
+          {
+            nozzleId: ids.nozzle,
+            productId: ids.product,
+            shiftId,
+            openingReading: opening,
+            closingReading: closing,
+            sellingPriceId: ids.price,
+          },
+        ],
+      });
+      await ok({
+        ...common,
+        commandType: 'SavePaymentAllocations',
+        expectedVersion: 1,
+        payments: [{ method: 'CASH', amount: value }],
+      });
+      await ok({ ...common, commandType: 'SaveExpenses', expectedVersion: 2, expenses: [] });
+      await ok({
+        ...common,
+        commandType: 'SaveCashDeclaration',
+        expectedVersion: 3,
+        countedCash: value,
+      });
+      await ok({
+        ...common,
+        commandType: 'SaveVarianceExplanations',
+        expectedVersion: 4,
+        explanations: {},
+      });
+      let version = 5;
+      if (attendantIds !== null) {
+        await ok({ ...common, commandType: 'SetAttendants', expectedVersion: 5, attendantIds });
+        version = 6;
+      }
+      await ok({
+        ...common,
+        commandType: 'SubmitProductionReconciliation',
+        expectedVersion: version,
+      });
+      const stored = await client<{ state: string; version: number }[]>`
+        select state, version from app.reconciliations where id = ${reconciliationId}`;
+      expect(stored[0]!.state).toBe('SUBMITTED');
+      // The Daily reconciliation report reads the same record, with or without attendants.
+      const report = await getDailyReportFromRequest(
+        new Request('http://127.0.0.1:3000/operations/reconciliations/report', {
+          headers: clerkHeaders(ownerToken, {}),
+        }),
+        { tenantId: ids.tenant, stationId: ids.station, reconciliationId },
+      );
+      expect(report.state).toBe('SUBMITTED');
+      expect(report.attendantNames).toHaveLength(attendantIds?.length ?? 0);
+      const count = await client<{ n: number }[]>`
+        select count(*)::int as n from app.reconciliation_attendants where reconciliation_id = ${reconciliationId}`;
+      return { reconciliationId, dayId, date, attendants: count[0]!.n };
+    };
+
+    it('a submitted past day, 15 Jan 2026, can be found and opened from the Reconciliations page', async () => {
+      const today = await stationToday();
+      const target = '2026-01-15';
+      const daysBack = Math.round(
+        (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${target}T00:00:00Z`)) / 86_400_000,
+      );
+      const submitted = await submitOnly(daysBack, '1100', '1200', null, ownerToken);
+      expect(submitted.date).toBe(target);
+      const request = () =>
+        new Request('http://127.0.0.1:3000/api/forecourt/operations/overview', {
+          headers: clerkHeaders(ownerToken, {}),
+        });
+      const input = { tenantId: ids.tenant, stationId: ids.station };
+
+      // With no day chosen the page shows the current day, but the submitted past day is listed.
+      const first = await getOperationsOverviewFromRequest(request(), input);
+      expect(first.waitingDays).toContainEqual({ id: submitted.dayId, date: target, waiting: 1 });
+
+      // Choosing it shows its reconciliation, waiting for review.
+      const chosen = await getOperationsOverviewFromRequest(request(), {
+        ...input,
+        businessDayId: submitted.dayId,
+      });
+      expect(chosen.selectedBusinessDay?.date).toBe(target);
+      expect(chosen.reconciliations.map((item) => [item.id, item.state])).toContainEqual([
+        submitted.reconciliationId,
+        'SUBMITTED',
+      ]);
+    });
+
+    it('submits when no attendants were set on the day at all', async () => {
+      const result = await submitOnly(6, '800', '900', null);
+      expect(result.attendants).toBe(0);
+    });
+
+    it('submits when attendants exist but none were ticked', async () => {
+      const result = await submitOnly(5, '900', '1000', []);
+      expect(result.attendants).toBe(0);
+    });
+
+    it('still records the attendants that were ticked, unchanged', async () => {
+      const result = await submitOnly(9, '700', '800', [ids.attendantMembership], ownerToken);
+      expect(result.attendants).toBe(1);
+    });
   });
 });

@@ -18,11 +18,29 @@ import {
   useWizard,
 } from '@/design-system/wizard';
 
+import { FLOOR_NOTE } from '@/platform/domain/recording-floor';
+
 import type { PastDaysData } from '../past-days';
+import { addDays, PAST_DAY_SUPERVISOR_DAYS } from '../past-day-rules';
 import { lockClosedDays, useLockVerification } from './lock-days';
 
 type Step = 'pick' | 'shift' | 'check';
-const NEWEST_SHOWN = 7;
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const monthLabel = (key: string) => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
 
 /** "Record a past day": pick a missing day, check it, then carry on in Daily Operations for that day. */
 export function PastDaysWorkspace({
@@ -36,7 +54,6 @@ export function PastDaysWorkspace({
 }) {
   const router = useRouter();
   const [date, setDate] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -56,8 +73,20 @@ export function PastDaysWorkspace({
     onCancel: () => router.push(daily()),
   });
 
-  const newestFirst = [...data.missing].reverse();
-  const shown = showAll ? newestFirst : newestFirst.slice(0, NEWEST_SHOWN);
+  // Every day the person can reach, grouped by month so 340 days stay easy to use.
+  const reachStart = data.canGoBack
+    ? data.earliestDay
+    : addDays(data.today, -PAST_DAY_SUPERVISOR_DAYS) > data.earliestDay
+      ? addDays(data.today, -PAST_DAY_SUPERVISOR_DAYS)
+      : data.earliestDay;
+  const reachDays: string[] = [];
+  for (let d = reachStart; d < data.today; d = addDays(d, 1)) reachDays.push(d);
+  const addedSet = new Set(data.addedDates);
+  const monthKeys = [...new Set(reachDays.map((d) => d.slice(0, 7)))].reverse();
+  const newestMissing = data.missing.at(-1);
+  const [monthChoice, setMonthChoice] = useState<string | null>(null);
+  const month = monthChoice ?? newestMissing?.slice(0, 7) ?? monthKeys[0] ?? '';
+  const monthDays = reachDays.filter((d) => d.startsWith(month)).reverse();
 
   async function record() {
     if (!date) return;
@@ -225,7 +254,7 @@ export function PastDaysWorkspace({
         <WizardStep
           wizard={subWizard}
           title="When did this station start?"
-          hint="Days before it cannot be recorded. Leave it empty to allow up to 90 days back."
+          hint="Days before it cannot be recorded. Leave it empty to allow days back to 01 Jan 2026. Nothing before 01 Jan 2026 can be recorded."
         >
           <label>
             Start date
@@ -236,6 +265,11 @@ export function PastDaysWorkspace({
               onChange={(event) => setGoLive(event.target.value)}
             />
           </label>
+          {goLive && goLive < '2026-01-01' ? (
+            <p className="panel-detail" role="status">
+              {FLOOR_NOTE}
+            </p>
+          ) : null}
           {goLiveNote ? (
             <p className="panel-detail" role="status">
               {goLiveNote}
@@ -330,26 +364,41 @@ export function PastDaysWorkspace({
               : 'These days have no record yet. For anything older, ask the owner.'
           }
         >
+          {data.startBeforeFloor ? <WizardNotice>{FLOOR_NOTE}</WizardNotice> : null}
+          <label>
+            Month
+            <select
+              value={month}
+              onChange={(event) => {
+                setMonthChoice(event.target.value);
+                setDate(null);
+              }}
+            >
+              {monthKeys.map((key) => (
+                <option key={key} value={key}>
+                  {monthLabel(key)}
+                </option>
+              ))}
+            </select>
+          </label>
           <WizardChoices label="Day to record">
-            {shown.map((day) => (
-              <WizardChoice
-                key={day}
-                id={`past-day-${day}`}
-                name="past-day"
-                checked={date === day}
-                onPick={() => setDate(day)}
-              >
-                {formatBusinessDate(day)}
-              </WizardChoice>
-            ))}
+            {monthDays.map((day) => {
+              const added = addedSet.has(day);
+              return (
+                <WizardChoice
+                  key={day}
+                  id={`past-day-${day}`}
+                  name="past-day"
+                  checked={date === day}
+                  disabled={added}
+                  detail={added ? 'Already added' : undefined}
+                  onPick={() => setDate(day)}
+                >
+                  {formatBusinessDate(day)}
+                </WizardChoice>
+              );
+            })}
           </WizardChoices>
-          {!showAll && newestFirst.length > NEWEST_SHOWN ? (
-            <div>
-              <Button type="button" variant="quiet" onClick={() => setShowAll(true)}>
-                Show earlier days
-              </Button>
-            </div>
-          ) : null}
           {wizard.problem ? <WizardNotice>{wizard.problem}</WizardNotice> : null}
           <WizardActions
             wizard={wizard}

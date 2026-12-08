@@ -1,4 +1,4 @@
-import { parsePositiveDecimal, suggestCode } from './guided-setup';
+import { nameAsTyped, parsePositiveDecimal } from './guided-setup';
 
 /**
  * The rules of the tank wizard (add a tank, or change one), one question per screen. Pure, so the
@@ -318,7 +318,7 @@ export function tankCommand(input: {
     commandType: 'CreateTank',
     ...shared,
     productId: input.productId,
-    code: suggestCode(answers.name, input.existingCodes),
+    code: nameAsTyped(answers.name, input.existingCodes),
   };
 }
 

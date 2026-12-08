@@ -25,10 +25,14 @@ export type StepOverview = Readonly<{
       id: string;
       shiftId: string | null;
       state: string;
+      /** Whether the opening readings are stored. Absent means unknown, treated as stored. */
+      hasReadings?: boolean;
       /** Whether this person may approve it; the server applies the same rule as the approve command. */
       youMayApprove?: boolean;
     }>
   >;
+  /** What this person may see or do beyond the shift itself. Absent means no. */
+  visibility?: Readonly<{ stationSetup?: boolean }>;
   actions: Readonly<
     Record<
       'OpenBusinessDay' | 'CloseBusinessDay' | 'StartShift' | 'CloseMeters' | 'CompleteShift',
@@ -104,12 +108,21 @@ function timeRange(start: string, end: string, timeZone: string): string {
 }
 
 /** Shifts always come from the station's schedule; the person is never asked for a time or length. */
-const NO_SCHEDULE: NextStep = {
-  stage: 0,
-  title: 'No shift schedule',
-  detail: 'Ask a manager to set up the station’s shifts.',
-  action: null,
-};
+function noSchedule(overview: StepOverview, context: StepContext): NextStep {
+  return {
+    stage: 0,
+    title: 'No shift schedule',
+    detail: 'Ask a manager to set up the station’s shifts.',
+    // Only someone who may change the station's settings is sent there.
+    action: overview.visibility?.stationSetup
+      ? {
+          kind: 'link',
+          label: 'Set up shifts',
+          href: `/settings?${new URLSearchParams({ tab: 'stations', setup: context.stationId }).toString()}`,
+        }
+      : null,
+  };
+}
 
 const WAITING = new Set(['SUBMITTED', 'PENDING_APPROVAL']);
 
@@ -118,7 +131,7 @@ const CLOSE_SHIFT_CONFIRM =
   'Close this shift? The pump readings you entered become the official meter records for the shift, and the shift is finished. This cannot be undone from here.';
 
 /**
- * "Close Shift": close the meters, then complete the shift. Closing the meters raises the shift's
+ * "Close shift": close the meters, then complete the shift. Closing the meters raises the shift's
  * version by one, so the second command expects that.
  */
 function closeShiftAction(
@@ -127,7 +140,7 @@ function closeShiftAction(
 ): Extract<StepAction, { kind: 'command' }> {
   return {
     kind: 'command',
-    label: 'Close Shift',
+    label: 'Close shift',
     commandType: 'CompleteShift',
     values: { ...shiftValues(shift), expectedVersion: shift.version + 1 },
     subjectId: shift.id,
@@ -192,7 +205,7 @@ function shiftName(name: string): string {
   return /\bshift$/i.test(trimmed) ? trimmed : `${trimmed} shift`;
 }
 
-/** The button and heading wording: "Open Night Shift". */
+/** The button and heading wording: "Open night shift". */
 function openShiftLabel(name: string): string {
   const words = shiftName(name).replace(/\b\w/g, (letter) => letter.toUpperCase());
   return `Open ${words}`;
@@ -322,7 +335,7 @@ export function nextStep(
         action: first.action,
       };
     }
-    if (first && !first.due) return NO_SCHEDULE;
+    if (first && !first.due) return noSchedule(overview, context);
     if (actions.OpenBusinessDay.canExecute) {
       // Able to open the day but not to start a shift: open it so whoever starts the shift can.
       const businessDayId = day?.id ?? newId();
@@ -441,6 +454,19 @@ export function nextStep(
   if (open) {
     const range = timeRange(open.plannedStartAt, open.plannedEndAt, timezone);
     const reconciliation = reconciliationOf(open.id);
+    if (reconciliation?.state === 'DRAFT' && reconciliation.hasReadings === false) {
+      // The shift is open, but its opening readings are not stored yet: that is still step one.
+      return {
+        stage: 0,
+        title: 'Enter the opening readings',
+        detail: 'What each pump meter shows now.',
+        action: {
+          kind: 'link',
+          label: 'Continue',
+          href: dayParams(open.id, reconciliation.id),
+        },
+      };
+    }
     if (!reconciliation || reconciliation.state === 'DRAFT') {
       return {
         stage: 1,
@@ -475,7 +501,7 @@ export function nextStep(
         detail,
         action: {
           kind: 'command',
-          label: 'Close Shift',
+          label: 'Close shift',
           commandType: 'CloseMeters',
           values: shiftValues(open),
           subjectId: open.id,
@@ -499,7 +525,7 @@ export function nextStep(
       detail: 'One more step finishes it.',
       action: {
         kind: 'command',
-        label: 'Close Shift',
+        label: 'Close shift',
         commandType: 'CompleteShift',
         values: shiftValues(meterClosed),
         subjectId: meterClosed.id,
@@ -597,7 +623,7 @@ export function nextStep(
           action: due.openNow ? openShiftAction(base, day.id, due, newId) : null,
         };
       }
-      return NO_SCHEDULE;
+      return noSchedule(overview, context);
     }
     return {
       stage: 0,
@@ -682,7 +708,7 @@ export function trailActions(
         ? closeShiftAction(open, shiftValues)
         : {
             kind: 'command',
-            label: 'Close Shift',
+            label: 'Close shift',
             commandType: 'CloseMeters',
             values: shiftValues(open),
             subjectId: open.id,
@@ -695,7 +721,7 @@ export function trailActions(
   if (meterClosed && actions.CompleteShift.canExecute) {
     none[2] = {
       kind: 'command',
-      label: 'Close Shift',
+      label: 'Close shift',
       commandType: 'CompleteShift',
       values: shiftValues(meterClosed),
       subjectId: meterClosed.id,

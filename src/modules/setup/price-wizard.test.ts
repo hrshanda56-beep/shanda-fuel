@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { ConfigurationSetupOverview } from './contracts';
 import {
   advanceBody,
+  canCancelPrice,
+  cancelPriceBody,
   checkPrice,
   currentPrice,
   outcomeSentence,
@@ -48,6 +50,34 @@ describe('finding prices', () => {
   it('finds the prices already on their way, never old or active ones', () => {
     expect(waitingPrices(overview, 'p1').map((p) => p.id)).toEqual(['b']);
     expect(waitingPrices(overview, 'p2')).toEqual([]);
+  });
+});
+
+describe('cancelling a waiting price', () => {
+  it('leaves a cancelled price out of the waiting prices', () => {
+    const overview = data([price('a', 'p1', 'CANCELLED'), price('b', 'p1', 'APPROVED')]);
+    expect(waitingPrices(overview, 'p1').map((p) => p.id)).toEqual(['b']);
+  });
+
+  it('offers cancel only to people who approve, and only before the price starts', () => {
+    const approver = { priceApprove: true };
+    const other = { priceApprove: false };
+    for (const state of ['PENDING_APPROVAL', 'APPROVED', 'PENDING_STATION_ACTIVATION']) {
+      expect(canCancelPrice(state, approver)).toBe(true);
+      expect(canCancelPrice(state, other)).toBe(false);
+    }
+    for (const state of ['DRAFT', 'BOUNDARIES_IN_PROGRESS', 'ACTIVE', 'SUPERSEDED', 'CANCELLED']) {
+      expect(canCancelPrice(state, approver)).toBe(false);
+    }
+  });
+
+  it('sends the cancel command for one price', () => {
+    expect(cancelPriceBody({ tenantId: 't', stationId: 's', priceId: 'p' })).toEqual({
+      commandType: 'CancelPriceChange',
+      tenantId: 't',
+      stationId: 's',
+      priceId: 'p',
+    });
   });
 });
 

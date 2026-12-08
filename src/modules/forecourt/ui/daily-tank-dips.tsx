@@ -7,6 +7,7 @@ import { classifyStockVariance } from '../../approvals/operations-alerts';
 import type { RecordData } from '../daily-operations-read-model';
 import { dipInstantForSheet } from '../dip-time';
 import { PumpReadout } from './pump-readout';
+import { expectedStockProblem } from './tank-expected';
 
 type Tank = RecordData['tanks'][number];
 
@@ -187,6 +188,8 @@ export function DailyTankDips({
         .map((tank) => {
           const dip = record.dips.find((entry) => entry.tankId === tank.tankId);
           const variance = record.totals.stockVariance[tank.tankId] ?? null;
+          // With no usable expected stock, the difference is meaningless, so it is not shown.
+          const stockProblem = expectedStockProblem(tank.expectedLitres, tank.unit);
           const [tone, label] =
             SIGNAL[
               classifyStockVariance(
@@ -204,17 +207,27 @@ export function DailyTankDips({
               {onlyTankId ? (
                 // One tank on its own screen: the question is already the heading, so the row is
                 // just the box and one small line.
-                <p className="tank-row-quiet">
-                  Expected{' '}
-                  {tank.expectedLitres ? formatQuantity(tank.expectedLitres, tank.unit) : '—'}
-                  {dip
-                    ? ` · Dip ${formatQuantity(dip.physicalLitres, tank.unit)}${
-                        variance !== null
-                          ? ` · Difference ${Number(variance) > 0 ? '+' : ''}${formatQuantity(variance, tank.unit)}`
-                          : ''
-                      } · ${tank.toleranceLitres === null ? 'No allowed difference set' : label}`
-                    : ''}
-                </p>
+                <>
+                  {stockProblem ? (
+                    <p className="field-error" role="alert">
+                      {stockProblem}
+                    </p>
+                  ) : null}
+                  <p className="tank-row-quiet">
+                    {stockProblem
+                      ? dip
+                        ? `Dip ${formatQuantity(dip.physicalLitres, tank.unit)}`
+                        : ''
+                      : `Expected ${tank.expectedLitres ? formatQuantity(tank.expectedLitres, tank.unit) : '—'}`}
+                    {dip && !stockProblem
+                      ? ` · Dip ${formatQuantity(dip.physicalLitres, tank.unit)}${
+                          variance !== null
+                            ? ` · Difference ${Number(variance) > 0 ? '+' : ''}${formatQuantity(variance, tank.unit)}`
+                            : ''
+                        } · ${tank.toleranceLitres === null ? 'No allowed difference set' : label}`
+                      : ''}
+                  </p>
+                </>
               ) : null}
               {onlyTankId ? null : (
                 <header className="pump-row-head">
@@ -228,36 +241,48 @@ export function DailyTankDips({
               )}
               {onlyTankId ? null : (
                 <div className="tank-row-readings">
-                  <PumpReadout
-                    label="Expected"
-                    value={
-                      tank.expectedLitres ? formatQuantity(tank.expectedLitres, tank.unit) : '—'
-                    }
-                  />
+                  {stockProblem ? (
+                    <p className="field-error" role="alert">
+                      {stockProblem}
+                    </p>
+                  ) : (
+                    <PumpReadout
+                      label="Expected"
+                      value={
+                        tank.expectedLitres ? formatQuantity(tank.expectedLitres, tank.unit) : '—'
+                      }
+                    />
+                  )}
                   {dip ? (
                     <>
                       <PumpReadout
                         label="Dip on this sheet"
                         value={formatQuantity(dip.physicalLitres, tank.unit)}
                       />
-                      <PumpReadout
-                        label="Difference"
-                        value={
-                          variance !== null
-                            ? `${Number(variance) > 0 ? '+' : ''}${formatQuantity(variance, tank.unit)}`
-                            : '—'
-                        }
-                        result
-                      />
-                      <PumpReadout
-                        label="Result"
-                        value={
-                          <span className="tank-result" data-tone={tone}>
-                            {tank.toleranceLitres === null ? 'No allowed difference set' : label}
-                          </span>
-                        }
-                        result
-                      />
+                      {stockProblem ? null : (
+                        <>
+                          <PumpReadout
+                            label="Difference"
+                            value={
+                              variance !== null
+                                ? `${Number(variance) > 0 ? '+' : ''}${formatQuantity(variance, tank.unit)}`
+                                : '—'
+                            }
+                            result
+                          />
+                          <PumpReadout
+                            label="Result"
+                            value={
+                              <span className="tank-result" data-tone={tone}>
+                                {tank.toleranceLitres === null
+                                  ? 'No allowed difference set'
+                                  : label}
+                              </span>
+                            }
+                            result
+                          />
+                        </>
+                      )}
                     </>
                   ) : null}
                 </div>

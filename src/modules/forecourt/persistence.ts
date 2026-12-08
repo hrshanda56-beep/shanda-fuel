@@ -181,7 +181,8 @@ export const databaseAuditPort: ForecourtAuditPort = {
       actorId: event.actorId,
       eventCode: event.eventCode,
       requestId: event.requestId,
-      occurredAt: new Date(event.occurredAt),
+      // The column is a plain timestamp: cast so the true instant is stored, not the UTC clock reading.
+      occurredAt: sql`${event.occurredAt}::timestamptz`,
       details: event.details,
       keyId: event.keyId,
       algorithm: event.algorithm,
