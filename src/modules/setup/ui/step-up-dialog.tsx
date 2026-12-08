@@ -1,8 +1,9 @@
 'use client';
 
-import { useReverification } from '@clerk/nextjs';
+import { useClerk, useReverification } from '@clerk/nextjs';
 import { useRef, useState } from 'react';
 
+import { clientStepUpFallbackAllowed } from '@/platform/auth/dev-bypass';
 import { Modal } from '@/design-system/modal';
 import { Button } from '@/design-system/primitives';
 
@@ -95,6 +96,10 @@ function ReverificationAttempt({
 }) {
   const [busy, setBusy] = useState(false);
   const submitted = useRef(false);
+  // When Clerk's script cannot load (local development without working Clerk keys), the Clerk
+  // check cannot open. The server still decides: it accepts the check on its own only where it is
+  // allowed to (a local database with the local sign-in), and refuses everywhere else.
+  const clerk = useClerk();
 
   const reverify = useReverification(async () => {
     const response = await fetch('/api/auth/step-up', {
@@ -116,7 +121,22 @@ function ReverificationAttempt({
     setBusy(true);
     onStarted();
     try {
-      await reverify();
+      if (
+        clientStepUpFallbackAllowed({
+          clerkLoaded: clerk.loaded,
+          hostname: typeof window === 'undefined' ? '' : window.location.hostname,
+          nodeEnv: process.env.NODE_ENV,
+        })
+      ) {
+        const response = await fetch('/api/auth/step-up', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ tenantId, action: 'PRIVILEGED_OPERATION' }),
+        });
+        if (!response.ok) throw new Error('The check did not pass.');
+      } else {
+        await reverify();
+      }
       onVerified();
     } catch {
       onFailed();

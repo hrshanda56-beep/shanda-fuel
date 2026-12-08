@@ -29,6 +29,54 @@ export function isLocalDevBypassEnabled(env: NodeJS.ProcessEnv = process.env): b
   return true;
 }
 
+/** True only for `localhost`, `127.0.0.1` and `[::1]` (a port, if given, is ignored). */
+export function isLoopbackHostname(host: string | null | undefined): boolean {
+  if (!host) return false;
+  try {
+    const name = new URL(`http://${host.trim()}`).hostname.toLowerCase();
+    return name === 'localhost' || name === '127.0.0.1' || name === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the server may accept a step-up without a Clerk check. Beyond the environment guards of
+ * `isLocalDevBypassEnabled`, the request itself must have come to a loopback address: the URL, the
+ * Host header and any forwarded host must all be loopback, so a LAN address or a tunnel never
+ * qualifies.
+ */
+export function isLocalStepUpFallbackAllowed(
+  request: { url: string; headers: { get(name: string): string | null } },
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (!isLocalDevBypassEnabled(env)) return false;
+  let urlHost: string;
+  try {
+    urlHost = new URL(request.url).hostname;
+  } catch {
+    return false;
+  }
+  if (!isLoopbackHostname(urlHost)) return false;
+  if (!isLoopbackHostname(request.headers.get('host'))) return false;
+  const forwarded = request.headers.get('x-forwarded-host');
+  return forwarded === null || isLoopbackHostname(forwarded.split(',')[0]);
+}
+
+/**
+ * Browser side: whether a screen may skip Clerk's own check and ask the server directly. Needs a
+ * non-production build (Next replaces `process.env.NODE_ENV` at build time, so a production bundle
+ * drops this branch), a loopback page address and a Clerk script that did not load. The server
+ * decides regardless: this only stops the browser from trying where it can never be accepted.
+ */
+export function clientStepUpFallbackAllowed(input: {
+  clerkLoaded: boolean;
+  hostname: string;
+  nodeEnv: string | undefined;
+}): boolean {
+  return !input.clerkLoaded && input.nodeEnv !== 'production' && isLoopbackHostname(input.hostname);
+}
+
 export type DevBypassUser = { label: string; providerUserId: string };
 
 /** `DEV_AUTH_BYPASS_USERS="Local Owner:user_abc,Local Finance:user_def"` */

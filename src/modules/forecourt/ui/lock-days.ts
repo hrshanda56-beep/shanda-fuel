@@ -1,9 +1,11 @@
 'use client';
 
-import { useReverification } from '@clerk/nextjs';
+import { clientStepUpFallbackAllowed } from '@/platform/auth/dev-bypass';
+import { useClerk, useReverification } from '@clerk/nextjs';
 
 /** The "confirm it's you" check the day lock needs. One check covers every lock that follows. */
 export function useLockVerification() {
+  const clerk = useClerk();
   const clerkAwareStepUp = useReverification(
     async (input: { tenantId: string; action: 'LOCK_BUSINESS_DAY' }) => {
       const response = await fetch('/api/auth/step-up', {
@@ -25,7 +27,20 @@ export function useLockVerification() {
   );
 
   return async (tenantId: string) => {
-    const result = await clerkAwareStepUp({ tenantId, action: 'LOCK_BUSINESS_DAY' });
+    // Clerk's script not loaded (local work without working Clerk keys): ask the server directly.
+    // It only accepts that where its own local-development guards hold.
+    const useLocalFallback = clientStepUpFallbackAllowed({
+      clerkLoaded: clerk.loaded,
+      hostname: typeof window === 'undefined' ? '' : window.location.hostname,
+      nodeEnv: process.env.NODE_ENV,
+    });
+    const result = !useLocalFallback
+      ? await clerkAwareStepUp({ tenantId, action: 'LOCK_BUSINESS_DAY' })
+      : await fetch('/api/auth/step-up', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ tenantId, action: 'LOCK_BUSINESS_DAY' }),
+        }).then((r) => (r.ok ? (r.json() as Promise<{ status?: string }>) : null));
     if (result?.status !== 'active') {
       throw new Error('Identity verification was not completed. No change was posted.');
     }
