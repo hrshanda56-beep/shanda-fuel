@@ -150,6 +150,25 @@ describe('server observability', () => {
     expect(JSON.stringify(record)).not.toContain('private-token');
   });
 
+  it('records where an unexpected error was raised, never its message or values', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = new Error('amount=2 token=private-token');
+    failure.stack = [
+      'Error: amount=2 token=private-token',
+      '    at saveExpenses (/var/task/.next/server/chunks/1234.js:12:3456)',
+      '    at async runCommand (file:///var/task/.next/server/app/route.js:7:8)',
+    ].join('\n');
+    apiErrorResponse(request({ 'x-request-id': validRequestId }), failure, {});
+    expect(error).toHaveBeenCalledTimes(1);
+    const record = JSON.parse(String(error.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(record.errorOrigin).toBe(
+      'at saveExpenses (1234.js:12:3456) | at async runCommand (route.js:7:8)',
+    );
+    expect(JSON.stringify(record)).not.toContain('private-token');
+    expect(JSON.stringify(record)).not.toContain('amount=2');
+    expect(JSON.stringify(record)).not.toContain('/var/task');
+  });
+
   it('logs forbidden and unauthenticated failures at WARN while keeping validation quiet', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);

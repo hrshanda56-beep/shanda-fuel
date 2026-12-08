@@ -156,6 +156,26 @@ export function sqlState(error: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * Where in the code an unexpected error was raised: the first few stack frames, as function and
+ * file:line only. The first line of a stack holds the error message, so it is never included, and
+ * absolute paths are cut down to the file name. No message, value or request content is logged.
+ */
+export function errorOrigin(error: unknown): string | undefined {
+  if (!(error instanceof Error) || typeof error.stack !== 'string') return undefined;
+  const frames = error.stack
+    .split('\n')
+    .filter((line) => /^\s+at\s/.test(line))
+    .slice(0, 4)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/\(?(?:file:\/\/)?[^()\s]*[\\/]([^\\/()\s]+:\d+:\d+)\)?$/, '($1)')
+        .slice(0, 120),
+    );
+  return frames.length > 0 ? frames.join(' | ') : undefined;
+}
+
 function shouldLogHandledError(error: unknown): boolean {
   const classification = classifyError(error);
   return (
@@ -191,6 +211,9 @@ export function observeError(request: Request, error: unknown, event = 'http.req
     errorType: errorType(error),
     errorClassification: classifyError(error),
     ...(sqlState(error) ? { sqlState: sqlState(error) } : {}),
+    ...(classifyError(error) === 'unexpected' && errorOrigin(error)
+      ? { errorOrigin: errorOrigin(error) }
+      : {}),
     ...(error instanceof AppError
       ? { status: error.httpStatus, statusClass: classifyStatus(error.httpStatus) }
       : {}),
