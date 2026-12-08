@@ -114,7 +114,7 @@ it('renders the styled section disclosure without a native select', () => {
   }
 });
 
-it('lists authorized stations in all-stations mode and narrows selected details', () => {
+it('lists every authorized station, whether or not one is selected', () => {
   const station = { id: 'a', name: 'Alpha', code: 'AL', timezone: 'Africa/Harare' };
   const other = { ...station, id: 'b', name: 'Beta' };
   const context = {
@@ -130,8 +130,9 @@ it('lists authorized stations in all-stations mode and narrows selected details'
   const selected = renderToStaticMarkup(
     createElement(SettingsStations, { context: { ...context, selectedStation: station } }),
   );
+  // A selected station never hides the others: a station just added must always be found here.
   expect(selected).toContain('Alpha');
-  expect(selected).not.toContain('Beta');
+  expect(selected).toContain('Beta');
   const empty = renderToStaticMarkup(
     createElement(SettingsStations, { context: { ...context, stations: [] } }),
   );

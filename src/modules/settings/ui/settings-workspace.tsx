@@ -172,7 +172,7 @@ export function SettingsStations({
   /** Opens the guided setup for one station. Left out when the person cannot set stations up. */
   onSetup?: (stationId: string) => void;
 }) {
-  const stations = context.selectedStation ? [context.selectedStation] : (context.stations ?? []);
+  const stations = context.stations ?? [];
   const canEdit = Boolean(canManage && tenantId);
   return (
     <SectionCard
@@ -339,7 +339,7 @@ export function SettingsWorkspace({
   const shown = active.value;
   const { selectedStation, legalEntities } = view.context;
   const canSetUp = Boolean(view.access?.canViewReadiness);
-  const stations = selectedStation ? [selectedStation] : (view.context.stations ?? []);
+  const stations = view.context.stations ?? [];
   const setupStation = canSetUp ? stations.find((item) => item.id === setupStationId) : undefined;
 
   // The section lives in the address, so a refresh or a shared link returns to it.

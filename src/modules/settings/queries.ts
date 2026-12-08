@@ -145,17 +145,17 @@ export function buildSettingsView(
         id: legalEntity.id,
         name: legalEntity.name,
       })),
-      stations: organisation.legalEntities
-        .filter((entity) => !current.legalEntityId || entity.id === current.legalEntityId)
-        .flatMap((entity) =>
-          entity.stations.map((station) => ({
-            id: station.id,
-            name: station.name,
-            code: station.code,
-            timezone: station.timezone,
-            ...(station.status ? { status: station.status } : {}),
-          })),
-        ),
+      // Every station this person may see, in every company: the Stations section is the place
+      // to find a station, so a new one must show here whichever company or station is selected.
+      stations: organisation.legalEntities.flatMap((entity) =>
+        entity.stations.map((station) => ({
+          id: station.id,
+          name: station.name,
+          code: station.code,
+          timezone: station.timezone,
+          ...(station.status ? { status: station.status } : {}),
+        })),
+      ),
       selectedStation: buildStation(
         resolution.available,
         organisation.id,

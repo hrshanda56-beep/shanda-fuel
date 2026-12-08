@@ -382,7 +382,7 @@
     "src/modules/sales/ui/sales-form.tsx": "4475721b9eae8a3905b4ed767f179fdcc8449b5998dc3523e7c51e335591d5d1",
     "src/modules/settings/ui/document-details-edit.tsx": "43d5266112a742dfe3e92cc35df9319f5368b689d0a3724d6dbd7f65593557c0",
     "src/modules/settings/ui/settings-workspace.module.css": "ff7913f9c4cf48de967e2799529607789ebd8a8afbe7cd76323e6f1f03e18063",
-    "src/modules/settings/ui/settings-workspace.tsx": "31f88f3063b0b00e33202baf4775638a15b0932470ed3c5baa2e295f2d11a52a",
+    "src/modules/settings/ui/settings-workspace.tsx": "b455ca621348707475ad3e2b94e9f79c98d87834dfe151b2b4364ecdf3425e86",
     "src/modules/settings/ui/sign-out-button.tsx": "455f864b68cc1f8c4faac44e38a8627c9527f21d6836568f01fc07a7f40e49e0",
     "src/modules/settings/ui/staff-access-wizard.tsx": "c77de9ec2dad42e8fedb45e1e1da901139dca5806a375c6243f08a801f977ac3",
     "src/modules/settings/ui/staff-filter.ts": "c769ff7e7bcecfb9d8bf8552acd60847cbe8b30675f5dbff3402aa3ba4205b64",
