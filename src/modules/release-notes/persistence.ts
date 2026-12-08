@@ -834,6 +834,17 @@ export async function issueReleaseNoteInTransaction(
     throw new AppError('INVARIANT_VIOLATION', 'This release note has already been issued');
   }
   assertVersion(current.version, input.expectedVersion, 'The draft');
+  const noSOrd = await tx.execute<{ missing: number }>(sql`
+    select count(*)::int as missing from app.release_note_lines
+    where tenant_id = ${ctx.tenantId} and document_id = ${current.id} and revision = ${current.revision}
+      and btrim(s_ord_number) = ''
+  `);
+  if (Number(noSOrd[0]?.missing ?? 0) > 0) {
+    throw new AppError(
+      'INVARIANT_VIOLATION',
+      'Add the S-ORD number on every product before issuing this release note.',
+    );
+  }
   const choice = {
     signMode: current.sign_mode,
     signatoryId: current.signatory_id,

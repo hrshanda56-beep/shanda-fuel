@@ -91,7 +91,11 @@ describe('release note commands', () => {
     expect(saveReleaseNoteDraftSchema.safeParse(lines({ quantity: 30000 })).success).toBe(false);
     expect(saveReleaseNoteDraftSchema.safeParse(lines({ quantity: '0' })).success).toBe(false);
     expect(saveReleaseNoteDraftSchema.safeParse(lines({ quantity: '1.2345' })).success).toBe(false);
-    expect(saveReleaseNoteDraftSchema.safeParse(lines({ sOrdNumber: '  ' })).success).toBe(false);
+    // A draft may leave the S-ORD number blank; issuing needs it (checked in persistence and the database).
+    expect(saveReleaseNoteDraftSchema.safeParse(lines({ sOrdNumber: '  ' })).success).toBe(true);
+    expect(
+      saveReleaseNoteDraftSchema.safeParse(lines({ sOrdNumber: 'x'.repeat(41) })).success,
+    ).toBe(false);
   });
 
   it('needs at least one line and no more than the limit', () => {
