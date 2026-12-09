@@ -1,10 +1,11 @@
 'use client';
 
+import { DiscardScope, useDiscardGuard } from '@/design-system/discard-guard';
 import { phoneError } from '@/platform/validation/phone';
 import { Fragment, useState } from 'react';
 import { Checkbox, Select } from '@/design-system/forms';
 import { InfoTip } from '@/design-system/info-tip';
-import { Button, ErrorState, Field, NumericInput } from '@/design-system/primitives';
+import { Button, ErrorState, Field, FieldError, NumericInput } from '@/design-system/primitives';
 import {
   WIZARD_REVIEW_HINT,
   WizardActions,
@@ -237,10 +238,12 @@ export function NoteEditor({
     'notes',
     'review',
   ];
+  // Leaving from the first question asks before throwing away what was typed.
+  const discard = useDiscardGuard();
   const wizard = useWizard<NoteStep>({
     start: existing ? 'review' : 'depot',
     sequence,
-    onCancel,
+    onCancel: discard.guard(onCancel),
   });
   const { step, errors, index } = wizard;
   const line = lines[index] ?? lines[0]!;
@@ -472,704 +475,704 @@ export function NoteEditor({
   }
 
   return (
-    <WizardCard wide={step === 'review'}>
-      <form
-        className="form-stack"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          next();
-        }}
-      >
-        {step === 'depot' ? (
-          <WizardStep
-            wizard={wizard}
-            title="Which depot is the fuel released to?"
-            hint={
-              existing
-                ? undefined
-                : depots.length
-                  ? 'Pick a saved depot, or choose Other and type it. You can save a draft and finish it later.'
-                  : 'Choose Other and type the depot name. You can save a draft and finish it later.'
-            }
-          >
-            <WizardChoices label="Depot">
-              {depots.map((d) => (
+    <DiscardScope discard={discard}>
+      <WizardCard wide={step === 'review'}>
+        <form
+          className="form-stack"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            next();
+          }}
+        >
+          {step === 'depot' ? (
+            <WizardStep
+              wizard={wizard}
+              title="Which depot is the fuel released to?"
+              hint={
+                existing
+                  ? undefined
+                  : depots.length
+                    ? 'Pick a saved depot, or choose Other and type it. You can save a draft and finish it later.'
+                    : 'Choose Other and type the depot name. You can save a draft and finish it later.'
+              }
+            >
+              <WizardChoices label="Depot">
+                {depots.map((d) => (
+                  <WizardChoice
+                    key={d.depotId}
+                    id={`rn-depot-${d.depotId}`}
+                    name="rn-depot"
+                    checked={depotId === d.depotId}
+                    onPick={() => setDepotId(d.depotId)}
+                  >
+                    {d.name}
+                  </WizardChoice>
+                ))}
                 <WizardChoice
-                  key={d.depotId}
-                  id={`rn-depot-${d.depotId}`}
+                  id="rn-depot-new"
                   name="rn-depot"
-                  checked={depotId === d.depotId}
-                  onPick={() => setDepotId(d.depotId)}
+                  checked={depotIsNew}
+                  onPick={() => setDepotId(NEW_VALUE)}
                 >
-                  {d.name}
+                  Other
                 </WizardChoice>
-              ))}
-              <WizardChoice
-                id="rn-depot-new"
-                name="rn-depot"
-                checked={depotIsNew}
-                onPick={() => setDepotId(NEW_VALUE)}
-              >
-                Other
-              </WizardChoice>
-            </WizardChoices>
-            {errors['rn-depot-choice'] ? (
-              <ErrorState title="Choose a depot" message={errors['rn-depot-choice']} />
-            ) : null}
-            {actions}
-          </WizardStep>
-        ) : null}
+              </WizardChoices>
+              <FieldError id="rn-depot-choice-error" error={errors['rn-depot-choice']} />
+              {actions}
+            </WizardStep>
+          ) : null}
 
-        {step === 'newDepot' ? (
-          <WizardStep wizard={wizard} title="What is the depot called?">
-            <Field id="rn-depot" label="Depot" required error={errors['rn-depot']}>
-              <input
-                id="rn-depot"
-                value={depotName}
-                onChange={(e) => setDepotName(e.target.value)}
-                maxLength={200}
-                autoComplete="off"
-              />
-            </Field>
-            <Checkbox
-              label="Save this depot so it can be picked next time"
-              checked={rememberDepot}
-              onChange={(e) => setRememberDepot(e.target.checked)}
-            />
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'attention' ? (
-          <WizardStep
-            wizard={wizard}
-            title="Who is the note addressed to?"
-            hint="Printed as the Attention line under the depot."
-          >
-            <WizardChoices label="Attention">
-              <WizardChoice
-                id="rn-attn-default"
-                name="rn-attn-choice"
-                checked={!attentionOther}
-                onPick={() => setAttentionOther(false)}
-              >
-                {defaultAttention}
-              </WizardChoice>
-              <WizardChoice
-                id="rn-attn-other"
-                name="rn-attn-choice"
-                checked={attentionOther}
-                onPick={() => setAttentionOther(true)}
-              >
-                Other
-              </WizardChoice>
-            </WizardChoices>
-            {attentionOther ? (
-              <Field
-                id="rn-attn"
-                label="Who is it addressed to?"
-                required
-                error={errors['rn-attn']}
-              >
+          {step === 'newDepot' ? (
+            <WizardStep wizard={wizard} title="What is the depot called?">
+              <Field id="rn-depot" label="Depot" required error={errors['rn-depot']}>
                 <input
-                  id="rn-attn"
-                  value={attentionText}
-                  onChange={(e) => setAttentionText(e.target.value)}
+                  id="rn-depot"
+                  value={depotName}
+                  onChange={(e) => setDepotName(e.target.value)}
                   maxLength={200}
                   autoComplete="off"
                 />
               </Field>
-            ) : null}
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'date' ? (
-          <WizardStep wizard={wizard} title="What is the date of this note?">
-            <WizardPair>
-              <Field id="rn-date" label="Date" required error={errors['rn-date']}>
-                <input
-                  id="rn-date"
-                  type="date"
-                  value={issueDate}
-                  onChange={(e) => setIssueDate(e.target.value)}
-                />
-              </Field>
-              <Field id="rn-valid" label="Valid until" optional error={errors['rn-valid']}>
-                <input
-                  id="rn-valid"
-                  type="date"
-                  value={validUntil}
-                  onChange={(e) => setValidUntil(e.target.value)}
-                />
-              </Field>
-            </WizardPair>
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'truck' ? (
-          <WizardStep
-            wizard={wizard}
-            title="Which truck is collecting?"
-            hint={trucks.length ? 'Pick a saved truck, or add a new one.' : undefined}
-          >
-            <WizardChoices label="Truck">
-              {trucks.map((t) => (
-                <WizardChoice
-                  key={t.truckId}
-                  id={`rn-truck-${t.truckId}`}
-                  name="rn-truck"
-                  checked={truckId === t.truckId}
-                  onPick={() => setTruckId(t.truckId)}
-                  detail={[t.trailerReg ? `Trailer ${t.trailerReg}` : '', t.transporterName ?? '']
-                    .filter(Boolean)
-                    .join(' · ')}
-                >
-                  {t.truckReg}
-                </WizardChoice>
-              ))}
-              <WizardChoice
-                id="rn-truck-new"
-                name="rn-truck"
-                checked={truckIsNew}
-                onPick={() => setTruckId(NEW_VALUE)}
-              >
-                A truck that is not saved yet
-              </WizardChoice>
-            </WizardChoices>
-            {errors['rn-truck-choice'] ? (
-              <ErrorState title="Choose a truck" message={errors['rn-truck-choice']} />
-            ) : null}
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'newTruck' ? (
-          <WizardStep wizard={wizard} title="What are the truck details?">
-            <Field
-              id="rn-truck-reg"
-              label="Truck registration"
-              required
-              error={errors['rn-truck-reg']}
-            >
-              <input
-                id="rn-truck-reg"
-                value={truckReg}
-                onChange={(e) => setTruckReg(e.target.value)}
-                maxLength={30}
-                autoComplete="off"
+              <Checkbox
+                label="Save this depot so it can be picked next time"
+                checked={rememberDepot}
+                onChange={(e) => setRememberDepot(e.target.checked)}
               />
-            </Field>
-            <WizardPair>
-              <Field id="rn-trailer" label="Trailer registration" optional>
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'attention' ? (
+            <WizardStep
+              wizard={wizard}
+              title="Who is the note addressed to?"
+              hint="Printed as the Attention line under the depot."
+            >
+              <WizardChoices label="Attention">
+                <WizardChoice
+                  id="rn-attn-default"
+                  name="rn-attn-choice"
+                  checked={!attentionOther}
+                  onPick={() => setAttentionOther(false)}
+                >
+                  {defaultAttention}
+                </WizardChoice>
+                <WizardChoice
+                  id="rn-attn-other"
+                  name="rn-attn-choice"
+                  checked={attentionOther}
+                  onPick={() => setAttentionOther(true)}
+                >
+                  Other
+                </WizardChoice>
+              </WizardChoices>
+              {attentionOther ? (
+                <Field
+                  id="rn-attn"
+                  label="Who is it addressed to?"
+                  required
+                  error={errors['rn-attn']}
+                >
+                  <input
+                    id="rn-attn"
+                    value={attentionText}
+                    onChange={(e) => setAttentionText(e.target.value)}
+                    maxLength={200}
+                    autoComplete="off"
+                  />
+                </Field>
+              ) : null}
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'date' ? (
+            <WizardStep wizard={wizard} title="What is the date of this note?">
+              <WizardPair>
+                <Field id="rn-date" label="Date" required error={errors['rn-date']}>
+                  <input
+                    id="rn-date"
+                    type="date"
+                    value={issueDate}
+                    onChange={(e) => setIssueDate(e.target.value)}
+                  />
+                </Field>
+                <Field id="rn-valid" label="Valid until" optional error={errors['rn-valid']}>
+                  <input
+                    id="rn-valid"
+                    type="date"
+                    value={validUntil}
+                    onChange={(e) => setValidUntil(e.target.value)}
+                  />
+                </Field>
+              </WizardPair>
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'truck' ? (
+            <WizardStep
+              wizard={wizard}
+              title="Which truck is collecting?"
+              hint={trucks.length ? 'Pick a saved truck, or add a new one.' : undefined}
+            >
+              <WizardChoices label="Truck">
+                {trucks.map((t) => (
+                  <WizardChoice
+                    key={t.truckId}
+                    id={`rn-truck-${t.truckId}`}
+                    name="rn-truck"
+                    checked={truckId === t.truckId}
+                    onPick={() => setTruckId(t.truckId)}
+                    detail={[t.trailerReg ? `Trailer ${t.trailerReg}` : '', t.transporterName ?? '']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  >
+                    {t.truckReg}
+                  </WizardChoice>
+                ))}
+                <WizardChoice
+                  id="rn-truck-new"
+                  name="rn-truck"
+                  checked={truckIsNew}
+                  onPick={() => setTruckId(NEW_VALUE)}
+                >
+                  A truck that is not saved yet
+                </WizardChoice>
+              </WizardChoices>
+              <FieldError id="rn-truck-choice-error" error={errors['rn-truck-choice']} />
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'newTruck' ? (
+            <WizardStep wizard={wizard} title="What are the truck details?">
+              <Field
+                id="rn-truck-reg"
+                label="Truck registration"
+                required
+                error={errors['rn-truck-reg']}
+              >
                 <input
-                  id="rn-trailer"
-                  value={trailerReg}
-                  onChange={(e) => setTrailerReg(e.target.value)}
+                  id="rn-truck-reg"
+                  value={truckReg}
+                  onChange={(e) => setTruckReg(e.target.value)}
                   maxLength={30}
                   autoComplete="off"
                 />
               </Field>
-              <Field id="rn-transporter" label="Transporter" optional>
+              <WizardPair>
+                <Field id="rn-trailer" label="Trailer registration" optional>
+                  <input
+                    id="rn-trailer"
+                    value={trailerReg}
+                    onChange={(e) => setTrailerReg(e.target.value)}
+                    maxLength={30}
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field id="rn-transporter" label="Transporter" optional>
+                  <input
+                    id="rn-transporter"
+                    value={transporter}
+                    onChange={(e) => setTransporter(e.target.value)}
+                    maxLength={120}
+                    autoComplete="off"
+                  />
+                </Field>
+              </WizardPair>
+              <Checkbox
+                label="Save this truck so it can be picked next time"
+                checked={rememberTruck}
+                onChange={(e) => setRememberTruck(e.target.checked)}
+              />
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'driver' ? (
+            <WizardStep
+              wizard={wizard}
+              title="Who is driving?"
+              hint={drivers.length ? 'Pick a saved driver, or add a new one.' : undefined}
+            >
+              <WizardChoices label="Driver">
+                {drivers.map((d) => (
+                  <WizardChoice
+                    key={d.driverId}
+                    id={`rn-driver-${d.driverId}`}
+                    name="rn-driver"
+                    checked={driverId === d.driverId}
+                    onPick={() => setDriverId(d.driverId)}
+                    detail={d.idNumber ?? ''}
+                  >
+                    {d.fullName}
+                  </WizardChoice>
+                ))}
+                <WizardChoice
+                  id="rn-driver-new"
+                  name="rn-driver"
+                  checked={driverIsNew}
+                  onPick={() => setDriverId(NEW_VALUE)}
+                >
+                  A driver that is not saved yet
+                </WizardChoice>
+              </WizardChoices>
+              <FieldError id="rn-driver-choice-error" error={errors['rn-driver-choice']} />
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'newDriver' ? (
+            <WizardStep wizard={wizard} title="What are the driver’s details?">
+              <Field
+                id="rn-driver-name"
+                label="Driver name"
+                required
+                error={errors['rn-driver-name']}
+              >
                 <input
-                  id="rn-transporter"
-                  value={transporter}
-                  onChange={(e) => setTransporter(e.target.value)}
+                  id="rn-driver-name"
+                  value={driverName}
+                  onChange={(e) => setDriverName(e.target.value)}
                   maxLength={120}
                   autoComplete="off"
                 />
               </Field>
-            </WizardPair>
-            <Checkbox
-              label="Save this truck so it can be picked next time"
-              checked={rememberTruck}
-              onChange={(e) => setRememberTruck(e.target.checked)}
-            />
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'driver' ? (
-          <WizardStep
-            wizard={wizard}
-            title="Who is driving?"
-            hint={drivers.length ? 'Pick a saved driver, or add a new one.' : undefined}
-          >
-            <WizardChoices label="Driver">
-              {drivers.map((d) => (
-                <WizardChoice
-                  key={d.driverId}
-                  id={`rn-driver-${d.driverId}`}
-                  name="rn-driver"
-                  checked={driverId === d.driverId}
-                  onPick={() => setDriverId(d.driverId)}
-                  detail={d.idNumber ?? ''}
-                >
-                  {d.fullName}
-                </WizardChoice>
-              ))}
-              <WizardChoice
-                id="rn-driver-new"
-                name="rn-driver"
-                checked={driverIsNew}
-                onPick={() => setDriverId(NEW_VALUE)}
-              >
-                A driver that is not saved yet
-              </WizardChoice>
-            </WizardChoices>
-            {errors['rn-driver-choice'] ? (
-              <ErrorState title="Choose a driver" message={errors['rn-driver-choice']} />
-            ) : null}
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'newDriver' ? (
-          <WizardStep wizard={wizard} title="What are the driver’s details?">
-            <Field
-              id="rn-driver-name"
-              label="Driver name"
-              required
-              error={errors['rn-driver-name']}
-            >
-              <input
-                id="rn-driver-name"
-                value={driverName}
-                onChange={(e) => setDriverName(e.target.value)}
-                maxLength={120}
-                autoComplete="off"
-              />
-            </Field>
-            <WizardPair>
-              <Field id="rn-driver-id" label="ID number" optional>
-                <input
-                  id="rn-driver-id"
-                  value={driverIdNumber}
-                  onChange={(e) => setDriverIdNumber(e.target.value)}
-                  maxLength={40}
-                  autoComplete="off"
-                />
-              </Field>
-              <Field id="rn-driver-phone" label="Phone" error={errors['rn-driver-phone']} optional>
-                <input
+              <WizardPair>
+                <Field id="rn-driver-id" label="ID number" optional>
+                  <input
+                    id="rn-driver-id"
+                    value={driverIdNumber}
+                    onChange={(e) => setDriverIdNumber(e.target.value)}
+                    maxLength={40}
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field
                   id="rn-driver-phone"
-                  type="tel"
-                  value={driverPhone}
-                  onChange={(e) => setDriverPhone(e.target.value)}
+                  label="Phone"
+                  error={errors['rn-driver-phone']}
+                  optional
+                >
+                  <input
+                    id="rn-driver-phone"
+                    type="tel"
+                    value={driverPhone}
+                    onChange={(e) => setDriverPhone(e.target.value)}
+                    maxLength={40}
+                    autoComplete="off"
+                  />
+                </Field>
+              </WizardPair>
+              <Checkbox
+                label="Save this driver so they can be picked next time"
+                checked={rememberDriver}
+                onChange={(e) => setRememberDriver(e.target.checked)}
+              />
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'product' ? (
+            <WizardStep wizard={wizard} title={`Which fuel is being released?${lineLabel}`}>
+              {fuels.length > 0 ? (
+                <Field id="rn-product" label="Product" required error={errors['rn-product']}>
+                  <Select
+                    id="rn-product"
+                    value={line.productId || (line.description ? FUEL_OTHER : '')}
+                    onChange={(e) => pickFuel(e.target.value)}
+                    placeholder="Choose the product"
+                    options={[
+                      ...fuels.map((f) => ({ value: f.productId, label: f.name })),
+                      { value: FUEL_OTHER, label: 'Another product (type it)' },
+                    ]}
+                  />
+                </Field>
+              ) : null}
+              {fuels.length === 0 || (!line.productId && line.description !== '') ? (
+                <Field
+                  id={fuels.length === 0 ? 'rn-product' : 'rn-product-name'}
+                  label="Product name"
+                  required
+                  error={fuels.length === 0 ? errors['rn-product'] : undefined}
+                >
+                  <input
+                    id={fuels.length === 0 ? 'rn-product' : 'rn-product-name'}
+                    value={line.description}
+                    onChange={(e) => setLine(line.key, { description: e.target.value })}
+                    maxLength={300}
+                    autoComplete="off"
+                  />
+                </Field>
+              ) : null}
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'sord' ? (
+            <WizardStep
+              wizard={wizard}
+              title={`What is the S-ORD number for ${line.description || 'this product'}?`}
+              hint="Not known yet? Leave it empty and save a draft. Add it before you issue the note."
+            >
+              <Field id="rn-sord" label="S-ORD number" optional error={errors['rn-sord']}>
+                <input
+                  id="rn-sord"
+                  value={line.sOrdNumber}
+                  onChange={(e) => setLine(line.key, { sOrdNumber: e.target.value })}
                   maxLength={40}
                   autoComplete="off"
                 />
               </Field>
-            </WizardPair>
-            <Checkbox
-              label="Save this driver so they can be picked next time"
-              checked={rememberDriver}
-              onChange={(e) => setRememberDriver(e.target.checked)}
-            />
-            {actions}
-          </WizardStep>
-        ) : null}
+              {actions}
+            </WizardStep>
+          ) : null}
 
-        {step === 'product' ? (
-          <WizardStep wizard={wizard} title={`Which fuel is being released?${lineLabel}`}>
-            {fuels.length > 0 ? (
-              <Field id="rn-product" label="Product" required error={errors['rn-product']}>
-                <Select
-                  id="rn-product"
-                  value={line.productId || (line.description ? FUEL_OTHER : '')}
-                  onChange={(e) => pickFuel(e.target.value)}
-                  placeholder="Choose the product"
-                  options={[
-                    ...fuels.map((f) => ({ value: f.productId, label: f.name })),
-                    { value: FUEL_OTHER, label: 'Another product (type it)' },
-                  ]}
-                />
-              </Field>
-            ) : null}
-            {fuels.length === 0 || (!line.productId && line.description !== '') ? (
-              <Field
-                id={fuels.length === 0 ? 'rn-product' : 'rn-product-name'}
-                label="Product name"
+          {step === 'qty' ? (
+            <WizardStep
+              wizard={wizard}
+              title={`How much ${line.description || 'fuel'} is being released?`}
+            >
+              <NumericInput
+                id="rn-qty"
+                label="Quantity"
                 required
-                error={fuels.length === 0 ? errors['rn-product'] : undefined}
-              >
-                <input
-                  id={fuels.length === 0 ? 'rn-product' : 'rn-product-name'}
-                  value={line.description}
-                  onChange={(e) => setLine(line.key, { description: e.target.value })}
-                  maxLength={300}
-                  autoComplete="off"
-                />
-              </Field>
-            ) : null}
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'sord' ? (
-          <WizardStep
-            wizard={wizard}
-            title={`What is the S-ORD number for ${line.description || 'this product'}?`}
-            hint="Not known yet? Leave it empty and save a draft. Add it before you issue the note."
-          >
-            <Field id="rn-sord" label="S-ORD number" optional error={errors['rn-sord']}>
-              <input
-                id="rn-sord"
-                value={line.sOrdNumber}
-                onChange={(e) => setLine(line.key, { sOrdNumber: e.target.value })}
-                maxLength={40}
-                autoComplete="off"
+                unit={line.unitLabel === 'Kilograms' ? 'kg' : 'L'}
+                value={line.quantity}
+                error={errors['rn-qty']}
+                onChange={(e) => setLine(line.key, { quantity: e.target.value })}
               />
-            </Field>
-            {actions}
-          </WizardStep>
-        ) : null}
+              {actions}
+            </WizardStep>
+          ) : null}
 
-        {step === 'qty' ? (
-          <WizardStep
-            wizard={wizard}
-            title={`How much ${line.description || 'fuel'} is being released?`}
-          >
-            <NumericInput
-              id="rn-qty"
-              label="Quantity"
-              required
-              unit={line.unitLabel === 'Kilograms' ? 'kg' : 'L'}
-              value={line.quantity}
-              error={errors['rn-qty']}
-              onChange={(e) => setLine(line.key, { quantity: e.target.value })}
-            />
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'more' ? (
-          <WizardStep
-            wizard={wizard}
-            title="Is there another product on this note?"
-            hint={`So far: ${formatAmount(total, 3, 0)} in total.`}
-          >
-            <WizardChoices label="Another product">
-              <WizardChoice
-                id="rn-more-no"
-                name="rn-more"
-                checked={another === false}
-                onPick={() => setAnother(false)}
-              >
-                No, that is all
-              </WizardChoice>
-              {lines.length < MAX_RELEASE_NOTE_LINES ? (
+          {step === 'more' ? (
+            <WizardStep
+              wizard={wizard}
+              title="Is there another product on this note?"
+              hint={`So far: ${formatAmount(total, 3, 0)} in total.`}
+            >
+              <WizardChoices label="Another product">
                 <WizardChoice
-                  id="rn-more-yes"
+                  id="rn-more-no"
                   name="rn-more"
-                  checked={another === true}
-                  onPick={() => setAnother(true)}
+                  checked={another === false}
+                  onPick={() => setAnother(false)}
                 >
-                  Yes, add another product
+                  No, that is all
                 </WizardChoice>
-              ) : null}
-            </WizardChoices>
-            <WizardActions wizard={wizard} onContinue={next} />
-          </WizardStep>
-        ) : null}
-
-        {step === 'sign' ? (
-          <WizardStep
-            wizard={wizard}
-            title="How will this note be signed?"
-            hint="A stored signature is put on when the note is issued, by the owner or an administrator."
-          >
-            <WizardChoices label="Signing">
-              <WizardChoice
-                id="rn-sign-hand"
-                name="rn-sign"
-                checked={signMode === 'HAND'}
-                onPick={() => setSignMode('HAND')}
-              >
-                Sign by hand on the printed note
-              </WizardChoice>
-              {signers.length > 0 ? (
-                <WizardChoice
-                  id="rn-sign-stored"
-                  name="rn-sign"
-                  checked={signMode === 'STORED'}
-                  onPick={() => setSignMode('STORED')}
-                >
-                  Use a stored signature
-                </WizardChoice>
-              ) : null}
-            </WizardChoices>
-            {signers.length === 0 ? (
-              <WizardQuiet>
-                No signatures are stored yet. The owner can add one here before continuing.
-              </WizardQuiet>
-            ) : null}
-            {capabilities.manageAuthority && signers.length < MAX_SIGNERS ? (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setSignatoryNotice(null);
-                  setAddingSigner(true);
-                }}
-              >
-                {signers.length === 0 ? 'Add a saved signature' : 'Add another signatory'}
-              </Button>
-            ) : null}
-            {signatoryNotice ? (
-              <div role="status">
-                <WizardNotice>{signatoryNotice}</WizardNotice>
-              </div>
-            ) : null}
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'signer' ? (
-          <WizardStep
-            wizard={wizard}
-            title="Whose signature goes on the note?"
-            titleAside={
-              <InfoTip label="How signing is approved">
-                Each signature goes on only after that person approves it from their own login. The
-                owner can sign without approval.
-              </InfoTip>
-            }
-            hint={`Tick everyone who signs, up to ${MAX_SIGNERS}. They print in the order you tick them.`}
-          >
-            <WizardChoices label="Who signs">
-              {signers.map((s) => {
-                const checked = pickedSigners.includes(s.signatoryId);
-                const position = pickedSigners.indexOf(s.signatoryId) + 1;
-                return (
+                {lines.length < MAX_RELEASE_NOTE_LINES ? (
                   <WizardChoice
-                    key={s.signatoryId}
-                    id={`rn-signer-${s.signatoryId}`}
-                    multiple
-                    checked={checked}
-                    disabled={!checked && pickedSigners.length >= MAX_SIGNERS}
-                    onPick={() => toggleSigner(s.signatoryId)}
-                    detail={
-                      checked && pickedSigners.length > 1 ? `Signature ${position}` : undefined
-                    }
+                    id="rn-more-yes"
+                    name="rn-more"
+                    checked={another === true}
+                    onPick={() => setAnother(true)}
                   >
-                    {`${s.fullName}${s.jobTitle ? ` · ${s.jobTitle}` : ''}`}
+                    Yes, add another product
                   </WizardChoice>
-                );
-              })}
-            </WizardChoices>
-            {capabilities.manageAuthority && signers.length < MAX_SIGNERS ? (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setSignatoryNotice(null);
-                  setAddingSigner(true);
-                }}
-              >
-                Add another signatory
-              </Button>
-            ) : null}
-            {signatoryNotice ? (
-              <div role="status">
-                <WizardNotice>{signatoryNotice}</WizardNotice>
-              </div>
-            ) : null}
-            {errors['rn-signatory'] || errors['rn-signatory2'] ? (
-              <ErrorState
-                title="Choose who signs"
-                message={errors['rn-signatory'] ?? errors['rn-signatory2'] ?? ''}
-              />
-            ) : null}
-            {actions}
-          </WizardStep>
-        ) : null}
+                ) : null}
+              </WizardChoices>
+              <WizardActions wizard={wizard} onContinue={next} />
+            </WizardStep>
+          ) : null}
 
-        {step === 'stamp' ? (
-          <WizardStep wizard={wizard} title="Put the company stamp on this note?">
-            <WizardChoices label="Stamp">
-              <WizardChoice
-                id="rn-stamp-yes"
-                name="rn-stamp"
-                checked={applyStamp}
-                onPick={() => setApplyStamp(true)}
-              >
-                Yes, put the stamp on
-              </WizardChoice>
-              <WizardChoice
-                id="rn-stamp-no"
-                name="rn-stamp"
-                checked={!applyStamp}
-                onPick={() => setApplyStamp(false)}
-              >
-                No stamp
-              </WizardChoice>
-            </WizardChoices>
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'letterhead' ? (
-          <WizardStep
-            wizard={wizard}
-            title="Print the company letterhead?"
-            hint="Choose No when you print on paper that already has the letterhead."
-          >
-            <WizardChoices label="Letterhead">
-              <WizardChoice
-                id="rn-letterhead-yes"
-                name="rn-letterhead"
-                checked={showLetterhead}
-                onPick={() => setShowLetterhead(true)}
-              >
-                Yes, print the letterhead
-              </WizardChoice>
-              <WizardChoice
-                id="rn-letterhead-no"
-                name="rn-letterhead"
-                checked={!showLetterhead}
-                onPick={() => setShowLetterhead(false)}
-              >
-                No, leave it off
-              </WizardChoice>
-            </WizardChoices>
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'notes' ? (
-          <WizardStep wizard={wizard} title="Anything else to add?" hint="Optional.">
-            <Field id="rn-notes" label="Notes" optional>
-              <textarea
-                id="rn-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={3}
-                maxLength={2000}
-              />
-            </Field>
-            {actions}
-          </WizardStep>
-        ) : null}
-
-        {step === 'review' ? (
-          <WizardStep wizard={wizard} title="Check the release note" hint={WIZARD_REVIEW_HINT}>
-            <WizardSummary>
-              <WizardSummaryRow label="Released to" onChange={() => wizard.change('depot')}>
-                {savedDepot ? savedDepot.name : depotName.trim()}
-              </WizardSummaryRow>
-              <WizardSummaryRow label="Attention" onChange={() => wizard.change('attention')}>
-                {depotAttention.trim() || 'None'}
-              </WizardSummaryRow>
-              <WizardSummaryRow label="Order and date" onChange={() => wizard.change('date')}>
-                {releaseOrderRef.trim() ? `${releaseOrderRef.trim()} · ` : ''}
-                {issueDate}
-                {validUntil ? ` · valid until ${validUntil}` : ''}
-              </WizardSummaryRow>
-              <WizardSummaryRow label="Truck" onChange={() => wizard.change('truck')}>
-                {savedTruck ? savedTruck.truckReg : truckReg.trim()}
-                {(savedTruck ? savedTruck.trailerReg : trailerReg.trim())
-                  ? ` + ${savedTruck ? savedTruck.trailerReg : trailerReg.trim()}`
-                  : ''}
-              </WizardSummaryRow>
-              <WizardSummaryRow label="Driver" onChange={() => wizard.change('driver')}>
-                {savedDriver ? savedDriver.fullName : driverName.trim()}
-              </WizardSummaryRow>
-              {lines.map((item, at) => (
-                <Fragment key={item.key}>
-                  <WizardSummaryRow
-                    label={lines.length > 1 ? `Product ${at + 1}` : 'Product'}
-                    onChange={() => wizard.change('product', at)}
+          {step === 'sign' ? (
+            <WizardStep
+              wizard={wizard}
+              title="How will this note be signed?"
+              hint="A stored signature is put on when the note is issued, by the owner or an administrator."
+            >
+              <WizardChoices label="Signing">
+                <WizardChoice
+                  id="rn-sign-hand"
+                  name="rn-sign"
+                  checked={signMode === 'HAND'}
+                  onPick={() => setSignMode('HAND')}
+                >
+                  Sign by hand on the printed note
+                </WizardChoice>
+                {signers.length > 0 ? (
+                  <WizardChoice
+                    id="rn-sign-stored"
+                    name="rn-sign"
+                    checked={signMode === 'STORED'}
+                    onPick={() => setSignMode('STORED')}
                   >
-                    {item.description.trim()} · {formatAmount(item.quantity.trim() || '0', 3, 0)}{' '}
-                    {item.unitLabel === 'Kilograms' ? 'kg' : 'L'}
-                  </WizardSummaryRow>
-                  <WizardSummaryRow
-                    label={lines.length > 1 ? `S-ORD number ${at + 1}` : 'S-ORD number'}
-                    onChange={() => wizard.change('sord', at)}
-                  >
-                    {item.sOrdNumber.trim() || 'Not added yet'}
-                  </WizardSummaryRow>
-                </Fragment>
-              ))}
-              <WizardSummaryRow label="Total quantity">
-                {formatAmount(total, 3, 0)}
-              </WizardSummaryRow>
-              <WizardSummaryRow label="Signature" onChange={() => wizard.change('sign')}>
-                {signMode === 'STORED'
-                  ? `Stored signature${
-                      signers.find((s) => s.signatoryId === signatoryId)
-                        ? ` · ${signers.find((s) => s.signatoryId === signatoryId)!.fullName}`
-                        : ''
-                    }${furtherSigners
-                      .map((id) => signers.find((s) => s.signatoryId === id)?.fullName)
-                      .filter(Boolean)
-                      .map((name) => ` and ${name}`)
-                      .join('')}`
-                  : 'Signed by hand'}
-                {canStamp ? (applyStamp ? ' · company stamp' : ' · no stamp') : ''}
-              </WizardSummaryRow>
-              <WizardSummaryRow label="Letterhead" onChange={() => wizard.change('letterhead')}>
-                {showLetterhead ? 'Printed' : 'Left off'}
-              </WizardSummaryRow>
-              {notes.trim() ? (
-                <WizardSummaryRow label="Notes" onChange={() => wizard.change('notes')}>
-                  {notes.trim()}
-                </WizardSummaryRow>
-              ) : (
-                <WizardSummaryRow label="Notes" onChange={() => wizard.change('notes')}>
-                  None
-                </WizardSummaryRow>
-              )}
-            </WizardSummary>
-            {lines.length < MAX_RELEASE_NOTE_LINES ? (
-              <div>
+                    Use a stored signature
+                  </WizardChoice>
+                ) : null}
+              </WizardChoices>
+              {signers.length === 0 ? (
+                <WizardQuiet>
+                  No signatures are stored yet. The owner can add one here before continuing.
+                </WizardQuiet>
+              ) : null}
+              {capabilities.manageAuthority && signers.length < MAX_SIGNERS ? (
                 <Button
+                  type="button"
                   variant="secondary"
-                  size="sm"
                   onClick={() => {
-                    setLines((list) => [...list, blankLine()]);
-                    setAddedFromReview(true);
-                    setAnother(null);
-                    wizard.go('product', lines.length);
+                    setSignatoryNotice(null);
+                    setAddingSigner(true);
                   }}
                 >
-                  Add another product
+                  {signers.length === 0 ? 'Add a saved signature' : 'Add another signatory'}
                 </Button>
-              </div>
-            ) : null}
-            {lines.length > 1 ? (
-              <div>
-                <Button
-                  variant="quiet"
-                  size="sm"
-                  onClick={() => setLines((list) => list.slice(0, -1))}
-                >
-                  Remove the last product
-                </Button>
-              </div>
-            ) : null}
-            {!capabilities.sign && (signMode === 'STORED' || applyStamp) ? (
-              <WizardQuiet>
-                Your role cannot issue a note with a stored signature or the stamp. Save the draft;
-                the owner or an administrator issues it.
-              </WizardQuiet>
-            ) : null}
-            {command.error ? (
-              <ErrorState title="That did not go through" message={command.error} />
-            ) : null}
-            <WizardActions
+              ) : null}
+              {signatoryNotice ? (
+                <div role="status">
+                  <WizardNotice>{signatoryNotice}</WizardNotice>
+                </div>
+              ) : null}
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'signer' ? (
+            <WizardStep
               wizard={wizard}
-              onContinue={next}
-              continueLabel="Save draft"
-              busy={command.busy}
-            />
-          </WizardStep>
-        ) : null}
-        {command.stepUp}
-      </form>
-    </WizardCard>
+              title="Whose signature goes on the note?"
+              titleAside={
+                <InfoTip label="How signing is approved">
+                  Each signature goes on only after that person approves it from their own login.
+                  The owner can sign without approval.
+                </InfoTip>
+              }
+              hint={`Tick everyone who signs, up to ${MAX_SIGNERS}. They print in the order you tick them.`}
+            >
+              <WizardChoices label="Who signs">
+                {signers.map((s) => {
+                  const checked = pickedSigners.includes(s.signatoryId);
+                  const position = pickedSigners.indexOf(s.signatoryId) + 1;
+                  return (
+                    <WizardChoice
+                      key={s.signatoryId}
+                      id={`rn-signer-${s.signatoryId}`}
+                      multiple
+                      checked={checked}
+                      disabled={!checked && pickedSigners.length >= MAX_SIGNERS}
+                      onPick={() => toggleSigner(s.signatoryId)}
+                      detail={
+                        checked && pickedSigners.length > 1 ? `Signature ${position}` : undefined
+                      }
+                    >
+                      {`${s.fullName}${s.jobTitle ? ` · ${s.jobTitle}` : ''}`}
+                    </WizardChoice>
+                  );
+                })}
+              </WizardChoices>
+              {capabilities.manageAuthority && signers.length < MAX_SIGNERS ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setSignatoryNotice(null);
+                    setAddingSigner(true);
+                  }}
+                >
+                  Add another signatory
+                </Button>
+              ) : null}
+              {signatoryNotice ? (
+                <div role="status">
+                  <WizardNotice>{signatoryNotice}</WizardNotice>
+                </div>
+              ) : null}
+              <FieldError
+                id="rn-signatory-error"
+                error={errors['rn-signatory'] ?? errors['rn-signatory2']}
+              />
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'stamp' ? (
+            <WizardStep wizard={wizard} title="Put the company stamp on this note?">
+              <WizardChoices label="Stamp">
+                <WizardChoice
+                  id="rn-stamp-yes"
+                  name="rn-stamp"
+                  checked={applyStamp}
+                  onPick={() => setApplyStamp(true)}
+                >
+                  Yes, put the stamp on
+                </WizardChoice>
+                <WizardChoice
+                  id="rn-stamp-no"
+                  name="rn-stamp"
+                  checked={!applyStamp}
+                  onPick={() => setApplyStamp(false)}
+                >
+                  No stamp
+                </WizardChoice>
+              </WizardChoices>
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'letterhead' ? (
+            <WizardStep
+              wizard={wizard}
+              title="Print the company letterhead?"
+              hint="Choose No when you print on paper that already has the letterhead."
+            >
+              <WizardChoices label="Letterhead">
+                <WizardChoice
+                  id="rn-letterhead-yes"
+                  name="rn-letterhead"
+                  checked={showLetterhead}
+                  onPick={() => setShowLetterhead(true)}
+                >
+                  Yes, print the letterhead
+                </WizardChoice>
+                <WizardChoice
+                  id="rn-letterhead-no"
+                  name="rn-letterhead"
+                  checked={!showLetterhead}
+                  onPick={() => setShowLetterhead(false)}
+                >
+                  No, leave it off
+                </WizardChoice>
+              </WizardChoices>
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'notes' ? (
+            <WizardStep wizard={wizard} title="Anything else to add?" hint="Optional.">
+              <Field id="rn-notes" label="Notes" optional>
+                <textarea
+                  id="rn-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={3}
+                  maxLength={2000}
+                />
+              </Field>
+              {actions}
+            </WizardStep>
+          ) : null}
+
+          {step === 'review' ? (
+            <WizardStep wizard={wizard} title="Check the release note" hint={WIZARD_REVIEW_HINT}>
+              <WizardSummary>
+                <WizardSummaryRow label="Released to" onChange={() => wizard.change('depot')}>
+                  {savedDepot ? savedDepot.name : depotName.trim()}
+                </WizardSummaryRow>
+                <WizardSummaryRow label="Attention" onChange={() => wizard.change('attention')}>
+                  {depotAttention.trim() || 'None'}
+                </WizardSummaryRow>
+                <WizardSummaryRow label="Order and date" onChange={() => wizard.change('date')}>
+                  {releaseOrderRef.trim() ? `${releaseOrderRef.trim()} · ` : ''}
+                  {issueDate}
+                  {validUntil ? ` · valid until ${validUntil}` : ''}
+                </WizardSummaryRow>
+                <WizardSummaryRow label="Truck" onChange={() => wizard.change('truck')}>
+                  {savedTruck ? savedTruck.truckReg : truckReg.trim()}
+                  {(savedTruck ? savedTruck.trailerReg : trailerReg.trim())
+                    ? ` + ${savedTruck ? savedTruck.trailerReg : trailerReg.trim()}`
+                    : ''}
+                </WizardSummaryRow>
+                <WizardSummaryRow label="Driver" onChange={() => wizard.change('driver')}>
+                  {savedDriver ? savedDriver.fullName : driverName.trim()}
+                </WizardSummaryRow>
+                {lines.map((item, at) => (
+                  <Fragment key={item.key}>
+                    <WizardSummaryRow
+                      label={lines.length > 1 ? `Product ${at + 1}` : 'Product'}
+                      onChange={() => wizard.change('product', at)}
+                    >
+                      {item.description.trim()} · {formatAmount(item.quantity.trim() || '0', 3, 0)}{' '}
+                      {item.unitLabel === 'Kilograms' ? 'kg' : 'L'}
+                    </WizardSummaryRow>
+                    <WizardSummaryRow
+                      label={lines.length > 1 ? `S-ORD number ${at + 1}` : 'S-ORD number'}
+                      onChange={() => wizard.change('sord', at)}
+                    >
+                      {item.sOrdNumber.trim() || 'Not added yet'}
+                    </WizardSummaryRow>
+                  </Fragment>
+                ))}
+                <WizardSummaryRow label="Total quantity">
+                  {formatAmount(total, 3, 0)}
+                </WizardSummaryRow>
+                <WizardSummaryRow label="Signature" onChange={() => wizard.change('sign')}>
+                  {signMode === 'STORED'
+                    ? `Stored signature${
+                        signers.find((s) => s.signatoryId === signatoryId)
+                          ? ` · ${signers.find((s) => s.signatoryId === signatoryId)!.fullName}`
+                          : ''
+                      }${furtherSigners
+                        .map((id) => signers.find((s) => s.signatoryId === id)?.fullName)
+                        .filter(Boolean)
+                        .map((name) => ` and ${name}`)
+                        .join('')}`
+                    : 'Signed by hand'}
+                  {canStamp ? (applyStamp ? ' · company stamp' : ' · no stamp') : ''}
+                </WizardSummaryRow>
+                <WizardSummaryRow label="Letterhead" onChange={() => wizard.change('letterhead')}>
+                  {showLetterhead ? 'Printed' : 'Left off'}
+                </WizardSummaryRow>
+                {notes.trim() ? (
+                  <WizardSummaryRow label="Notes" onChange={() => wizard.change('notes')}>
+                    {notes.trim()}
+                  </WizardSummaryRow>
+                ) : (
+                  <WizardSummaryRow label="Notes" onChange={() => wizard.change('notes')}>
+                    None
+                  </WizardSummaryRow>
+                )}
+              </WizardSummary>
+              {lines.length < MAX_RELEASE_NOTE_LINES ? (
+                <div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setLines((list) => [...list, blankLine()]);
+                      setAddedFromReview(true);
+                      setAnother(null);
+                      wizard.go('product', lines.length);
+                    }}
+                  >
+                    Add another product
+                  </Button>
+                </div>
+              ) : null}
+              {lines.length > 1 ? (
+                <div>
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    onClick={() => setLines((list) => list.slice(0, -1))}
+                  >
+                    Remove the last product
+                  </Button>
+                </div>
+              ) : null}
+              {!capabilities.sign && (signMode === 'STORED' || applyStamp) ? (
+                <WizardQuiet>
+                  Your role cannot issue a note with a stored signature or the stamp. Save the
+                  draft; the owner or an administrator issues it.
+                </WizardQuiet>
+              ) : null}
+              {command.error ? (
+                <ErrorState title="That did not go through" message={command.error} />
+              ) : null}
+              <WizardActions
+                wizard={wizard}
+                onContinue={next}
+                continueLabel="Save draft"
+                busy={command.busy}
+              />
+            </WizardStep>
+          ) : null}
+          {command.stepUp}
+        </form>
+      </WizardCard>
+      {discard.dialog}
+    </DiscardScope>
   );
 }

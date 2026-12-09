@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDateTime } from '@/design-system/formatters';
 import { useState } from 'react';
 
 import { Modal } from '@/design-system/modal';
@@ -122,6 +123,7 @@ export function StaffInviteJob({
       onClose={busy ? () => undefined : onClose}
       title={`Who works at ${station.name}?`}
       presentation="page"
+      discardGuard
       size="md"
       backLabel="Back to the station"
     >
@@ -159,7 +161,7 @@ export function StaffInviteJob({
             </div>
             <div>
               <dt>Expires</dt>
-              <dd>{new Date(phase.manual.expiresAt).toLocaleString()}</dd>
+              <dd>{formatDateTime(new Date(phase.manual.expiresAt))}</dd>
             </div>
           </dl>
           {copied ? <WizardNotice>{copied}</WizardNotice> : null}

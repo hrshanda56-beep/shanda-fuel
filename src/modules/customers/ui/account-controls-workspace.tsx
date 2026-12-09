@@ -571,6 +571,7 @@ function LimitDialog({
           target ? `Change credit limit for ${target.customer.displayName}` : 'Change credit limit'
         }
         presentation="page"
+        discardGuard
         backLabel="Account controls"
         size="sm"
         dismissible={!saver.busy}
@@ -648,6 +649,7 @@ function DetailsDialog({
         onClose={() => !saver.busy && onClose()}
         title="Add details to this transaction"
         presentation="page"
+        discardGuard
         backLabel="Account controls"
         size="sm"
         dismissible={!saver.busy}

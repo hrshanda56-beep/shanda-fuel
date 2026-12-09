@@ -3,6 +3,9 @@
  * alone. Keys are element ids. Amounts are compared as exact decimals, never as floating point.
  */
 
+import { formatMoney } from '../../design-system/formatters';
+import { rangeMessage } from '../../platform/validation/numeric-range';
+
 export type Errors = Record<string, string>;
 
 const AMOUNT = /^\d+(?:\.\d{1,4})?$/;
@@ -22,12 +25,15 @@ export function cleanAmount(value: string): string {
 /** A positive amount that is not more than `max` (when given). `id` is the field the error shows on. */
 function checkAmount(id: string, value: string, max?: string): Errors {
   const have = scaledAmount(value);
-  if (!value.trim()) return { [id]: 'Enter an amount.' };
-  if (have === null) return { [id]: 'Enter the amount as a number, for example 1500 or 1500.50.' };
-  if (have <= 0n) return { [id]: 'The amount must be more than zero.' };
   const limit = max === undefined ? null : scaledAmount(max);
+  // Whatever is wrong, the message says what is allowed.
+  const range =
+    limit === null
+      ? 'Enter a number of 0.01 or more, for example 1500 or 1500.50.'
+      : rangeMessage({ min: 0.01, max: Number(cleanAmount(max ?? '0')), example: '500' });
+  if (!value.trim() || have === null || have <= 0n) return { [id]: range };
   if (limit !== null && have > limit) {
-    return { [id]: `That is more than the ${cleanAmount(max ?? '')} available.` };
+    return { [id]: `That is more than the ${formatMoney(cleanAmount(max ?? ''))} available.` };
   }
   return {};
 }

@@ -92,3 +92,21 @@ describe('confirm deposit checks', () => {
     expect(checkConfirmReason('50', '49', 'Bank fee')).toEqual({});
   });
 });
+
+describe('amount messages', () => {
+  it('says the over-the-balance error with money formatted the app way', () => {
+    expect(checkBankLine({ collectionId: 'c', amount: '1400' }, '1369.36')['bank-amount']).toBe(
+      'That is more than the $1,369.36 available.',
+    );
+  });
+
+  it('states the allowed range for a bad or empty amount', () => {
+    const range = 'Enter a number between 0.01 and 1,369.36, for example 500.';
+    expect(checkBankLine({ collectionId: 'c', amount: '' }, '1369.36')['bank-amount']).toBe(range);
+    expect(checkBankLine({ collectionId: 'c', amount: 'abc' }, '1369.36')['bank-amount']).toBe(
+      range,
+    );
+    expect(checkBankLine({ collectionId: 'c', amount: '0' }, '1369.36')['bank-amount']).toBe(range);
+    expect(checkBankLine({ collectionId: 'c', amount: '1369.36' }, '1369.36')).toEqual({});
+  });
+});

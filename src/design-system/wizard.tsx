@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { DiscardContext } from './modal';
 import { Button, Card } from './primitives';
 import { popTrail, pushTrail, returnsToSummary, stepPosition } from './wizard-nav';
 import styles from './wizard.module.css';
@@ -27,6 +28,8 @@ export function useWizard<S extends string>({
   /** Called when Back is pressed on the first screen. */
   onCancel: () => void;
 }) {
+  // Inside a guarded modal, leaving from the first question asks before throwing typed work away.
+  const guardDiscard = useContext(DiscardContext);
   const [step, setStep] = useState<S>(start);
   const [index, setIndex] = useState(0);
   const [trail, setTrail] = useState<{ step: S; index: number }[]>([]);
@@ -87,7 +90,7 @@ export function useWizard<S extends string>({
     setErrors({});
     setProblem(null);
     const { previous, rest } = popTrail(trail);
-    if (!previous) return onCancel();
+    if (!previous) return guardDiscard ? guardDiscard(onCancel)() : onCancel();
     setStep(previous.step);
     setIndex(previous.index);
     setTrail(rest);

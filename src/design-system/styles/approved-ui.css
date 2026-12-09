@@ -429,6 +429,21 @@ body {
   font-size: var(--font-size-xs);
 }
 
+/* The headings over each group of results: Pages, Customers, Suppliers. */
+.search-palette-heading {
+  margin: var(--space-1) var(--space-3) 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.search-palette-group {
+  display: grid;
+  gap: var(--space-1);
+}
+
 /* Open tasks ------------------------------------------------------------- */
 
 .shell-tasks {

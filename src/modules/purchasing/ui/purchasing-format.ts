@@ -1,3 +1,4 @@
+import { rangeMessage } from '../../../platform/validation/numeric-range';
 import { combineQuantityUnits } from '../../../design-system/formatters';
 import Decimal from 'decimal.js';
 import type { StatusTone } from '@/design-system/primitives';
@@ -292,17 +293,15 @@ export function checkOrderLines(
     const word = kg ? 'kilograms' : 'litres';
     const one = kg ? 'kilogram' : 'litre';
     const litres = line.litres.trim().replace(/,/g, '');
-    if (!EXACT_NUMBER.test(litres) || new Decimal(litres).lte(0)) {
-      return { ok: false, message: `${label}Enter how many ${word} you are ordering, e.g. 10000.` };
-    }
-    if ((litres.split('.')[1]?.length ?? 0) > 3) {
-      return {
-        ok: false,
-        message: `${label}${kg ? 'Kilograms' : 'Litres'} can have at most 3 decimal places.`,
-      };
-    }
-    if (new Decimal(litres).gte('1000000000000')) {
-      return { ok: false, message: `${label}That is too many ${word}. Check the number.` };
+    // The allowed range is the one the server enforces: above 0, below one trillion, 3 decimals.
+    const litresRange = rangeMessage({ min: 0.001, max: 999_999_999_999.999, example: '10000' });
+    if (
+      !EXACT_NUMBER.test(litres) ||
+      new Decimal(litres).lte(0) ||
+      (litres.split('.')[1]?.length ?? 0) > 3 ||
+      new Decimal(litres).gte('1000000000000')
+    ) {
+      return { ok: false, message: `${label}${litresRange}` };
     }
     const price = line.price.trim().replace(/,/g, '');
     if (price !== '' && EXACT_NUMBER.test(price) && new Decimal(price).gte('1000000000')) {

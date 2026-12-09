@@ -1,5 +1,7 @@
 'use client';
 
+import { formatBusinessDate, formatDate } from '@/design-system/formatters';
+import { businessToday } from '@/modules/reporting/period';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -33,6 +35,8 @@ import {
   checkContact,
   checkLicenceHolder,
   checkLicenceNumber,
+  isZeraReturnLate,
+  zeraDeadline,
   monthName,
   zeraAnswers,
   ZERA_DEADLINE_WORDING,
@@ -81,14 +85,7 @@ function PastReturns({
   if (returns.length === 0) return null;
   const longDate = (value: string) => {
     const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime())
-      ? value.slice(0, 10)
-      : parsed.toLocaleDateString('en-GB', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-          timeZone: 'UTC',
-        });
+    return Number.isNaN(parsed.getTime()) ? value.slice(0, 10) : formatDate(parsed);
   };
   return (
     <section className={styles.saved} aria-labelledby="zera-saved-heading">
@@ -138,7 +135,8 @@ function PastReturns({
 
 export function ZeraReturnWizard({ tenantId, stations, months }: Props) {
   const router = useRouter();
-  const [month, setMonth] = useState(months[0]?.value ?? '');
+  // No month is pre-picked unless there is only one to pick.
+  const [month, setMonth] = useState(months.length === 1 ? (months[0]?.value ?? '') : '');
   const [stationId, setStationId] = useState<string | null>(
     stations.length === 1 ? (stations[0]?.id ?? null) : null,
   );
@@ -456,9 +454,15 @@ export function ZeraReturnWizard({ tenantId, stations, months }: Props) {
                 id="month"
                 value={month}
                 onChange={(event) => setMonth(event.target.value)}
+                placeholder="Choose a month"
                 options={months.map((m) => ({ value: m.value, label: m.label }))}
               />
             </Field>
+            {month && isZeraReturnLate(month, businessToday()) ? (
+              <p className="state state-warning" role="status">
+                ZERA wanted this return by {formatBusinessDate(zeraDeadline(month)!)}.
+              </p>
+            ) : null}
             <WizardActions wizard={wizard} onContinue={() => void next()} busy={loading} />
           </WizardStep>
         ) : null}
@@ -718,11 +722,7 @@ export function ZeraReturnWizard({ tenantId, stations, months }: Props) {
               periodLabel={monthLabel}
               stationName={stationName}
               version={savedVersion}
-              savedOn={new Date().toLocaleDateString('en-GB', {
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-              })}
+              savedOn={formatDate(new Date())}
               copied={copied}
               onCopy={(label, value) => void copy(label, value)}
             />

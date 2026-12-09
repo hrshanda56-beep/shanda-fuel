@@ -1,7 +1,7 @@
 import { resolveAvailableContext } from '@/modules/context/resolution';
 import { contextRoutePolicy, readContextRoute } from '@/modules/context/routes';
 import { readPersistedContext } from '@/modules/context/persistence';
-import { ErrorState } from '@/design-system/primitives';
+import { ErrorState, LoadingState } from '@/design-system/primitives';
 import { Suspense } from 'react';
 import { getDashboardFromRequest } from '@/modules/dashboard/queries';
 import {
@@ -118,7 +118,7 @@ export default async function OverviewPage({
           dashboardPeriod.fromDate,
           dashboardPeriod.toDate,
         ])}
-        fallback={<p role="status">Loading dashboard…</p>}
+        fallback={<LoadingState label="Loading dashboard" size="page" />}
       >
         <DashboardContent
           request={

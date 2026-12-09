@@ -262,6 +262,7 @@ export function AddCompany({
         onClose={() => !busy && setOpen(false)}
         title="Add a company"
         presentation="page"
+        discardGuard
         backLabel="Companies"
         size="sm"
         dismissible={!busy}
@@ -396,6 +397,7 @@ export function EditCompany({
         onClose={() => !busy && setOpen(false)}
         title="Edit company"
         presentation="page"
+        discardGuard
         backLabel="Companies"
         size="sm"
         dismissible={!busy}
@@ -611,6 +613,7 @@ export function AddStation({
         onClose={() => !busy && setOpen(false)}
         title="Add a station"
         presentation="page"
+        discardGuard
         backLabel="Stations"
         size="sm"
         dismissible={!busy}
@@ -769,6 +772,7 @@ export function EditStation({
         onClose={() => !busy && setOpen(false)}
         title="Edit station"
         presentation="page"
+        discardGuard
         backLabel="Stations"
         size="sm"
         dismissible={!busy}

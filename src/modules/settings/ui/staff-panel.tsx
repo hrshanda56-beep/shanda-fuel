@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDateTime } from '@/design-system/formatters';
 import { useReverification } from '@clerk/nextjs';
 import { useClerkAvailable } from '@/platform/auth/auth-mode';
 import { useMemo, useRef, useState } from 'react';
@@ -139,6 +140,7 @@ export function EditAccessModal({
       onClose={() => !busy && onClose()}
       title={member ? `Edit access for ${member.name}` : 'Edit access'}
       presentation="page"
+      discardGuard
       backLabel="Staff"
       size="sm"
       dismissible={!busy}
@@ -738,6 +740,7 @@ function StaffPanelView({
         title={selectedRow?.name ?? 'Staff member'}
         description={selectedRow?.staffNumber}
         presentation="page"
+        discardGuard
         backLabel="Staff"
         size="sm"
       >
@@ -796,6 +799,7 @@ function StaffPanelView({
         onClose={() => setInviteOpen(false)}
         title="Invite staff"
         presentation="page"
+        discardGuard
         backLabel="Staff"
         description="Invitations expire after 72 hours and can be resent or revoked."
       >
@@ -871,7 +875,7 @@ function StaffPanelView({
             </div>
             <div>
               <dt>Expires</dt>
-              <dd>{new Date(manualActivation.expiresAt).toLocaleString()}</dd>
+              <dd>{formatDateTime(new Date(manualActivation.expiresAt))}</dd>
             </div>
           </dl>
         ) : null}

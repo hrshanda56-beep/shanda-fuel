@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import 'server-only';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { buildContextHref } from '@/modules/context';
@@ -43,7 +44,7 @@ export function TankDetailPage({ search, tankId }: { search: PageSearch; tankId:
             request,
             tenantId: station.tenantId,
             stationId: station.stationId,
-            tankId,
+            tankId: lookupId(tankId),
           }),
         };
       }}

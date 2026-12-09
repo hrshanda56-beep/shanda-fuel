@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ErrorState, Field } from '@/design-system/primitives';
+import { ErrorState, Field, FieldError } from '@/design-system/primitives';
 import {
   WizardActions,
   WizardChoice,
@@ -46,6 +46,9 @@ const SEQUENCE: readonly SupplierStep[] = [
   'review',
 ];
 
+/** The same steps without the first question, for a flow that already knows what the company does. */
+const SEQUENCE_FIXED_ROLE = SEQUENCE.filter((step) => step !== 'does');
+
 export const ROLE_CHOICES: readonly { value: SupplierRole; label: string; detail: string }[] = [
   { value: 'FUEL', label: 'Supplies fuel', detail: 'Sells you fuel.' },
   {
@@ -64,22 +67,25 @@ export function roleFlags(role: SupplierRole) {
 /** Add a supplier one question at a time, ending in a check screen. */
 export function AddSupplierWizard({
   companyName,
-  initialRole = 'FUEL',
+  initialRole = '',
+  fixedRole = false,
   busy,
   error,
   onCancel,
   onSubmit,
 }: {
   companyName: string;
-  /** The answer the first question starts on. */
-  initialRole?: SupplierRole;
+  /** The answer the first question starts on. None until a choice is made. */
+  initialRole?: SupplierRole | '';
+  /** The role is already decided (Transporters page): the first question is skipped. */
+  fixedRole?: boolean;
   busy: boolean;
   /** A problem from saving, shown on the check screen. */
   error: string | null;
   onCancel: () => void;
   onSubmit: (value: NewSupplierValue) => void;
 }) {
-  const [form, setForm] = useState<NewSupplierValue>({
+  const [form, setForm] = useState<Omit<NewSupplierValue, 'role'> & { role: SupplierRole | '' }>({
     role: initialRole,
     code: '',
     legalName: '',
@@ -90,13 +96,24 @@ export function AddSupplierWizard({
     creditDays: '',
     creditLimit: '',
   });
-  const wizard = useWizard<SupplierStep>({ start: 'does', sequence: SEQUENCE, onCancel });
+  const sequence = fixedRole && initialRole ? SEQUENCE_FIXED_ROLE : SEQUENCE;
+  const wizard = useWizard<SupplierStep>({
+    start: sequence[0] ?? 'does',
+    sequence,
+    onCancel,
+  });
   const { step, errors } = wizard;
   const set = (patch: Partial<NewSupplierValue>) =>
     setForm((current) => ({ ...current, ...patch }));
 
   function next() {
-    if (step === 'does') return wizard.advance({}, 'who', 'review');
+    if (step === 'does') {
+      return wizard.advance(
+        form.role ? {} : { 'supplier-role': 'Choose what this company does for you.' },
+        'who',
+        'review',
+      );
+    }
     if (step === 'who') {
       const found = checkSupplierName(form.code || 'x', form.legalName);
       return wizard.advance(
@@ -124,7 +141,8 @@ export function AddSupplierWizard({
     if (step === 'credit') {
       return wizard.advance(checkSupplierCredit(form.creditDays, form.creditLimit), 'review');
     }
-    onSubmit(form);
+    if (!form.role) return wizard.change('does');
+    onSubmit({ ...form, role: form.role });
   }
 
   const contact = [form.contactName, form.contactPhone, form.contactEmail]
@@ -163,6 +181,7 @@ export function AddSupplierWizard({
               </WizardChoice>
             ))}
           </WizardChoices>
+          <FieldError id="supplier-role-error" error={errors['supplier-role']} />
           <WizardActions wizard={wizard} onContinue={next} />
         </WizardStep>
       ) : null}

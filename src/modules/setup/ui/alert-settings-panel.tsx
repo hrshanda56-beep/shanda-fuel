@@ -171,6 +171,7 @@ export function AlertSettingsPanel({
         backLabel="Settings"
         size="sm"
         dismissible={!busy}
+        discardGuard
       >
         {open ? (
           <AlertSettingsWizard

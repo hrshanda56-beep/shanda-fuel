@@ -507,6 +507,14 @@ export function BankCashWizard({
                   collectionId: event.target.value,
                   amount: picked?.availableAtStation ?? '',
                 });
+                // The whole amount is filled in; select it so typing a smaller figure replaces it.
+                window.setTimeout(() => {
+                  const box = document.getElementById('bank-amount');
+                  if (box instanceof HTMLInputElement) {
+                    box.focus();
+                    box.select();
+                  }
+                }, 0);
               }}
               placeholder="Choose cash"
               options={collections

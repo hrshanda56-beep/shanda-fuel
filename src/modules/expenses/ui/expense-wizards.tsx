@@ -72,11 +72,19 @@ export function ExpenseKindStep({
           setKind(value);
           setError(null);
         }}
+        error={error}
       />
-      {error ? <ErrorState message={error} /> : null}
       <WizardActions
         wizard={wizard}
-        onContinue={() => (kind ? onPick(kind) : setError('Pick one to continue.'))}
+        onContinue={() => {
+          if (kind) return onPick(kind);
+          setError('Pick one to continue.');
+          // The cursor goes to the first choice, as it does to the first box with a mistake.
+          window.setTimeout(
+            () => document.querySelector<HTMLElement>('input[name="expense-kind"]')?.focus(),
+            0,
+          );
+        }}
       />
     </WizardStep>
   );

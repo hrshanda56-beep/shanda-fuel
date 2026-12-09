@@ -404,7 +404,7 @@ export function SupplierWorkspace({
                 setCreateOpen(true);
               }}
             >
-              Add supplier
+              {transportersOnly ? 'Add transporter' : 'Add supplier'}
             </Button>
           }
         >
@@ -452,8 +452,12 @@ export function SupplierWorkspace({
             <EmptyState
               layout="block"
               icon="users"
-              title="No suppliers yet"
-              message="Use Add supplier to create the first one."
+              title={transportersOnly ? 'No transporters yet' : 'No suppliers yet'}
+              message={
+                transportersOnly
+                  ? 'Use Add transporter to create the first one.'
+                  : 'Use Add supplier to create the first one.'
+              }
             />
           ) : null}
           {listReady && rows.length > 0 && filteredRows.length === 0 ? (
@@ -545,11 +549,13 @@ export function SupplierWorkspace({
         }}
         title="Add supplier"
         presentation="page"
-        backLabel="Suppliers"
+        backLabel={transportersOnly ? 'Transporters' : 'Suppliers'}
         dismissible={!creating}
+        discardGuard
       >
         <AddSupplierWizard
-          initialRole={transportersOnly ? 'TRANSPORT' : 'FUEL'}
+          initialRole={transportersOnly ? 'TRANSPORT' : ''}
+          fixedRole={transportersOnly}
           companyName={currentLegalEntityName ?? 'the selected company'}
           busy={creating}
           error={createError}

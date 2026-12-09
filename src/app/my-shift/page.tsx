@@ -13,7 +13,7 @@ import {
   getServerShellAccessForResolution,
   type ServerShellAccess,
 } from '@/design-system/navigation-server';
-import { AccessDeniedState, ErrorState } from '@/design-system/primitives';
+import { AccessDeniedState, ErrorState, LoadingState } from '@/design-system/primitives';
 import { contextFromShellAccess } from '@/modules/context/page-context';
 import { resolveCurrentContext } from '@/modules/context/server';
 import { MyShiftWorkspace } from '@/modules/forecourt/ui/my-shift-workspace';
@@ -94,7 +94,7 @@ export default async function MyShiftPage({
       ) : tenantId && stationId ? (
         <Suspense
           key={`${tenantId}|${stationId}`}
-          fallback={<p role="status">Loading your shift…</p>}
+          fallback={<LoadingState label="Loading your shift" size="page" />}
         >
           <ShiftContent request={request} tenantId={tenantId} stationId={stationId} />
         </Suspense>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { relativeTime, type ReportActivityItem } from '../activity';
 import { REPORT_ACTIVITY_CHANGED } from './use-report-actions';
 import { QuickLook } from './quick-look';
+import { LoadingState } from '../../../design-system/primitives';
 
 type ActivityState =
   | { status: 'loading' }
@@ -63,9 +64,7 @@ export function RecentActivity({
         Recent activity
       </h2>
       {state.status === 'loading' ? (
-        <p className="rail-note" role="status">
-          Loading…
-        </p>
+        <LoadingState label="Loading recent activity" size="row" />
       ) : state.status === 'error' ? (
         <p className="rail-note">Recent activity is unavailable right now.</p>
       ) : state.items.length === 0 ? (

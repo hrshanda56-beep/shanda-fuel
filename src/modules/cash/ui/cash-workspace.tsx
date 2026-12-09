@@ -815,6 +815,7 @@ export function CashWorkspace({
           backLabel="Cash & banking"
           size="md"
           dismissible={!busy}
+          discardGuard
         >
           {error ? (
             <ErrorState

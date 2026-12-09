@@ -156,6 +156,7 @@ export function CashHandoverSheet(props: Props) {
       onClose={props.onClose}
       title={props.canSubmit ? 'Hand over cash' : 'Cash handovers'}
       presentation="page"
+      discardGuard
       backLabel="Cash"
       dismissible={!busy}
       className="cash-sheet"

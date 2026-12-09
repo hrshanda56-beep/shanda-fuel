@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import 'server-only';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { buildContextHref } from '@/modules/context';
@@ -48,13 +49,20 @@ export function ValuationPage({
             kind: 'revaluation' as const,
             context,
             contextHref,
-            data: await getInventoryRevaluationReadModel(request, { ...input, revaluationId }),
+            data: await getInventoryRevaluationReadModel(request, {
+              ...input,
+              revaluationId: lookupId(revaluationId),
+            }),
           };
         return {
           kind: 'valuation' as const,
           context,
           contextHref,
-          data: await getInventoryValuationReadModel(request, { ...input, tankId, productId }),
+          data: await getInventoryValuationReadModel(request, {
+            ...input,
+            ...(tankId ? { tankId: lookupId(tankId) } : {}),
+            ...(productId ? { productId: lookupId(productId) } : {}),
+          }),
         };
       }}
       render={(result) => {

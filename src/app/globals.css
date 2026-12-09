@@ -5859,17 +5859,45 @@ a.operations-attention-row:hover {
   gap: var(--space-3);
 }
 
+/* The customer page header. Below 1280px the title has the full width and the buttons wrap in a row
+   under it; from 1280px the title is on the left and the buttons on the right, on one row. */
+.page-header:has(.customer-actions) {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.page-header:has(.customer-actions) > :first-child {
+  width: 100%;
+  min-width: 0;
+}
+
 .page-header-actions:has(.customer-actions) {
   flex: none;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .page-header-actions .customer-actions {
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1280px) {
+  .page-header:has(.customer-actions) {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+
+  .page-header:has(.customer-actions) > :first-child {
+    width: auto;
+    flex: 1 1 0;
+  }
+
   .page-header-actions .customer-actions {
-    flex-wrap: nowrap;
+    justify-content: flex-end;
   }
 }
 

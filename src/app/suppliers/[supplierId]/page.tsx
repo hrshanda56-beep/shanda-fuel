@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { ContextRequiredState } from '@/design-system/primitives';
 import {
@@ -30,7 +31,7 @@ export default async function Page({
         const input = {
           tenantId: current.organisationId,
           legalEntityId: current.legalEntityId,
-          supplierId: id,
+          supplierId: lookupId(id),
         };
         return Promise.all([
           getSupplierSummaryFromRequest(request, input),

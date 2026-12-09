@@ -209,3 +209,21 @@ export function zeraCsv(answers: readonly { label: string; value: string }[]): s
     '\r\n',
   );
 }
+
+/** The last day ZERA wants a return for `month` ("2026-10"): the 3rd of the month after, as "2026-11-03". */
+export function zeraDeadline(month: string): string | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const index = Number(match[2]);
+  if (index < 1 || index > 12) return null;
+  const nextYear = index === 12 ? year + 1 : year;
+  const nextMonth = index === 12 ? 1 : index + 1;
+  return `${nextYear}-${String(nextMonth).padStart(2, '0')}-03`;
+}
+
+/** True when `today` ("YYYY-MM-DD") is after that deadline. Says nothing about whether it was filed. */
+export function isZeraReturnLate(month: string, today: string): boolean {
+  const deadline = zeraDeadline(month);
+  return deadline !== null && today > deadline;
+}

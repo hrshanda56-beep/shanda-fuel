@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirm, useToast } from '../../../design-system/feedback-provider';
 import { TRANSITION_SUCCESS } from './transition-messages';
 import { STOCK_SHORTAGE_PATTERN } from '../stock-approval-message';
-import { Button, Card, Field, StatusBadge } from '../../../design-system/primitives';
+import { Button, Card, Field, LoadingState, StatusBadge } from '../../../design-system/primitives';
 import { TableScrollRegion } from '../../../design-system/table';
 import { formatMoney } from '../../../design-system/formatters';
 import { StepUpDialog } from '@/modules/setup/ui/step-up-dialog';
@@ -341,7 +341,7 @@ export function ProductionReconciliationWorkflow({
         explanations,
       })
     : [];
-  if (loading) return <p role="status">Loading reconciliation…</p>;
+  if (loading) return <LoadingState label="Loading reconciliation" size="page" />;
   if (!record) {
     return (
       <Card as="section" className="panel" aria-labelledby="production-create-title">

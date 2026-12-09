@@ -166,6 +166,7 @@ function OrderFormBody({ tenantId, stationId, reference, order, onClose, onSaved
       title={editing ? `Change order ${order!.orderNumber}` : 'New purchase order'}
       presentation="page"
       backLabel="Orders"
+      discardGuard
       description={
         editing
           ? order!.state === 'APPROVED'

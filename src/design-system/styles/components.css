@@ -2972,3 +2972,13 @@ tr:has(.row-link):active {
   color: var(--text-primary);
   font-weight: var(--font-weight-medium);
 }
+
+/* A loading region: a heading-sized bar and a block about the size of the content to come. */
+.state-loading-skeleton {
+  display: grid;
+}
+
+.state-loading-skeleton-blocks {
+  display: grid;
+  gap: var(--space-3);
+}

@@ -17,6 +17,7 @@ import {
 } from 'react';
 
 import { Icon, type IconName } from './icons';
+import { DateReadBack } from './date-readback';
 import { InfoTip } from './info-tip';
 import { FOCUSABLE_SELECTOR, Modal } from './modal';
 
@@ -160,7 +161,11 @@ function FieldLabel({
   );
 }
 
-function FieldError({ id, error }: { id?: string; error?: ReactNode }) {
+/**
+ * A mistake in what was typed or chosen, shown directly under the box (or the group of choices)
+ * with the small warning icon. This is the one way every form shows a validation error.
+ */
+export function FieldError({ id, error }: { id?: string; error?: ReactNode }) {
   if (!error) return null;
   return (
     <p className="field-error" id={id} role="alert">
@@ -284,6 +289,13 @@ export function Field({
       )
     : children;
 
+  // A native date or time box says its date back in plain words underneath ("That is 9 Dec 2026.").
+  const dateProps = isValidElement(children)
+    ? (children as ReactElement<{ type?: string; value?: unknown }>).props
+    : null;
+  const dateKind =
+    dateProps?.type === 'date' ? 'date' : dateProps?.type === 'datetime-local' ? 'datetime' : null;
+
   return (
     <div className="field">
       <FieldLabel htmlFor={id} label={label} required={required} optional={optional} hint={hint} />
@@ -293,16 +305,34 @@ export function Field({
         </p>
       ) : null}
       <div>{control}</div>
+      {dateKind && typeof dateProps?.value === 'string' ? (
+        <DateReadBack value={dateProps.value} kind={dateKind} />
+      ) : null}
       <FieldError id={errorId} error={error} />
     </div>
   );
 }
 
-export function LoadingState({ label = 'Loading' }: { label?: string }) {
+const LOADING_HEIGHT = { row: '2.75rem', card: '8rem', page: '18rem' } as const;
+
+/**
+ * What a region shows while it loads: a skeleton about the size of what is coming, with the words
+ * kept only for screen readers. `size` is the rough height of the content that will replace it.
+ */
+export function LoadingState({
+  label = 'Loading',
+  size = 'card',
+}: {
+  label?: string;
+  size?: keyof typeof LOADING_HEIGHT;
+}) {
   return (
-    <div className="state state-loading" role="status" aria-live="polite">
-      <span className="loading-dot" aria-hidden="true" />
-      <span>{label}…</span>
+    <div className="state-loading-skeleton" role="status" aria-live="polite" aria-busy="true">
+      <span className="visually-hidden">{label.replace(/[….\s]+$/, '')}</span>
+      <span className="state-loading-skeleton-blocks" aria-hidden="true">
+        <SkeletonBlock width="min(14rem, 60%)" height="0.875rem" />
+        <SkeletonBlock height={LOADING_HEIGHT[size]} />
+      </span>
     </div>
   );
 }
@@ -393,7 +423,7 @@ function StateBlock({
 }
 
 export function ErrorState({
-  title = 'Something needs attention',
+  title = 'Something went wrong',
   message,
   action,
   secondaryAction,

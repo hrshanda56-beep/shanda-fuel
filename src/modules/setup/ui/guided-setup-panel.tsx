@@ -747,7 +747,7 @@ export function StationWizardPage({
   }
 
   return (
-    <Modal open onClose={onClose} title={title} presentation="page" size="md">
+    <Modal open onClose={onClose} title={title} presentation="page" size="md" discardGuard>
       {body}
     </Modal>
   );

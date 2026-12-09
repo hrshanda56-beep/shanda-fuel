@@ -299,17 +299,6 @@ function rememberCarrier(supplierId: string, carrier: string) {
   }
 }
 
-/** Under a date field: the date as the app writes it, so a mistyped day or hour is easy to see. */
-function DateReadBack({ value }: { value: string }) {
-  const at = value ? new Date(value) : null;
-  if (!at || Number.isNaN(at.getTime())) return null;
-  return (
-    <p className="field-readback" aria-live="polite">
-      That is {formatDateTime(at)}.
-    </p>
-  );
-}
-
 export function RecordDelivery({
   tenantId,
   stationId,
@@ -1150,7 +1139,6 @@ export function RecordDelivery({
               onChange={(event) => setDeliveredAt(event.target.value)}
             />
           </Field>
-          <DateReadBack value={deliveredAt} />
           <WizardActions wizard={wizard} onContinue={guideNext} />
         </WizardStep>
       ) : null}
@@ -1475,7 +1463,6 @@ export function RecordDelivery({
                       required
                     />
                   </Field>
-                  <DateReadBack value={deliveredAt} />
                 </div>
               </div>
               <div className="rd-po">

@@ -90,6 +90,7 @@ export function CompanyForm({
       title="Your company details"
       className="dialog-sentence"
       presentation="page"
+      discardGuard
       backLabel="Documents"
     >
       <CompanyWizard

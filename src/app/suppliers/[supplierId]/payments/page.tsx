@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { ContextRequiredState, EmptyState } from '@/design-system/primitives';
 import { listSupplierPaymentsWithProofFromRequest } from '@/modules/creditors/payment-proof-queries';
@@ -31,7 +32,7 @@ export default async function Page({
         const input = {
           tenantId: current.organisationId,
           legalEntityId: current.legalEntityId,
-          supplierId,
+          supplierId: lookupId(supplierId),
         };
         const [summary, payments] = await Promise.all([
           getSupplierSummaryFromRequest(request, input),

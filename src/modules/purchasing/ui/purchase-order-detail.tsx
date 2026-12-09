@@ -1,5 +1,6 @@
 'use client';
 
+import { lookupId } from '@/platform/validation/uuid';
 import { combineQuantityUnits } from '@/design-system/formatters';
 import Decimal from 'decimal.js';
 import Link from 'next/link';
@@ -87,7 +88,7 @@ export function PurchaseOrderDetail({
         const scope = new URLSearchParams({ tenantId, stationId });
         const [detail, ref] = await Promise.all([
           getJson<PurchaseOrderDetailData>(
-            `/api/purchasing/detail?${new URLSearchParams({ tenantId, stationId, purchaseOrderId })}`,
+            `/api/purchasing/detail?${new URLSearchParams({ tenantId, stationId, purchaseOrderId: lookupId(purchaseOrderId) })}`,
             'This order could not be loaded.',
             signal,
           ),

@@ -744,6 +744,7 @@ export function SettlementWorkspace({
           onClose={() => setMatchOpen(false)}
           title="Match a payment"
           presentation="page"
+          discardGuard
           backLabel="Provider payouts"
           size="sm"
           dismissible={!working}

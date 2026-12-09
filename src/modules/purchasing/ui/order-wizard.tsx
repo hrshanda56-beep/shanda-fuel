@@ -1,5 +1,6 @@
 'use client';
 
+import { formatBusinessDate } from '@/design-system/formatters';
 import { useState } from 'react';
 import { Select } from '@/design-system/forms';
 import { Button, ErrorState, Field } from '@/design-system/primitives';
@@ -118,7 +119,7 @@ export function OrderWizard({
   }
 
   const supplierName = suppliers.find((s) => s.id === supplierId)?.legalName ?? '';
-  const when = (date: string) => (date ? new Date(`${date}T00:00:00`).toLocaleDateString() : '');
+  const when = (date: string) => (date ? formatBusinessDate(date) : '');
 
   return (
     <form

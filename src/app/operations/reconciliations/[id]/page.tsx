@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import { AuthorizedAppShell as AppShell } from '@/design-system/authorized-app-shell';
 import {
   DailyOperationsContextRequired,
@@ -30,7 +31,7 @@ export default async function OperationsReconciliationPage({
         stationId: search.stationId!,
         businessDayId: search.businessDayId!,
         shiftId: search.shiftId!,
-        reconciliationId: id,
+        reconciliationId: lookupId(id),
       }
     : undefined;
 

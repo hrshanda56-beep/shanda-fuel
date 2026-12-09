@@ -257,7 +257,7 @@ function ContextLoading() {
   return (
     <div className="context-selector-state" role="status" aria-live="polite">
       <span className="context-selector-spinner" aria-hidden="true" />
-      <p>Loading authorised work context…</p>
+      <p className="visually-hidden">Loading authorised work context</p>
     </div>
   );
 }

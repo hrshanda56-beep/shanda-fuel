@@ -753,6 +753,33 @@ export function ExpenseWorkspace({ initial }: { initial?: ExpenseInitial }) {
         />
       ) : null}
 
+      {canAddExpense || caps?.manageCategories || caps?.managePolicy ? (
+        <div className={styles.pageActions}>
+          {caps?.managePolicy ? (
+            <Button variant="secondary" onClick={() => openSheet({ kind: 'limits' })}>
+              Approval limits
+            </Button>
+          ) : null}
+          {caps?.manageCategories ? (
+            <Button variant="secondary" onClick={() => openSheet({ kind: 'categories' })}>
+              Manage categories
+            </Button>
+          ) : null}
+          {canAddExpense ? (
+            <Button
+              onClick={() =>
+                openSheet({
+                  kind:
+                    caps?.submit && caps.manageRecurring ? 'add' : caps?.submit ? 'new' : 'regular',
+                })
+              }
+            >
+              Add an expense
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className={styles.overview}>
         <NotchedCard
           title={`Spent in ${monthTitle(month.from)}`}
@@ -790,38 +817,6 @@ export function ExpenseWorkspace({ initial }: { initial?: ExpenseInitial }) {
           title="Where the money went"
           titleId="expense-categories-title"
           notchWidth={20.5}
-          actions={
-            canAddExpense || caps?.manageCategories || caps?.managePolicy ? (
-              <>
-                {caps?.managePolicy ? (
-                  <Button variant="secondary" onClick={() => openSheet({ kind: 'limits' })}>
-                    Approval limits
-                  </Button>
-                ) : null}
-                {caps?.manageCategories ? (
-                  <Button variant="secondary" onClick={() => openSheet({ kind: 'categories' })}>
-                    Manage categories
-                  </Button>
-                ) : null}
-                {canAddExpense ? (
-                  <Button
-                    onClick={() =>
-                      openSheet({
-                        kind:
-                          caps?.submit && caps.manageRecurring
-                            ? 'add'
-                            : caps?.submit
-                              ? 'new'
-                              : 'regular',
-                      })
-                    }
-                  >
-                    Add an expense
-                  </Button>
-                ) : null}
-              </>
-            ) : null
-          }
         >
           {shares.length === 0 ? (
             <p className={styles.muted}>Nothing recorded this month yet.</p>
@@ -1149,6 +1144,7 @@ export function ExpenseWorkspace({ initial }: { initial?: ExpenseInitial }) {
         backLabel="Expenses"
         description={guided ? undefined : sheetDescription(sheet)}
         dismissible={!busy}
+        discardGuard
         footer={
           guided ? undefined : (
             <>
@@ -1582,7 +1578,7 @@ function ExpenseDetail({
         <div>
           <strong>Payments</strong>
           {error ? <p className={styles.hint}>{error}</p> : null}
-          {!payments && !error ? <p className={styles.hint}>Loading payments…</p> : null}
+          {!payments && !error ? <LoadingState label="Loading payments" size="row" /> : null}
           {payments && payments.length === 0 ? (
             <p className={styles.hint}>No payment has been recorded yet.</p>
           ) : null}

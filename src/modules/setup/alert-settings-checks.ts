@@ -1,5 +1,7 @@
 /** The checks behind the Reminders guide. Pure, so they are tested alone. Keys are element ids. */
 
+import { rangeMessage } from '../../platform/validation/numeric-range';
+
 export type Errors = Record<string, string>;
 
 export type ReminderSetting = 'dueSoon' | 'posLag' | 'grace' | 'minimum';
@@ -20,24 +22,24 @@ export function choiceFor(setting: ReminderSetting, value: string): string {
   return REMINDER_CHOICES[setting].includes(clean) ? clean : OTHER;
 }
 
-function wholeDays(id: string, value: string, min: number, max: number, what: string): Errors {
+function wholeDays(id: string, value: string, min: number, max: number, example: string): Errors {
   const text = value.trim();
   if (!/^\d+$/.test(text) || Number(text) < min || Number(text) > max) {
-    return { [id]: `${what}: enter a number of days from ${min} to ${max}.` };
+    return { [id]: rangeMessage({ min, max, example }) };
   }
   return {};
 }
 
 export function checkDueSoon(value: string): Errors {
-  return wholeDays('alert-due-soon', value, 1, 60, 'Invoices due soon');
+  return wholeDays('alert-due-soon', value, 1, 60, '7');
 }
 
 export function checkPosLag(value: string): Errors {
-  return wholeDays('alert-pos-lag', value, 0, 30, 'Card and mobile payments');
+  return wholeDays('alert-pos-lag', value, 0, 30, '2');
 }
 
 export function checkGrace(value: string): Errors {
-  return wholeDays('alert-grace', value, 0, 14, 'Daily reports');
+  return wholeDays('alert-grace', value, 0, 14, '1');
 }
 
 export function cleanMinimum(value: string): string {
