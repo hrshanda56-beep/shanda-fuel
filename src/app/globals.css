@@ -4591,6 +4591,13 @@ a.operations-attention-row:hover {
   font-size: var(--font-size-sm);
 }
 
+.next-step-reason-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .next-step .next-step-action {
   justify-self: end;
   min-width: 12rem;

@@ -1,6 +1,7 @@
 'use client';
 
 import { useReverification } from '@clerk/nextjs';
+import { useClerkAvailable } from '@/platform/auth/auth-mode';
 import { useMemo, useRef, useState } from 'react';
 import { Icon } from '@/design-system/icons';
 import { Button, EmptyState, StatusBadge } from '@/design-system/primitives';
@@ -158,15 +159,54 @@ export function EditAccessModal({
   );
 }
 
-export function StaffPanel({
-  tenantId,
-  overview,
-  selectedStationId,
-}: {
+type StaffPanelProps = {
   tenantId: string;
   overview: StaffOverview;
   selectedStationId?: string;
-}) {
+};
+
+async function requestStaffManagementStepUp(tenantId: string) {
+  const response = await fetch('/api/auth/step-up', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tenantId, action: 'PRIVILEGED_OPERATION' }),
+  });
+  const body = (await response.json()) as { clerk_error?: unknown; message?: string };
+  if (!response.ok && !body.clerk_error) throw new Error('Security verification required');
+  return body;
+}
+
+/**
+ * Local sign-in (and the owner demo) mounts no ClerkProvider, and Clerk's hooks throw without one,
+ * so the Clerk-aware part lives in its own component that only renders when Clerk is available.
+ */
+export function StaffPanel(props: StaffPanelProps) {
+  const clerkAvailable = useClerkAvailable();
+  return clerkAvailable ? <ClerkStaffPanel {...props} /> : <LocalStaffPanel {...props} />;
+}
+
+function ClerkStaffPanel(props: StaffPanelProps) {
+  const verifyStaffManagement = useReverification(() =>
+    requestStaffManagementStepUp(props.tenantId),
+  );
+  return <StaffPanelView {...props} verifyStaffManagement={verifyStaffManagement} />;
+}
+
+function LocalStaffPanel(props: StaffPanelProps) {
+  return (
+    <StaffPanelView
+      {...props}
+      verifyStaffManagement={() => requestStaffManagementStepUp(props.tenantId)}
+    />
+  );
+}
+
+function StaffPanelView({
+  tenantId,
+  overview,
+  selectedStationId,
+  verifyStaffManagement,
+}: StaffPanelProps & { verifyStaffManagement: () => Promise<unknown> }) {
   const [roleFilter, setRoleFilter] = useState<Role | ''>('');
   const [filter, setFilter] = useState<StaffFilter>('all');
   const [query, setQuery] = useState('');
@@ -274,17 +314,6 @@ export function StaffPanel({
       window.location.reload();
     }
   }
-
-  const verifyStaffManagement = useReverification(async () => {
-    const response = await fetch('/api/auth/step-up', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ tenantId, action: 'PRIVILEGED_OPERATION' }),
-    });
-    const body = (await response.json()) as { clerk_error?: unknown; message?: string };
-    if (!response.ok && !body.clerk_error) throw new Error('Security verification required');
-    return body;
-  });
 
   function openDeactivation(member: StaffMember) {
     setDeactivationTarget(member);
@@ -936,7 +965,7 @@ export function StaffPanel({
                 {deactivationOutcome.message}
               </p>
             ) : (
-              <ClerkStaffDeactivationStepUp
+              <StaffDeactivationStepUp
                 tenantId={tenantId}
                 busy={deactivationBusy}
                 onVerified={submitDeactivation}
@@ -949,35 +978,56 @@ export function StaffPanel({
   );
 }
 
-function ClerkStaffDeactivationStepUp({
-  tenantId,
-  busy,
-  onVerified,
-}: {
+async function requestDeactivationStepUp(tenantId: string) {
+  let response: Response;
+  try {
+    response = await fetch('/api/auth/step-up', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tenantId, action: 'DEACTIVATE_STAFF_MEMBER' }),
+    });
+  } catch {
+    throw new NetworkStepUpError();
+  }
+  const body = (await response.json()) as { message?: string; clerk_error?: unknown };
+  if (!response.ok) {
+    if (body.clerk_error) return body;
+    throw new ApplicationStepUpError();
+  }
+  return body;
+}
+
+type DeactivationStepUpProps = {
   tenantId: string;
   busy: boolean;
   onVerified: () => Promise<void>;
-}) {
+};
+
+function StaffDeactivationStepUp(props: DeactivationStepUpProps) {
+  const clerkAvailable = useClerkAvailable();
+  return clerkAvailable ? (
+    <ClerkStaffDeactivationStepUp {...props} />
+  ) : (
+    <DeactivationStepUpForm
+      {...props}
+      runStepUp={() => requestDeactivationStepUp(props.tenantId)}
+    />
+  );
+}
+
+function ClerkStaffDeactivationStepUp(props: DeactivationStepUpProps) {
+  const clerkAwareStepUp = useReverification(() => requestDeactivationStepUp(props.tenantId));
+  return <DeactivationStepUpForm {...props} runStepUp={clerkAwareStepUp} />;
+}
+
+function DeactivationStepUpForm({
+  busy,
+  onVerified,
+  runStepUp,
+}: DeactivationStepUpProps & { runStepUp: () => Promise<unknown> }) {
   const [stepUpBusy, setStepUpBusy] = useState(false);
   const [stepUpError, setStepUpError] = useState<string>();
-  const clerkAwareStepUp = useReverification(async () => {
-    let response: Response;
-    try {
-      response = await fetch('/api/auth/step-up', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ tenantId, action: 'DEACTIVATE_STAFF_MEMBER' }),
-      });
-    } catch {
-      throw new NetworkStepUpError();
-    }
-    const body = (await response.json()) as { message?: string; clerk_error?: unknown };
-    if (!response.ok) {
-      if (body.clerk_error) return body;
-      throw new ApplicationStepUpError();
-    }
-    return body;
-  });
+  const clerkAwareStepUp = runStepUp;
 
   async function verify() {
     setStepUpBusy(true);

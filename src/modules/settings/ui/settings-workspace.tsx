@@ -12,6 +12,7 @@ import type { SettingsView } from '../contracts';
 import { SignOutButton } from './sign-out-button';
 import { StationDetail, StationList } from '../../setup/ui/station-detail';
 import { AlertSettingsPanel } from '../../setup/ui/alert-settings-panel';
+import { SettingsTabErrorBoundary } from './tab-error-boundary';
 import { PlanPanel } from '../../plans/ui/plan-panel';
 import { ReadinessPanel } from '../../setup/ui/readiness-panel';
 import { EditDocumentDetails } from './document-details-edit';
@@ -409,168 +410,170 @@ export function SettingsWorkspace({
         </nav>
 
         <div className={styles.content} ref={content}>
-          {shown === 'organisation' ? (
-            <>
-              <SectionCard
-                id="organisation"
-                title="Organisation"
-                note={
-                  view.access?.canManageCompanies
-                    ? undefined
-                    : 'These details are read-only on this screen.'
-                }
-              >
-                <CardTiles items={[{ label: 'Name', value: organisation.name }]} />
-              </SectionCard>
-              <SectionCard
-                id="companies"
-                title="Companies"
-                action={
-                  view.access?.canManageCompanies ? (
-                    <AddCompany
-                      tenantId={organisation.id}
-                      takenNames={legalEntities.map((company) => company.name)}
-                    />
-                  ) : null
-                }
-              >
-                {legalEntities.length > 0 ? (
-                  <CardRows label="Companies">
-                    {legalEntities.map((legalEntity) => (
-                      <CardRow
-                        key={legalEntity.id}
-                        title={legalEntity.name}
-                        aside={
-                          view.access?.canManageCompanies ? (
-                            <EditCompany tenantId={organisation.id} company={legalEntity} />
-                          ) : null
-                        }
-                      />
-                    ))}
-                  </CardRows>
-                ) : (
-                  <CardEmpty>No companies are available to you.</CardEmpty>
-                )}
-              </SectionCard>
-              {view.access?.canManageCompanies ? (
-                <SectionCard id="document-details" title="Quotations and invoices">
-                  <CardRows label="Quotations and invoices">
-                    {legalEntities.map((legalEntity) => (
-                      <CardRow
-                        key={legalEntity.id}
-                        title={
-                          legalEntities.length > 1
-                            ? `Company details for documents: ${legalEntity.name}`
-                            : 'Company details for documents'
-                        }
-                        detail="The name, address, tax number and bank details printed at the top of your quotations, invoices and receipts."
-                        aside={
-                          <EditDocumentDetails tenantId={organisation.id} company={legalEntity} />
-                        }
-                      />
-                    ))}
-                  </CardRows>
+          <SettingsTabErrorBoundary key={shown}>
+            {shown === 'organisation' ? (
+              <>
+                <SectionCard
+                  id="organisation"
+                  title="Organisation"
+                  note={
+                    view.access?.canManageCompanies
+                      ? undefined
+                      : 'These details are read-only on this screen.'
+                  }
+                >
+                  <CardTiles items={[{ label: 'Name', value: organisation.name }]} />
                 </SectionCard>
-              ) : null}
-            </>
-          ) : null}
+                <SectionCard
+                  id="companies"
+                  title="Companies"
+                  action={
+                    view.access?.canManageCompanies ? (
+                      <AddCompany
+                        tenantId={organisation.id}
+                        takenNames={legalEntities.map((company) => company.name)}
+                      />
+                    ) : null
+                  }
+                >
+                  {legalEntities.length > 0 ? (
+                    <CardRows label="Companies">
+                      {legalEntities.map((legalEntity) => (
+                        <CardRow
+                          key={legalEntity.id}
+                          title={legalEntity.name}
+                          aside={
+                            view.access?.canManageCompanies ? (
+                              <EditCompany tenantId={organisation.id} company={legalEntity} />
+                            ) : null
+                          }
+                        />
+                      ))}
+                    </CardRows>
+                  ) : (
+                    <CardEmpty>No companies are available to you.</CardEmpty>
+                  )}
+                </SectionCard>
+                {view.access?.canManageCompanies ? (
+                  <SectionCard id="document-details" title="Quotations and invoices">
+                    <CardRows label="Quotations and invoices">
+                      {legalEntities.map((legalEntity) => (
+                        <CardRow
+                          key={legalEntity.id}
+                          title={
+                            legalEntities.length > 1
+                              ? `Company details for documents: ${legalEntity.name}`
+                              : 'Company details for documents'
+                          }
+                          detail="The name, address, tax number and bank details printed at the top of your quotations, invoices and receipts."
+                          aside={
+                            <EditDocumentDetails tenantId={organisation.id} company={legalEntity} />
+                          }
+                        />
+                      ))}
+                    </CardRows>
+                  </SectionCard>
+                ) : null}
+              </>
+            ) : null}
 
-          {shown === 'stations' && setupStation ? (
-            <StationDetail
-              key={setupStation.id}
-              tenantId={organisation.id}
-              station={setupStation}
-              canSetUp={canSetUp}
-              canEditDetails={Boolean(view.access?.canManageStations)}
-              focus={initialFocus}
-              staff={view.staff?.canManage ? view.staff : undefined}
-              onBack={() => {
-                chooseSetup(null);
-                askForFocus();
-              }}
-              onOpenStaff={() => {
-                choose('staff');
-                askForFocus();
-              }}
-            />
-          ) : null}
-
-          {shown === 'stations' && !setupStation ? (
-            <SettingsStations
-              context={view.context}
-              tenantId={organisation.id}
-              canManage={Boolean(view.access?.canManageStations)}
-              onSetup={
-                canSetUp
-                  ? (stationId) => {
-                      chooseSetup(stationId);
-                      askForFocus();
-                    }
-                  : undefined
-              }
-            />
-          ) : null}
-
-          {shown === 'readiness' && view.access?.canViewReadiness ? (
-            <ReadinessPanel
-              staff={view.staff?.canManage ? view.staff : undefined}
-              onOpenStation={(stationId) => {
-                choose('stations');
-                chooseSetup(stationId);
-                askForFocus();
-              }}
-              onOpenStaff={
-                view.staff?.canManage
-                  ? () => {
-                      choose('staff');
-                      askForFocus();
-                    }
-                  : undefined
-              }
-            />
-          ) : null}
-
-          {shown === 'payments' && view.access?.canViewPayments ? <PaymentsPanel /> : null}
-
-          {shown === 'plan' && !stationView && view.plan ? (
-            <PlanPanel
-              tenantId={organisation.id}
-              current={view.plan.current}
-              usage={view.plan.usage}
-            />
-          ) : null}
-
-          {shown === 'staff' && stationView ? (
-            <StationStaffList stationName={stationView.stationName} staff={stationView.staff} />
-          ) : null}
-
-          {shown === 'staff' && !stationView && view.staff?.canManage ? (
-            <SectionCard id="staff" title="Staff">
-              <StaffPanel
+            {shown === 'stations' && setupStation ? (
+              <StationDetail
+                key={setupStation.id}
                 tenantId={organisation.id}
-                overview={view.staff}
-                selectedStationId={selectedStation?.id}
+                station={setupStation}
+                canSetUp={canSetUp}
+                canEditDetails={Boolean(view.access?.canManageStations)}
+                focus={initialFocus}
+                staff={view.staff?.canManage ? view.staff : undefined}
+                onBack={() => {
+                  chooseSetup(null);
+                  askForFocus();
+                }}
+                onOpenStaff={() => {
+                  choose('staff');
+                  askForFocus();
+                }}
               />
-            </SectionCard>
-          ) : null}
+            ) : null}
 
-          {shown === 'alerts' && view.access?.canManageAlerts ? (
-            <AlertSettingsPanel tenantId={organisation.id} stationId={selectedStation?.id} />
-          ) : null}
+            {shown === 'stations' && !setupStation ? (
+              <SettingsStations
+                context={view.context}
+                tenantId={organisation.id}
+                canManage={Boolean(view.access?.canManageStations)}
+                onSetup={
+                  canSetUp
+                    ? (stationId) => {
+                        chooseSetup(stationId);
+                        askForFocus();
+                      }
+                    : undefined
+                }
+              />
+            ) : null}
 
-          {shown === 'activity' && stationView ? (
-            <AuditPanel
-              tenantId={organisation.id}
-              stationId={stationView.stationId}
-              timezone={selectedStation?.timezone}
-            />
-          ) : null}
+            {shown === 'readiness' && view.access?.canViewReadiness ? (
+              <ReadinessPanel
+                staff={view.staff?.canManage ? view.staff : undefined}
+                onOpenStation={(stationId) => {
+                  choose('stations');
+                  chooseSetup(stationId);
+                  askForFocus();
+                }}
+                onOpenStaff={
+                  view.staff?.canManage
+                    ? () => {
+                        choose('staff');
+                        askForFocus();
+                      }
+                    : undefined
+                }
+              />
+            ) : null}
 
-          {shown === 'activity' && !stationView && view.access?.canViewAudit ? (
-            <AuditPanel tenantId={organisation.id} timezone={selectedStation?.timezone} />
-          ) : null}
+            {shown === 'payments' && view.access?.canViewPayments ? <PaymentsPanel /> : null}
 
-          {shown === 'account' ? <AccountPanel view={view} /> : null}
+            {shown === 'plan' && !stationView && view.plan ? (
+              <PlanPanel
+                tenantId={organisation.id}
+                current={view.plan.current}
+                usage={view.plan.usage}
+              />
+            ) : null}
+
+            {shown === 'staff' && stationView ? (
+              <StationStaffList stationName={stationView.stationName} staff={stationView.staff} />
+            ) : null}
+
+            {shown === 'staff' && !stationView && view.staff?.canManage ? (
+              <SectionCard id="staff" title="Staff">
+                <StaffPanel
+                  tenantId={organisation.id}
+                  overview={view.staff}
+                  selectedStationId={selectedStation?.id}
+                />
+              </SectionCard>
+            ) : null}
+
+            {shown === 'alerts' && view.access?.canManageAlerts ? (
+              <AlertSettingsPanel tenantId={organisation.id} stationId={selectedStation?.id} />
+            ) : null}
+
+            {shown === 'activity' && stationView ? (
+              <AuditPanel
+                tenantId={organisation.id}
+                stationId={stationView.stationId}
+                timezone={selectedStation?.timezone}
+              />
+            ) : null}
+
+            {shown === 'activity' && !stationView && view.access?.canViewAudit ? (
+              <AuditPanel tenantId={organisation.id} timezone={selectedStation?.timezone} />
+            ) : null}
+
+            {shown === 'account' ? <AccountPanel view={view} /> : null}
+          </SettingsTabErrorBoundary>
         </div>
       </div>
     </PageContainer>
