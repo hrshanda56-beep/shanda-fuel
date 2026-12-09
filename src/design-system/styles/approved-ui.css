@@ -1065,17 +1065,6 @@ body {
     border-top-left-radius: var(--radius-3xl);
   }
 
-  .global-search-compact {
-    width: 17.5rem;
-    justify-content: flex-start;
-    padding-inline: var(--space-5);
-  }
-
-  .global-search-compact > span,
-  .global-search-compact kbd {
-    display: inline;
-  }
-
   .shell-hide-mobile {
     display: grid;
   }
@@ -1805,6 +1794,7 @@ body {
 .global-search-compact {
   width: 2.75rem;
   min-height: 2.75rem;
+  padding: 0;
 }
 
 .today-side > .today-section,

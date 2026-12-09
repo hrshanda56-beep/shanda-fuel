@@ -1,7 +1,7 @@
 'use client';
 import type { RecordData } from '../daily-operations-read-model';
 import { shiftHeading } from '../shift-names';
-import { DayShiftsStrip } from './day-shifts-strip';
+import { DayShiftSwitcher } from './day-shift-switcher';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -44,6 +44,7 @@ import { StepUpDialog } from '@/modules/setup/ui/step-up-dialog';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { InfoTip } from '../../../design-system/info-tip';
+import { tankName } from './tank-name';
 import { DailyTankDips } from './daily-tank-dips';
 import { PumpReadout } from './pump-readout';
 import { dailyDayHref } from './daily-href';
@@ -79,10 +80,13 @@ import {
   PaymentWhoScreen,
   PumpScreen,
   SubmitScreen,
+  type SubmitFigure,
+  type SubmitReviewRow,
   TankScreen,
   TeamScreen,
 } from './figures-screens';
 import { TRANSITION_SUCCESS, submitSuccessMessage } from './transition-messages';
+import { SubmittedNextSteps } from './submitted-next-steps';
 import { sumDecimals } from '../../cash/ui/cash-visuals';
 import {
   formatBusinessDate,
@@ -101,6 +105,8 @@ import {
   dailyOperationsStatusLabel,
   dailyOperationsStatusTone,
   dayReadyToLock,
+  nextReportStep,
+  settleReport,
   explanationHint,
   explanationStatus,
   isEditableDailyOperationsState,
@@ -457,6 +463,8 @@ export function DailyOperationsWorkspace({
   const [errorFix, setErrorFix] = useState<ErrorFix>();
   const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState<string>();
+  // True right after figures are submitted: the next-steps screen shows instead of the review.
+  const [justSubmitted, setJustSubmitted] = useState(false);
   const [correctingOpening, setCorrectingOpening] = useState(false);
   /** Pumps whose closing the person has typed into; the rest only show the opening as a hint. */
   const [closingTouched, setClosingTouched] = useState<Set<string>>(() => new Set());
@@ -497,6 +505,7 @@ export function DailyOperationsWorkspace({
   }, [step]);
   const [returnReason, setReturnReason] = useState('');
   const [returning, setReturning] = useState(false);
+  const [settleStepUp, setSettleStepUp] = useState(false);
   const [stepUpRetry, setStepUpRetry] = useState<{
     values: Record<string, unknown>;
     savedVersion?: number;
@@ -893,12 +902,69 @@ export function DailyOperationsWorkspace({
   }
 
   /**
+   * An approved report is then posted and locked, one command each, so every server check and
+   * permission still applies. Each step is taken only if this person may take it; any refusal
+   * stops the chain and leaves the report as it is, never undoing the approval. Returns whether the
+   * report ended up locked.
+   */
+  async function postAndLockReport(strict = false): Promise<boolean> {
+    if (!activeReconciliationId) return false;
+    return settleReport({
+      strict,
+      readReport: async () => {
+        const response = await fetch(
+          `/api/forecourt/reconciliations/${activeReconciliationId}?tenantId=${encodeURIComponent(context.tenantId)}&stationId=${encodeURIComponent(context.stationId)}`,
+          { cache: 'no-store' },
+        );
+        return response.ok ? ((await response.json()) as RecordData) : null;
+      },
+      send: async (next) => {
+        await sendCommand(next.commandType, {
+          tenantId: context.tenantId,
+          stationId: context.stationId,
+          revisionId: next.revisionId,
+          expectedVersion: next.expectedVersion,
+        });
+      },
+    });
+  }
+
+  /** The "Post and lock this report" button: the same steps, with any refusal shown. */
+  async function settleReportNow() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await postAndLockReport(true);
+      const dayLocked = await lockDayIfReady();
+      await load();
+      const done = dayLocked
+        ? 'The report is posted and locked, and so is the business day.'
+        : 'The report is posted and locked.';
+      setNotice(done);
+      toast.success(done);
+    } catch (cause) {
+      const failure = cause as OperationsFailure;
+      if (failure.status === 403 && failure.code === 'STEP_UP_REQUIRED') {
+        setSettleStepUp(true);
+      } else {
+        const message = cause instanceof Error ? cause.message : 'The report could not be posted.';
+        setError(message);
+        setErrorFix(errorFixFor(message, cause));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
    * The owner's approval also locks the day when the day is closed and nothing blocks it. The
    * identity check done for the approval covers the lock. Any refusal leaves the day closed, with
    * the Lock button on Daily Operations as before; the approval itself is never undone.
    */
   async function lockDayIfReady(): Promise<boolean> {
     try {
+      // The day can only be locked once its report is posted, so that comes first.
+      if (!(await postAndLockReport())) return false;
       const params = new URLSearchParams({
         tenantId: context.tenantId,
         stationId: context.stationId,
@@ -917,6 +983,24 @@ export function DailyOperationsWorkspace({
         expectedVersion: day.version,
       });
       return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** True when the server already holds this record as submitted (a stale page pressed Submit). */
+  async function alreadySubmitted() {
+    try {
+      const response = await fetch(
+        `/api/forecourt/reconciliations/${activeReconciliationId}?tenantId=${encodeURIComponent(context.tenantId)}&stationId=${encodeURIComponent(context.stationId)}`,
+        { cache: 'no-store' },
+      );
+      if (!response.ok) return false;
+      const body = (await response.json()) as {
+        state?: string;
+        reconciliation?: { state?: string };
+      };
+      return (body.state ?? body.reconciliation?.state) === 'SUBMITTED';
     } catch {
       return false;
     }
@@ -963,8 +1047,13 @@ export function DailyOperationsWorkspace({
       if (commandType === 'ApproveProductionReconciliation' && (await lockDayIfReady())) {
         done = 'Approved, and the business day is locked.';
       }
-      setNotice(done);
-      toast.success(done);
+      if (commandType === 'SubmitProductionReconciliation') {
+        // The next-steps screen says it is submitted; no banner or pop-up repeats it.
+        setJustSubmitted(true);
+      } else {
+        setNotice(done);
+        toast.success(done);
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (cause) {
       const failure = cause as OperationsFailure;
@@ -974,6 +1063,15 @@ export function DailyOperationsWorkspace({
         failure.code === 'STEP_UP_REQUIRED'
       ) {
         setStepUpRetry({ values, savedVersion });
+      } else if (
+        commandType === 'SubmitProductionReconciliation' &&
+        failure.status === 409 &&
+        (await alreadySubmitted())
+      ) {
+        // This page was out of date: the shift was submitted already (another tab or a second
+        // press). Say so by showing where it is now, not an error.
+        await load();
+        setJustSubmitted(true);
       } else {
         const message = cause instanceof Error ? cause.message : 'The workflow transition failed.';
         setError(message);
@@ -1128,6 +1226,10 @@ export function DailyOperationsWorkspace({
   }, [loading, outboxKey, refreshQueued, sendQueued]);
   const savedForLater = useRef(false);
   const [unsavedDips, setUnsavedDips] = useState<string[]>([]);
+  const saveTypedDip = useRef<(() => Promise<boolean>) | null>(null);
+  const registerDipSave = useCallback((save: (() => Promise<boolean>) | null) => {
+    saveTypedDip.current = save;
+  }, []);
 
   async function goToStep(next: number) {
     if (
@@ -1383,6 +1485,7 @@ export function DailyOperationsWorkspace({
      manager alike: a draft or returned record is being filled in, so it gets the same questions.
      A submitted or locked record is reviewed, and keeps the stepped overview. ---- */
   const wizardMode = editable && Boolean(record);
+  const showNext = justSubmitted && state === 'SUBMITTED' && Boolean(record);
   // Pumps in the order they stand on the forecourt, as on the old screen.
   const orderedReadings = useMemo(() => {
     const place = (nozzleId: string) => {
@@ -1594,16 +1697,19 @@ export function DailyOperationsWorkspace({
       const checked = checkCashCounted(cashCounted);
       if (!checked.ok) return stop({ cash: checked.message });
     } else if (kind === 'tank') {
+      // A dip that was typed is saved by Continue itself, so there is no separate button to press.
+      let justSaved = false;
       if (unsavedDips.length > 0) {
-        return stop(
-          {},
-          `Save the ${unsavedDips.join(' and ')} dip before you continue. Press Save dip beside it.`,
-        );
+        if (!(await saveTypedDip.current?.())) return;
+        justSaved = true;
       }
       // Every tank needs a dip before the shift can be submitted, so none can be skipped here.
       const tank = record?.tanks.find((item) => item.tankId === key);
-      if (tank && !record?.dips.some((dip) => dip.tankId === tank.tankId)) {
-        return stop({}, `Record a dip for ${tank.productName} before you continue.`);
+      if (!justSaved && tank && !record?.dips.some((dip) => dip.tankId === tank.tankId)) {
+        return stop(
+          {},
+          `Record a dip for ${tankName(tank, record?.tanks ?? [])} before you continue.`,
+        );
       }
     } else if (kind === 'explain') {
       if ((explanations[key ?? ''] ?? '').trim() === '') {
@@ -1738,6 +1844,7 @@ export function DailyOperationsWorkspace({
           sellingPriceId: reading.sellingPriceId,
           previousReading: reading.previousReading,
         }))}
+        onSaved={() => load({ quiet: true })}
       />
     );
   }
@@ -1864,6 +1971,8 @@ export function DailyOperationsWorkspace({
           noPrice={!reading.sellingPriceId}
           onChange={(value) => {
             setDirty(true);
+            // A refusal belongs to what was typed: once it is changed the old message is stale.
+            if (errors.closing) wizard.setErrors({});
             setClosingTouched((touched) => new Set(touched).add(reading.rowKey));
             setReadings((rows) =>
               rows.map((item) =>
@@ -1917,11 +2026,14 @@ export function DailyOperationsWorkspace({
                     Cancel correction
                   </Button>
                 </div>
-              ) : (
-                <Button variant="quiet" onClick={() => setCorrectingOpening(true)}>
-                  Correct the opening reading
-                </Button>
-              )
+              ) : null
+            ) : null
+          }
+          correctionAction={
+            record.canCorrectOpening && !correctingOpening ? (
+              <Button variant="quiet" onClick={() => setCorrectingOpening(true)}>
+                Fix Opening
+              </Button>
             ) : null
           }
         />
@@ -2149,8 +2261,8 @@ export function DailyOperationsWorkspace({
       return (
         <TankScreen
           nav={nav}
-          title={`What does the dipstick show for ${tank.productName}?`}
-          hint="Type the reading, then press Save dip."
+          title={`What does the dipstick show for ${tankName(tank, record.tanks)}?`}
+          hint="Type the reading, then press Continue."
           problem={wizard.problem}
         >
           <DailyTankDips
@@ -2161,8 +2273,13 @@ export function DailyOperationsWorkspace({
             reconciliationId={activeReconciliationId ?? ''}
             record={record}
             editable={editable}
-            onChanged={reloadQuietly}
+            onChanged={() => {
+              // The dip that was asked for is now saved, so the "record a dip" message is stale.
+              wizard.setProblem(null);
+              return reloadQuietly();
+            }}
             onUnsavedChange={setUnsavedDips}
+            registerSave={registerDipSave}
             onlyTankId={tank.tankId}
           />
           {deliveries.length ? (
@@ -2216,11 +2333,86 @@ export function DailyOperationsWorkspace({
       );
     }
     // The last screen.
+    const firstScreen = (prefix: string) =>
+      screens.find((screen) => screen.id === prefix || screen.id.startsWith(`${prefix}:`))?.id;
+    const pumpScreen = firstScreen('pump') ?? 'no-pumps';
+    const dippedTanks = new Set(record.dips.map((dip) => dip.tankId));
+    const undippedTank = record.tanks.find((tank) => !dippedTanks.has(tank.tankId));
+    const checkTargets: Record<string, string | undefined> = {
+      'Closing reading entered for every pump': pumpScreen,
+      'Payments added': `payname:${NAMED_PAYMENTS[0]}`,
+      'Cash counted': 'cash',
+      'A dip recorded for every tank': undippedTank
+        ? `tank:${undippedTank.tankId}`
+        : (firstScreen('tank') ?? 'no-tanks'),
+      'Differences explained': firstScreen('explain'),
+    };
+    const describeDifference = (
+      label: string,
+      hint: string,
+      value: string | null,
+    ): SubmitFigure | null => {
+      if (value === null) return null;
+      const amount = Number(value);
+      if (!Number.isFinite(amount) || amount === 0) {
+        return { label, hint, amount: formatMoney(value), verdict: 'Matches', state: 'level' };
+      }
+      const size = formatMoney(value.replace(/^-/, ''));
+      return amount < 0
+        ? { label, hint, amount: size, verdict: 'Short', state: 'short' }
+        : { label, hint, amount: size, verdict: 'Over', state: 'over' };
+    };
+    const submitFigures = [
+      describeDifference(
+        'Sales Check',
+        'Pump sales vs. money recorded',
+        liveSales?.difference ?? record.totals.salesVariance,
+      ),
+      describeDifference('Cash Difference', 'Cash counted vs. cash expected', liveCash.difference),
+    ].filter((figure): figure is SubmitFigure => figure !== null);
+    const plural = (count: number, one: string, many = `${one}s`) =>
+      `${count} ${count === 1 ? one : many}`;
+    const readingsDone = readings.filter((reading) => reading.closingReading.trim() !== '').length;
+    const submitReview: SubmitReviewRow[] = [
+      {
+        label: 'Team',
+        value: plural(record.attendants.length, 'person', 'people'),
+        screenId: 'team',
+      },
+      {
+        label: 'Pumps',
+        value: `${readingsDone} of ${readings.length} closing readings`,
+        screenId: pumpScreen,
+      },
+      {
+        label: 'Payments',
+        value: plural(payments.filter((item) => item.amount.trim() !== '').length, 'payment'),
+        screenId: `payname:${NAMED_PAYMENTS[0]}`,
+      },
+      {
+        label: 'Expenses',
+        value: expenses.length ? plural(expenses.length, 'expense') : 'None',
+        screenId: firstScreen('expense') ?? 'expenses-more',
+      },
+      {
+        label: 'Cash counted',
+        value: cashCounted.trim() !== '' ? formatMoney(cashCounted) : 'Not counted yet',
+        screenId: 'cash',
+      },
+      {
+        label: 'Tank dips',
+        value: `${dippedTanks.size} of ${record.tanks.length}`,
+        screenId: firstScreen('tank') ?? 'no-tanks',
+      },
+    ];
     return (
       <SubmitScreen
         frame={frame}
         onBack={nav.onBack}
-        checklist={checklist}
+        onEdit={(screenId) => void goScreen(screenId)}
+        checklist={checklist.map((item) => ({ ...item, screenId: checkTargets[item.label] }))}
+        figures={submitFigures}
+        review={submitReview}
         banners={
           state === 'RETURNED' ? (
             <p className="state state-warning" role="status">
@@ -2228,21 +2420,13 @@ export function DailyOperationsWorkspace({
             </p>
           ) : null
         }
-        summary={`Sales difference ${formatMoney(liveSales?.difference ?? record.totals.salesVariance)}${
-          liveCash.difference === null
-            ? ''
-            : ` · Cash difference ${formatMoney(liveCash.difference)}`
-        }`}
         actions={
           <>
-            <Button
-              variant="secondary"
-              onClick={() => void saveDraft(true)}
-              disabled={!dirty}
-              loading={busy}
-            >
-              Save now
-            </Button>
+            {dirty ? (
+              <Button variant="quiet" onClick={() => void saveDraft(true)} loading={busy}>
+                Save now
+              </Button>
+            ) : null}
             <Button variant="primary" onClick={() => void submitForReview()} disabled={busy}>
               Submit for review
             </Button>
@@ -2251,11 +2435,12 @@ export function DailyOperationsWorkspace({
       >
         {activeReconciliationId ? (
           <DocumentAttachments
+            guided
             tenantId={context.tenantId}
             stationId={context.stationId}
             subjectType="RECONCILIATION"
             subjectId={activeReconciliationId}
-            title="Photos and papers for this day"
+            title="Supporting Files/Docs"
           />
         ) : null}
       </SubmitScreen>
@@ -2267,12 +2452,17 @@ export function DailyOperationsWorkspace({
       <div className="entry-head profit-top">
         <p className="profit-period">
           <strong>{formatBusinessDate(record.business_date)}</strong>
-          <span>
-            {shiftHeading(
+          <DayShiftSwitcher
+            tenantId={context.tenantId}
+            stationId={context.stationId}
+            businessDayId={context.businessDayId}
+            currentShiftId={context.shiftId}
+            unsaved={dirty}
+            heading={shiftHeading(
               operation.shift.name,
               `${formatTimeInTimeZone(operation.shift.plannedStartAt, operation.station.timezone)} – ${formatTimeInTimeZone(operation.shift.plannedEndAt, operation.station.timezone)}`,
             )}
-          </span>
+          />
         </p>
         <div className="workspace-status">
           {state === 'SUBMITTED' ? null : (
@@ -2286,7 +2476,7 @@ export function DailyOperationsWorkspace({
             <span className="saved-indicator">Saved</span>
           )}
         </div>
-        {wizardMode ? null : (
+        {wizardMode || showNext ? null : (
           <nav className="entry-steps ds-tabs" aria-label="Steps">
             {STEPS.map((label, index) => (
               <button
@@ -2303,15 +2493,8 @@ export function DailyOperationsWorkspace({
           </nav>
         )}
       </div>
-      <DayShiftsStrip
-        tenantId={context.tenantId}
-        stationId={context.stationId}
-        businessDayId={context.businessDayId}
-        currentShiftId={context.shiftId}
-        unsaved={dirty}
-      />
 
-      {(error && !reviewErrorHere) || (notice && !wizardMode) ? (
+      {(error && !reviewErrorHere) || (notice && !wizardMode && !showNext) ? (
         <div className="entry-notices">
           {error && !reviewErrorHere ? (
             <ErrorState
@@ -2323,7 +2506,7 @@ export function DailyOperationsWorkspace({
               }
             />
           ) : null}
-          {notice && !wizardMode ? (
+          {notice && !wizardMode && !showNext ? (
             <div className="state state-success" role="status" aria-live="polite">
               {notice}
             </div>
@@ -2373,8 +2556,19 @@ export function DailyOperationsWorkspace({
         </div>
       ) : null}
 
+      {showNext && operation ? (
+        <SubmittedNextSteps
+          tenantId={context.tenantId}
+          stationId={context.stationId}
+          businessDayId={context.businessDayId}
+          shiftId={context.shiftId}
+          what={`${operation.shift.name ?? 'This shift'}, ${formatBusinessDate(record.business_date)}`}
+          onReview={() => setJustSubmitted(false)}
+        />
+      ) : null}
       <div
         className="entry-card-wrap"
+        hidden={showNext}
         data-wizard={wizardMode || undefined}
         data-actions={wizardMode ? 0 : (step > 0 ? 1 : 0) + (step < STEPS.length - 1 ? 1 : 0)}
         data-link={
@@ -3288,7 +3482,7 @@ export function DailyOperationsWorkspace({
                         stationId={context.stationId}
                         subjectType="RECONCILIATION"
                         subjectId={activeReconciliationId}
-                        title="Photos and papers for this day"
+                        title="Supporting Files/Docs"
                       />
                     ) : null}
                     {state === 'APPROVED' ? (
@@ -3468,11 +3662,31 @@ export function DailyOperationsWorkspace({
                           ) : null}
                         </>
                       ) : null}
+                      {role === 'MANAGEMENT' && record && nextReportStep(record) ? (
+                        <Button
+                          variant="primary"
+                          onClick={() => void settleReportNow()}
+                          disabled={busy}
+                        >
+                          Post and lock this report
+                        </Button>
+                      ) : null}
                     </div>
                   </Card>
                 ) : null}
               </>
             ) : null}
+            <StepUpDialog
+              open={settleStepUp}
+              tenantId={context.tenantId}
+              description="Posting and locking this report needs a fresh identity check. Nothing changes until you confirm."
+              confirmLabel="Confirm and continue"
+              onCancel={() => setSettleStepUp(false)}
+              onVerified={() => {
+                setSettleStepUp(false);
+                void settleReportNow();
+              }}
+            />
             <StepUpDialog
               open={stepUpRetry !== null}
               tenantId={context.tenantId}

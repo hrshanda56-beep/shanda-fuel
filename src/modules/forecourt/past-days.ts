@@ -44,7 +44,14 @@ export type PastDaysData = {
   /** Days that already have a record (any kind), so the picker can mark them as added. */
   addedDates: string[];
   /** Every day that has a record since the floor: its id, and the shifts opened on it (cancelled ones left out). */
-  days: { id: string; date: string; shifts: { templateId: string | null; state: string }[] }[];
+  days: {
+    id: string;
+    date: string;
+    state: string;
+    shifts: { templateId: string | null; state: string }[];
+    /** Shifts the station added after this day was closed: they never applied to it. */
+    laterTemplateIds: string[];
+  }[];
   /** Days already recorded late, newest first. */
   recorded: { id: string; date: string; state: string; version: number }[];
 };
@@ -123,8 +130,9 @@ export async function getPastDaysFromRequest(
       state: string;
       version: number;
       entered_late: boolean;
+      closed_at: Date | string | null;
     }>(sql`
-      select id, business_date as date, state, version, entered_late
+      select id, business_date as date, state, version, entered_late, closed_at
       from app.station_business_days
       where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
         and business_date >= ${since}
@@ -136,8 +144,10 @@ export async function getPastDaysFromRequest(
       name: string;
       startTime: string | null;
       durationMinutes: number;
+      createdAt: Date | string;
     }>(sql`
-      select t.id, t.name, t.start_time::text as "startTime", t.duration_minutes as "durationMinutes"
+      select t.id, t.name, t.start_time::text as "startTime", t.duration_minutes as "durationMinutes",
+        t.created_at as "createdAt"
       from app.shift_templates t
       where t.tenant_id = ${context.tenantId} and t.station_id = ${context.stationId} and t.active
       order by t.start_time nulls last, t.code
@@ -169,9 +179,21 @@ export async function getPastDaysFromRequest(
       days: days.map((day) => ({
         id: day.id,
         date: day.date,
+        state: day.state,
         shifts: shiftRows
           .filter((shift) => shift.day_id === day.id)
           .map((shift) => ({ templateId: shift.template_id, state: shift.state })),
+        // A shift added to the station after a day was closed was never part of that day.
+        laterTemplateIds:
+          day.closed_at && day.state === 'LOCKED'
+            ? templates
+                .filter(
+                  (t) =>
+                    new Date(t.createdAt).getTime() >
+                    new Date(day.closed_at as Date | string).getTime(),
+                )
+                .map((t) => t.id)
+            : [],
       })),
       canRecord,
       canGoBack,

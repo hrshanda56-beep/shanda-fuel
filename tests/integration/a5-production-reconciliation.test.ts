@@ -212,6 +212,9 @@ type CommandResponse = {
   version?: number;
   readings?: Array<{ litresSold: string }>;
   saleMovementIds?: string[];
+  revision?: { id: string; state: string; version: number } | null;
+  canPost?: boolean;
+  canLockReport?: boolean;
   totals?: {
     expectedSales: string;
     accountedSales: string;
@@ -1037,6 +1040,17 @@ describe('A5 production daily reconciliation persistence and approval', () => {
     // Approval posts the sale movements; the stock variance must not subtract the sold litres twice.
     const approvedRecord = await expectOk(await readReconciliation(reconciliationId));
     expectDecimalEqual(approvedRecord.totals!.stockVariance[ids.tank]!, '0.000');
+    // An approved report is posted and then locked as separate steps; the screen takes both from
+    // the record, so the record must say which copy that is and what the person may do to it.
+    // A supervisor can approve but not post or lock, so they are not offered those steps.
+    expect(approvedRecord.revision).toMatchObject({ state: 'APPROVED' });
+    expect(approvedRecord.canPost).toBe(false);
+    expect(approvedRecord.canLockReport).toBe(false);
+    const asAdministrator = await expectOk(
+      await readReconciliation(reconciliationId, 'a5-manager-session-token'),
+    );
+    expect(asAdministrator.canPost).toBe(true);
+    expect(asAdministrator.canLockReport).toBe(true);
     // The approved day shows up in the owner's reports with the same figures.
     const reportFilters = {
       tenantId: ids.tenant,
@@ -3120,6 +3134,50 @@ describe('A5 production daily reconciliation persistence and approval', () => {
       );
       expectDecimalEqual(rows[0]!.opening_reading, openingReading);
       expect((await shiftRow(shiftId)).state).toBe('OPEN');
+    });
+
+    it('blocks submission when an opening reading no longer matches the authoritative meter reading', async () => {
+      const reconciliationId = randomUUID();
+      const { common, openingReading } = await createPopulatedProductionReconciliation(
+        reconciliationId,
+        '10',
+        false,
+      );
+      const wrongOpening = new ExactDecimal(openingReading).add(new ExactDecimal('3')).toString();
+      const enteredReading = new ExactDecimal(wrongOpening).value.toFixed(
+        DECIMAL_POLICIES.litres.scale,
+      );
+      await client.unsafe(`
+        update app.reconciliation_meter_readings
+        set opening_reading='${wrongOpening}',
+            litres_sold=closing_reading - '${wrongOpening}',
+            sales_value=round((closing_reading - '${wrongOpening}') * unit_price, 4)
+        where tenant_id='${ids.tenant}' and station_id='${ids.station}'
+          and reconciliation_id='${reconciliationId}'
+      `);
+
+      const response = await postCommand(
+        { commandType: 'SubmitProductionReconciliation', ...common, expectedVersion: 6 },
+        `a5-submit-opening-mismatch-${reconciliationId}`,
+      );
+      expect(response.status).toBe(409);
+      const body = (await response.json()) as {
+        message?: string;
+        details?: { reason?: string; expected?: string; entered?: string };
+      };
+      expect(body.message).toContain('cannot be submitted yet');
+      expect(body.message).toContain('pump 1 nozzle 1');
+      expect(body.details).toEqual({
+        reason: 'OPENING_MISMATCH',
+        expected: openingReading,
+        entered: enteredReading,
+      });
+
+      const state = await client.unsafe<{ state: string; version: number }[]>(`
+        select state, version from app.reconciliations
+        where tenant_id='${ids.tenant}' and station_id='${ids.station}' and id='${reconciliationId}'
+      `);
+      expect(state[0]).toEqual({ state: 'DRAFT', version: 6 });
     });
 
     it('lets an administrator correct a recorded opening reading, but only with a reason', async () => {

@@ -26,6 +26,7 @@ import { SidebarTooltip } from './sidebar-tooltip';
 import { BrandMark } from './brand-mark';
 import { Icon } from './icons';
 import { Modal } from './modal';
+import { NotificationsBell } from './notifications-bell';
 import {
   isNavigationItemActive,
   isSingleDestinationSection,
@@ -78,10 +79,12 @@ export type AppShellProps = {
   userName?: string;
   /**
    * Server-selected sign-in provider. When omitted (previews, reference pages,
-   * tests) the account menu offers no Sign out, so no provider hook can run
-   * outside its provider.
+   * tests) the account menu offers no provider-backed Sign out. Local auth
+   * surfaces can set `localAuth` to keep the development sign-out action.
    */
   authProvider?: AccountAuthProvider;
+  /** Local/demo auth has no ClerkProvider and signs out through the dev route. */
+  localAuth?: boolean;
   breadcrumbs?: readonly ShellBreadcrumb[];
   pageTitle?: string;
   pageSubtitle?: ReactNode;
@@ -178,6 +181,7 @@ export function AppShell({
   role,
   userName,
   authProvider,
+  localAuth = false,
   breadcrumbs = [],
   pageTitle: pageTitleOverride,
   pageSubtitle,
@@ -440,12 +444,20 @@ export function AppShell({
                   />
                 )}
                 {searchPlacement !== 'none' ? <GlobalSearchButton compact /> : null}
+                <NotificationsBell
+                  scope={{
+                    tenantId: navigationContext?.tenantId,
+                    legalEntityId: navigationContext?.legalEntityId,
+                    stationId: navigationContext?.stationId,
+                  }}
+                />
                 <AccountMenu
                   userName={userName}
                   role={role}
                   placement="desktop"
                   settingsHref={settingsHref}
                   authProvider={authProvider}
+                  localAuth={localAuth}
                 />
               </div>
             </div>
@@ -980,6 +992,7 @@ function AccountMenu({
   placement,
   settingsHref,
   authProvider,
+  localAuth,
 }: {
   userName?: string;
   role?: string;
@@ -987,6 +1000,7 @@ function AccountMenu({
   /** Present only when the server projection lets this person open Settings. */
   settingsHref?: string;
   authProvider?: AccountAuthProvider;
+  localAuth?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -1066,7 +1080,7 @@ function AccountMenu({
             <span className="account-menu-label">Theme</span>
             <ThemeControl />
           </div>
-          {settingsHref || authProvider ? (
+          {settingsHref || authProvider || localAuth ? (
             <div className="account-menu-actions">
               {settingsHref ? (
                 <Link
@@ -1077,7 +1091,9 @@ function AccountMenu({
                   Account settings
                 </Link>
               ) : null}
-              {authProvider ? <AccountSignOutItem provider={authProvider} /> : null}
+              {authProvider || localAuth ? (
+                <AccountSignOutItem provider={authProvider} localAuth={localAuth} />
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1139,7 +1155,7 @@ export function GlobalSearchButton({ compact = false }: { compact?: boolean }) {
     <button
       type="button"
       className={`global-search ${compact ? 'global-search-compact' : ''}`.trim()}
-      title={compact ? 'Search pages' : undefined}
+      title={`Search pages (${shortcut})`}
       aria-haspopup="dialog"
       aria-keyshortcuts="Meta+K Control+K"
       onClick={() => shell?.openSearch()}

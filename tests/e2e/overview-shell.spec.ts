@@ -233,7 +233,7 @@ test('the sales chart is also available as a keyboard-operable table', async ({ 
     .getByRole('button', { name: '7D' })
     .click();
 
-  await page.getByRole('button', { name: 'Show the chart as a table' }).click();
+  await page.getByRole('button', { name: 'Show table' }).click();
   const table = page.getByRole('table', { name: /Litres sold, 7D, from approved reports only/ });
   await expect(table).toBeVisible();
   await expect(table.getByRole('columnheader')).toHaveText([
@@ -343,10 +343,52 @@ test('today surfaces blocked operations and suspended customers', async ({ page 
   const day = page.getByRole('link', { name: /Bindura/ });
   await expect(day).toContainText('Blocked');
   await expect(day).toContainText('Returned for changes');
-  const attention = page
-    .getByRole('region', { name: 'Needs attention' })
-    .or(page.locator('section[aria-labelledby="today-attention-heading"]'));
-  await expect(attention.getByRole('link', { name: /2 customers are suspended/ })).toBeVisible();
+  // What needs a person lives in the header bell, on every page, not in a card on this one.
+  await page.route('**/api/notifications*', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: 'customers-suspended',
+            title: '2 customers are suspended',
+            detail: 'They cannot start new account transactions.',
+            href: '/customers',
+          },
+        ],
+        more: 0,
+        unavailable: false,
+      },
+    }),
+  );
+  await page.reload();
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  await expect(page.getByRole('link', { name: /2 customers are suspended/ })).toBeVisible();
+});
+
+test('notifications can move through more items', async ({ page }) => {
+  await mockToday(page);
+  await page.route('**/api/notifications*', (route) => {
+    const pageNumber = new URL(route.request().url()).searchParams.get('page') ?? '1';
+    const items =
+      pageNumber === '1'
+        ? [{ id: 'first', title: 'First notification', href: '/reports' }]
+        : [{ id: 'seventh', title: 'Seventh notification', href: '/reports' }];
+    return route.fulfill({
+      json: { items, more: pageNumber === '1' ? 1 : 0, page: Number(pageNumber) },
+    });
+  });
+  await page.goto(TODAY);
+
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  await expect(page.getByRole('link', { name: 'First notification' })).toBeVisible();
+  await page.getByRole('button', { name: 'More Items', exact: true }).click();
+
+  await expect(page.getByRole('link', { name: 'Seventh notification' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Previous Items', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'More Items', exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Previous Items', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'First notification' })).toBeVisible();
 });
 
 test('today explains missing access and failures in plain words', async ({ page }) => {

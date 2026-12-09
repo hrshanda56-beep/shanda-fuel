@@ -34,17 +34,31 @@ export function useLockVerification() {
       hostname: typeof window === 'undefined' ? '' : window.location.hostname,
       nodeEnv: process.env.NODE_ENV,
     });
-    const result = !useLocalFallback
-      ? await clerkAwareStepUp({ tenantId, action: 'LOCK_BUSINESS_DAY' })
-      : await fetch('/api/auth/step-up', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ tenantId, action: 'LOCK_BUSINESS_DAY' }),
-        }).then((r) => (r.ok ? (r.json() as Promise<{ status?: string }>) : null));
+    if (useLocalFallback) {
+      await verifyLocalLockIdentity(tenantId);
+      return;
+    }
+    const result = await clerkAwareStepUp({ tenantId, action: 'LOCK_BUSINESS_DAY' });
     if (result?.status !== 'active') {
       throw new Error('Identity verification was not completed. No change was posted.');
     }
   };
+}
+
+/** Local sign-in has no Clerk provider, so its loopback-only step-up goes straight to the server. */
+export async function verifyLocalLockIdentity(tenantId: string): Promise<void> {
+  const response = await fetch('/api/auth/step-up', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tenantId, action: 'LOCK_BUSINESS_DAY' }),
+  });
+  const body = (await response.json().catch(() => ({}))) as { message?: string; status?: string };
+  if (!response.ok) {
+    throw new Error(body.message ?? 'Step-up verification failed.');
+  }
+  if (body.status !== 'active') {
+    throw new Error('Identity verification was not completed. No change was posted.');
+  }
 }
 
 export type LockOutcome = { id: string; locked: boolean; message?: string };

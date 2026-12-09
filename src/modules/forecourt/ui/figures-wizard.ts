@@ -145,12 +145,19 @@ function thousandths(value: string): bigint {
   return BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, '0').slice(0, 3));
 }
 
+/** The largest closing reading accepted: 999,999,999,999.999 (12 digits before the point). */
+const MAX_READING_THOUSANDTHS = 999_999_999_999_999n;
+
 /** A closing meter reading: a number with up to three decimals, not below the opening reading. */
 export function checkClosing(raw: string, opening: string): Checked {
   const value = raw.trim();
   if (!value) return fail('Enter what the meter shows now.');
   if (!/^\d+(\.\d{1,3})?$/.test(value)) {
     return fail('Use numbers only, for example 12345.5. No minus sign and no letters.');
+  }
+  // No real pump meter shows 13 or more digits before the point; a number that long is a typing slip.
+  if (thousandths(value) > MAX_READING_THOUSANDTHS) {
+    return fail('That number is too large to be a meter reading. Check what the meter shows.');
   }
   if (/^\d+(\.\d{1,3})?$/.test(opening.trim()) && thousandths(value) < thousandths(opening)) {
     return fail(

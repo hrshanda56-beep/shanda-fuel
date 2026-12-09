@@ -9,6 +9,11 @@ describe('expectedStockProblem', () => {
     expect(expectedStockProblem(undefined)).toMatch(/cannot be worked out/);
   });
 
+  it('says nothing about a missing figure when the fuel has several tanks', () => {
+    expect(expectedStockProblem(null, 'LITRES', true)).toBeNull();
+    expect(expectedStockProblem('-5.000', 'LITRES', true)).toMatch(/below empty/);
+  });
+
   it('warns when the books say the tank is below empty', () => {
     expect(expectedStockProblem('-19500.000')).toMatch(/below empty/);
   });

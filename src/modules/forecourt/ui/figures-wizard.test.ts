@@ -181,6 +181,12 @@ describe('figures wizard: checking answers', () => {
     expect(checkClosing('123456789012.000', '123456789012.001').ok).toBe(false);
   });
 
+  it('refuses a closing reading too large to be a meter reading', () => {
+    expect(checkClosing('99999999999999', '1500')).toMatchObject({ ok: false });
+    expect(checkClosing('1000000000000', '1500')).toMatchObject({ ok: false });
+    expect(checkClosing('999999999999.999', '1500').ok).toBe(true);
+  });
+
   it('refuses an empty, negative or non-numeric closing reading', () => {
     for (const value of ['', '  ', '-1', '12a', '1,5', '1.2345']) {
       expect(checkClosing(value, '0').ok, value).toBe(false);

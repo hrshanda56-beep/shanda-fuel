@@ -65,6 +65,13 @@ describe('the date list and the shift picker', () => {
     });
   });
 
+  it('does not offer to add a shift to a day that is locked', () => {
+    expect(dateChoice(true, partial, true)).toEqual({
+      disabled: true,
+      detail: 'Day shift recorded · Night shift not yet · Day is locked',
+    });
+  });
+
   it('disables a date only when every shift is recorded', () => {
     expect(dateChoice(true, complete)).toEqual({ disabled: true, detail: 'All shifts recorded' });
   });

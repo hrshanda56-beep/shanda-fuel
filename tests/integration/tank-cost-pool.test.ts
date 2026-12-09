@@ -323,7 +323,8 @@ describe('tanks of one fuel share one cost pool', () => {
         { params: Promise.resolve({ id: reconciliationId }) },
       );
 
-    // Only one of the two tanks was dipped: the day cannot be checked yet.
+    // Only one of the two tanks was dipped: the sheet still loads (the supervisor is mid-way
+    // through the dips), but there is no stock check yet and the day cannot be submitted.
     await step(
       {
         commandType: 'LinkTankDips',
@@ -331,7 +332,23 @@ describe('tanks of one fuel share one cost pool', () => {
       },
       'link-one',
     );
-    expect((await read()).status).toBe(409);
+    const partial = await read();
+    expect(partial.status).toBe(200);
+    const partialBody = (await partial.json()) as {
+      totals: { stockVariance: Record<string, string> };
+    };
+    expect(partialBody.totals.stockVariance).toEqual({});
+    const refused = await forecourt(
+      ctx,
+      {
+        commandType: 'SubmitProductionReconciliation',
+        ...common,
+        expectedVersion: await version(),
+      },
+      'pool-dips-submit-partial',
+      'supervisor',
+    );
+    expectStatus(refused, 400);
 
     // Both tanks dipped: 700 + 500 = 1200 L, exactly what the books expect.
     await step(

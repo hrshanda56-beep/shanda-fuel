@@ -43,10 +43,7 @@ import {
   type ResolvedDashboardPeriod,
 } from './dashboard-period';
 import { PerformanceChart } from './performance-chart';
-import { useOpenedRows } from './use-opened-rows';
 
-/** Rows the card always has room for, filled or blank. */
-const ATTENTION_ROWS = 6;
 import {
   approvalLabel,
   CLOSE_STATUS_PRESENTATION,
@@ -129,17 +126,9 @@ export function TodayOverview({
   stationId: urlStationId,
   initialContext,
   initialData,
-  workItems = [],
-  workMore = 0,
-  workUnavailable = false,
 }: Scope & {
   initialContext?: Scope;
   initialData?: DashboardInitialData;
-  /** Approvals and payables waiting for a person, loaded with the page. */
-  workItems?: readonly AttentionRow[];
-  /** How many more waiting items there are than the list shows. */
-  workMore?: number;
-  workUnavailable?: boolean;
 }) {
   const fallback = useCurrentContext(!urlTenantId && !initialContext?.tenantId);
   const resolvedContext = initialContext ?? fallback;
@@ -162,7 +151,6 @@ export function TodayOverview({
     initialData?.finance ?? { status: 'loading' },
   );
   const [attempt, setAttempt] = useState(0);
-  const { isUnread, markOpened } = useOpenedRows();
 
   // One period for every period figure; the server read the records for exactly this window.
   const period = useMemo(
@@ -176,6 +164,7 @@ export function TodayOverview({
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
   const [range, setRange] = useState<ChartRange>('30D');
+  const [showMore, setShowMore] = useState(false);
   const [asTable, setAsTable] = useState(false);
   const [chart, setChart] = useState<
     Section<{ sales: { rows: readonly SalesRow[] } }> & { key?: string }
@@ -330,22 +319,6 @@ export function TodayOverview({
     );
   }
 
-  const attention: AttentionRow[] = [];
-  if (customers.status === 'ready') {
-    const suspended = countSuspendedCustomers(customers.data.customers);
-    if (suspended > 0) {
-      attention.push({
-        id: 'customers-suspended',
-        title: suspended === 1 ? '1 customer is suspended' : `${suspended} customers are suspended`,
-        detail: 'They cannot start new account transactions.',
-        href: customersHref,
-      });
-    }
-  }
-  attention.push(...workItems);
-  const attentionLoading =
-    (Boolean(stationId) && operations.status === 'loading') || customers.status === 'loading';
-
   const totals = daily.status === 'ready' ? dailyTotals(daily.data.rows) : null;
   const profitValue =
     profitTile && profitTile.value !== null ? formatTileMoney(profitTile.value) : null;
@@ -442,37 +415,6 @@ export function TodayOverview({
               />
             )}
           </dl>
-          {/* One row of white cards. The money ones show only for people allowed to see them. */}
-          {snapshot.status === 'ready' || finance.status === 'ready' ? (
-            <section
-              className="metric-grid today-money"
-              aria-label="Cash, stock, reports and what is owed"
-              style={{ marginBlockStart: 'var(--space-6)' }}
-            >
-              {snapshot.status === 'ready' ? (
-                <SnapshotTiles
-                  snapshot={snapshot.data}
-                  stock={stockTile}
-                  daysWithoutReport={
-                    daily.status === 'ready' ? (daily.data.missingReportDays ?? null) : null
-                  }
-                  reportsHref={reportsHref}
-                  dailyHref={dailyHref}
-                  inventoryHref={inventoryHref}
-                  periodPhrase={period.phrase}
-                  asAt={asAt}
-                />
-              ) : null}
-              {finance.status === 'ready' ? (
-                <FinanceTiles
-                  bare
-                  tiles={otherFinanceTiles}
-                  periodPhrase={period.phrase}
-                  asAt={asAt}
-                />
-              ) : null}
-            </section>
-          ) : null}
         </section>
 
         <div className="today-side">
@@ -507,63 +449,6 @@ export function TodayOverview({
                 />
               </>
             )}
-          </section>
-
-          <section className="today-section" aria-labelledby="today-attention-heading">
-            <h2 id="today-attention-heading">Needs attention</h2>
-            {attentionLoading && attention.length === 0 ? (
-              <Skeleton lines={2} label="Checking for items that need attention" />
-            ) : (
-              <ul className="today-list">
-                {attention.map((row) => (
-                  <li key={row.id}>
-                    <Link
-                      className="today-row"
-                      href={row.href}
-                      data-unread={isUnread(row) || undefined}
-                      onClick={() => markOpened(row, attention)}
-                    >
-                      <span className="today-row-text">
-                        <span className="today-row-title">
-                          {isUnread(row) ? (
-                            <span className="visually-hidden">Not opened. </span>
-                          ) : null}
-                          {row.title}
-                        </span>
-                      </span>
-                      <Icon name="chevron-right" className="today-row-chevron" />
-                    </Link>
-                  </li>
-                ))}
-                {workMore > 0 ? (
-                  <li className="today-note">
-                    <Link href="/finance">
-                      {workMore === 1
-                        ? '1 more item is waiting.'
-                        : `${workMore} more items are waiting.`}
-                    </Link>
-                  </li>
-                ) : null}
-                {/* Blank rows keep the card the same height however little needs attention. */}
-                {Array.from({ length: Math.max(0, ATTENTION_ROWS - attention.length) }, (_, i) => (
-                  <li
-                    key={`blank-${i}`}
-                    className="today-row-blank"
-                    aria-hidden={attention.length > 0 || i > 0}
-                  >
-                    {attention.length === 0 && i === 0 ? 'Nothing needs attention.' : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {customers.status === 'forbidden' ? (
-              <p className="today-note">
-                Customer alerts are hidden because you don’t have access.
-              </p>
-            ) : null}
-            {operations.status === 'error' || customers.status === 'error' || workUnavailable ? (
-              <p className="today-note">Some items could not be checked.</p>
-            ) : null}
           </section>
         </div>
 
@@ -627,11 +512,56 @@ export function TodayOverview({
                 aria-pressed={asTable}
                 onClick={() => setAsTable((value) => !value)}
               >
-                {asTable ? 'Show the chart' : 'Show the chart as a table'}
+                {asTable ? 'Show chart' : 'Show table'}
               </button>
             ) : null}
-            <Link href={reportsHref}>Open reports</Link>
+            <span className="today-stats-links">
+              {snapshot.status === 'ready' || finance.status === 'ready' ? (
+                <button
+                  type="button"
+                  className="today-more-toggle"
+                  aria-expanded={showMore}
+                  aria-controls="today-more-figures"
+                  onClick={() => setShowMore((value) => !value)}
+                >
+                  {showMore ? 'Hide figures' : 'More figures'}
+                </button>
+              ) : null}
+              <Link href={reportsHref}>Reports</Link>
+            </span>
           </div>
+          {/* Hidden until asked for. The money ones show only for people allowed to see them. */}
+          {showMore && (snapshot.status === 'ready' || finance.status === 'ready') ? (
+            <section
+              className="metric-grid today-money"
+              aria-label="Cash, stock, reports and what is owed"
+              id="today-more-figures"
+              style={{ marginBlockStart: 'var(--space-4)' }}
+            >
+              {snapshot.status === 'ready' ? (
+                <SnapshotTiles
+                  snapshot={snapshot.data}
+                  stock={stockTile}
+                  daysWithoutReport={
+                    daily.status === 'ready' ? (daily.data.missingReportDays ?? null) : null
+                  }
+                  reportsHref={reportsHref}
+                  dailyHref={dailyHref}
+                  inventoryHref={inventoryHref}
+                  periodPhrase={period.phrase}
+                  asAt={asAt}
+                />
+              ) : null}
+              {finance.status === 'ready' ? (
+                <FinanceTiles
+                  bare
+                  tiles={otherFinanceTiles}
+                  periodPhrase={period.phrase}
+                  asAt={asAt}
+                />
+              ) : null}
+            </section>
+          ) : null}
         </section>
       </div>
     </>
@@ -811,8 +741,10 @@ function SnapshotTiles({
 }
 
 function OperationsRow({ operations, href }: { operations: TodayOperations; href: string }) {
-  const close = CLOSE_STATUS_PRESENTATION[operations.status.close];
-  const approval = approvalLabel(operations.status.approval);
+  // One status, in the most specific words available: the approval step once there is one.
+  const status =
+    approvalLabel(operations.status.approval) ||
+    CLOSE_STATUS_PRESENTATION[operations.status.close].label;
   return (
     <Link className="today-hero" href={href}>
       <span className="today-hero-ring" aria-hidden="true">
@@ -821,14 +753,7 @@ function OperationsRow({ operations, href }: { operations: TodayOperations; href
       <span className="today-hero-title">{operations.station.name}</span>
       <span className="today-hero-detail">
         {formatBusinessDate(operations.selectedBusinessDay?.date ?? operations.currentBusinessDate)}{' '}
-        · {shiftSummary(operations.shifts)}
-        {approval ? ` · ${approval}` : ''}
-      </span>
-      <span className="today-hero-status">
-        <StatusBadge tone={close.tone}>{close.label}</StatusBadge>
-        <span className="today-hero-go" aria-hidden="true">
-          <Icon name="arrow-right" />
-        </span>
+        · {status}
       </span>
     </Link>
   );

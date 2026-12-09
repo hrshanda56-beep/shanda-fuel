@@ -124,6 +124,88 @@ async function loadHeader(
   return row;
 }
 
+/**
+ * The shift can be submitted before its meter segment is sealed, but its opening reading must
+ * still continue the last authoritative reading for each active meter. CloseMeters performs the
+ * same check before creating the segment; doing it here keeps a bad opening from becoming a
+ * submitted, read-only reconciliation that can only fail later during close.
+ */
+async function assertOpeningReadingContinuity(
+  transaction: ForecourtTransaction,
+  context: ForecourtCommandContext,
+  header: HeaderRow,
+): Promise<void> {
+  if (!header.shift_id) return;
+
+  const existingMeterRecords = await transaction.execute<{ count: number }>(sql`
+    select (
+      (select count(*) from app.meter_segments
+        where tenant_id = ${context.tenantId} and station_id = ${context.stationId} and shift_id = ${header.shift_id})
+      + (select count(*) from app.meter_boundaries
+        where tenant_id = ${context.tenantId} and station_id = ${context.stationId} and shift_id = ${header.shift_id})
+    )::int as count
+  `);
+  // A shift with captured meter records has already passed through the authoritative meter path.
+  if (Number(existingMeterRecords[0]?.count ?? 0) > 0) return;
+
+  const readings = await transaction.execute<{
+    opening_reading: string;
+    expected_reading: string | null;
+    pump_number: string;
+    nozzle_number: string;
+  }>(sql`
+    select r.opening_reading,
+           prior.reading_value as expected_reading,
+           p.number as pump_number,
+           n.number as nozzle_number
+    from app.reconciliation_meter_readings r
+    join app.shifts s
+      on s.tenant_id = r.tenant_id and s.station_id = r.station_id and s.id = r.shift_id
+    join app.station_business_days d
+      on d.tenant_id = s.tenant_id and d.station_id = s.station_id and d.id = s.business_day_id
+    join app.nozzles n
+      on n.tenant_id = r.tenant_id and n.station_id = r.station_id and n.id = r.nozzle_id
+    join app.pumps p
+      on p.tenant_id = n.tenant_id and p.station_id = n.station_id and p.id = n.pump_id
+    join app.meter_installations i
+      on i.tenant_id = r.tenant_id and i.station_id = r.station_id and i.nozzle_id = r.nozzle_id
+     and i.effective_to is null
+     and (not d.entered_late or i.effective_from <= s.opened_at)
+    left join lateral (
+      select b.reading_value
+      from app.meter_boundaries b
+      where b.tenant_id = r.tenant_id and b.station_id = r.station_id
+        and b.nozzle_id = r.nozzle_id and b.meter_installation_id = i.id
+        and b.reading_status = 'AVAILABLE'
+        and (not d.entered_late or b.effective_at <= s.opened_at)
+      order by b.effective_at desc, b.id desc
+      limit 1
+    ) prior on true
+    where r.tenant_id = ${context.tenantId}
+      and r.station_id = ${context.stationId}
+      and r.reconciliation_id = ${header.id}
+      and r.shift_id = ${header.shift_id}
+    order by p.number, n.number
+  `);
+
+  const mismatch = readings.find(
+    (reading) =>
+      reading.expected_reading !== null &&
+      !new ExactDecimal(reading.expected_reading).equals(new ExactDecimal(reading.opening_reading)),
+  );
+  if (!mismatch) return;
+
+  throw new AppError(
+    'CONFLICT',
+    `This shift cannot be submitted yet: the opening reading for pump ${mismatch.pump_number} nozzle ${mismatch.nozzle_number} should be ${mismatch.expected_reading}, not ${mismatch.opening_reading}. Correct it, then submit again.`,
+    {
+      reason: 'OPENING_MISMATCH',
+      expected: mismatch.expected_reading,
+      entered: mismatch.opening_reading,
+    },
+  );
+}
+
 function assertEditable(header: HeaderRow): void {
   if (header.state !== 'DRAFT' && header.state !== 'RETURNED') {
     throw new AppError('CONFLICT', 'Only a draft or returned reconciliation can be edited');
@@ -1048,11 +1130,10 @@ async function loadMetrics(
         'A reconciliation sale requires an explicit pump-to-tank mapping when a product has multiple active tanks',
       );
     const inPool = activeTanks.filter((tank) => tank.pool === poolTankId).length;
-    if (rows.length !== inPool)
-      throw new AppError(
-        'CONFLICT',
-        'Every tank of this fuel needs a dip before the day can be reconciled',
-      );
+    // Some of the pool's tanks are not dipped yet (a supervisor mid-way through the dips): there is
+    // nothing to compare against the books until every tank is. This must not fail, or the page
+    // cannot load. Submitting still refuses the day while a tank has no dip (tanksMissingClosingDip).
+    if (rows.length !== inPool) continue;
     const expected = expectedClosingStock({
       openingLitres: first.opening,
       deliveriesLitres: first.deliveries,
@@ -1676,6 +1757,7 @@ async function transitionProductionReconciliation(
             'Only a draft or returned reconciliation can be submitted',
           );
         metrics = await loadMetrics(transaction, context, payload.reconciliationId);
+        await assertOpeningReadingContinuity(transaction, context, header);
         // Naming the attendants is optional: a day with none recorded is submitted as it is.
         const unmeasured = await tanksMissingClosingDip(transaction, {
           tenantId: context.tenantId,
@@ -1880,12 +1962,28 @@ export async function getProductionReconciliationFromRequest(
     `);
     const submitterRow = submittedBy[0];
     // Which review buttons this person may use, so a button is never shown that the server refuses.
-    const may = (permissionCode: 'reconciliation.approve' | 'reconciliation.return') =>
+    const may = (
+      permissionCode:
+        'reconciliation.approve' | 'reconciliation.return' | 'reconciliation.post' | 'approval.act',
+    ) =>
       isPermissionGranted({
         actor: context.authority.authorization,
         permissionCode,
         requestedScope: context.scope,
       });
+    // The newest saved copy of the report: after approval it is posted and locked as separate steps.
+    const latestRevision = await transaction.execute<{
+      id: string;
+      state: string;
+      version: number;
+    }>(sql`
+      select id, state, version
+      from app.reconciliation_revisions
+      where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+        and reconciliation_id = ${input.reconciliationId}
+      order by revision desc, id desc
+      limit 1
+    `);
     // Who can be charged at this station, with what they may still spend, so a credit or prepaid
     // row can be entered by name and the person sees the room left before saving.
     const customerAccounts = await transaction.execute<RecordData['customerAccounts'][number]>(sql`
@@ -1955,6 +2053,15 @@ export async function getProductionReconciliationFromRequest(
         : null,
       canApprove: may('reconciliation.approve'),
       canReturn: may('reconciliation.return'),
+      revision: latestRevision[0]
+        ? {
+            id: latestRevision[0].id,
+            state: latestRevision[0].state,
+            version: Number(latestRevision[0].version),
+          }
+        : null,
+      canPost: may('reconciliation.post'),
+      canLockReport: may('approval.act'),
       canCorrectOpening: isPermissionGranted({
         actor: context.authority.authorization,
         permissionCode: 'station.manage',

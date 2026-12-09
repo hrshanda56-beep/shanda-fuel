@@ -19,6 +19,14 @@ function query(where: Where): string {
 /** The Daily Operations page for one day (and shift), or for today's day when none is given. */
 export const dailyDayHref = (where: Where): string => `/operations/daily?${query(where)}`;
 
+/** Keep a Daily Operations address in context while opening a particular review step. */
+export function dailyStepHref(href: string, step: number): string {
+  const [path = '', existing = ''] = href.split('?');
+  const params = new URLSearchParams(existing);
+  params.set('step', String(step));
+  return `${path}?${params.toString()}`;
+}
+
 /** The overview the next-step card reads, for the day being worked on. */
 export const overviewApiHref = (where: Pick<Where, 'tenantId' | 'stationId' | 'businessDayId'>) =>
   `/api/forecourt/operations/overview?${query(where)}`;

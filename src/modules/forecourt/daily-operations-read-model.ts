@@ -9,6 +9,14 @@ export type RecordData = {
   canReturn?: boolean;
   /** Whether this person is an administrator who may correct a recorded opening reading. */
   canCorrectOpening?: boolean;
+  /**
+   * The newest saved copy of this report, with what this person may do to it next. After an
+   * approval it still has to be posted and then locked; each step is its own command with its own
+   * permission, so the screen needs the copy's id and version and whether each step is allowed.
+   */
+  revision?: { id: string; state: string; version: number } | null;
+  canPost?: boolean;
+  canLockReport?: boolean;
   requiresApproverNote?: boolean;
   /** Fuels sold in this report whose stock has no known cost, so profit for the day is incomplete. */
   unvaluedFuels?: string[];

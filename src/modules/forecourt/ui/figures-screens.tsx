@@ -1,7 +1,8 @@
 'use client';
 
-import type { Dispatch, ReactNode, SetStateAction } from 'react';
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 
+import { InfoTip } from '../../../design-system/info-tip';
 import { Button, Field, NumericInput } from '../../../design-system/primitives';
 import {
   WizardActions,
@@ -178,6 +179,7 @@ export function PumpScreen({
   correcting,
   onChangeOpening,
   correctionButton,
+  correctionAction,
 }: {
   nav: Navigation;
   pumpLabel: string;
@@ -197,13 +199,27 @@ export function PumpScreen({
   correcting: boolean;
   onChangeOpening: (value: string) => void;
   correctionButton?: ReactNode;
+  /** The button that starts a correction; it sits in the row with Continue and Back. */
+  correctionAction?: ReactNode;
 }) {
   const id = `closing-${pumpLabel.replace(/\W+/g, '-').toLowerCase()}`;
   return (
     <Screen
       title={`What does the meter show on ${pumpLabel.toLowerCase()}?`}
       hint={`${fuelName}. Opening ${opening}.`}
-      nav={nav}
+      nav={
+        correctionAction
+          ? {
+              ...nav,
+              extra: (
+                <>
+                  {nav.extra}
+                  {correctionAction}
+                </>
+              ),
+            }
+          : nav
+      }
     >
       {correcting ? (
         <NumericInput
@@ -224,7 +240,7 @@ export function PumpScreen({
         required
         autoComplete="off"
       />
-      {result && !belowOpening ? (
+      {result && !belowOpening && !error ? (
         <WizardQuiet>
           {litresLabel === 'Kilograms sold' ? 'Kilograms' : 'Litres'} sold: {result}
         </WizardQuiet>
@@ -614,45 +630,128 @@ export function ExplainScreen({
   );
 }
 
-/** The last screen: what is done and what is not, any papers, then save or submit. */
+export type SubmitCheck = { label: string; ok: boolean; screenId?: string };
+export type SubmitFigure = {
+  label: string;
+  /** One line saying what is being compared. */
+  hint: string;
+  amount: string;
+  /** The verdict in words, so colour is never the only signal. */
+  verdict: string;
+  state: 'level' | 'short' | 'over';
+};
+export type SubmitReviewRow = { label: string; value: string; screenId: string };
+
+/**
+ * The last screen: what is still missing (or one calm line when nothing is), the sales and cash
+ * differences, a way to look over every answer and change one, any papers, then save or submit.
+ */
 export function SubmitScreen({
   frame,
   onBack,
+  onEdit,
   checklist,
+  figures,
+  review,
   banners,
-  summary,
   children,
   actions,
 }: {
   frame: Frame;
   onBack: () => void;
-  /** One small line with the sales and cash differences. */
-  summary?: string;
-  checklist: readonly { label: string; ok: boolean }[];
+  /** Opens the screen where an answer was given, so it can be changed. */
+  onEdit: (screenId: string) => void;
+  checklist: readonly SubmitCheck[];
+  /** The sales and cash differences, said in words. */
+  figures: readonly SubmitFigure[];
+  /** Every answer so far, each with where to change it. */
+  review: readonly SubmitReviewRow[];
   banners?: ReactNode;
   /** Photos and papers. */
   children?: ReactNode;
   /** Save now and Submit for review. */
   actions: ReactNode;
 }) {
+  const missing = checklist.filter((item) => !item.ok);
+  const [reviewing, setReviewing] = useState(false);
   return (
     <WizardStep wizard={frame} title="Ready to submit?" calm>
-      <ul className="entry-checklist" aria-label="Before you submit">
-        {checklist.map((item) => (
-          <li key={item.label} data-ok={item.ok || undefined}>
-            <span aria-hidden="true">{item.ok ? '✓' : '!'}</span>
-            {item.label}
-          </li>
-        ))}
-      </ul>
-      {summary ? <WizardQuiet>{summary}</WizardQuiet> : null}
-      {banners}
-      {children}
-      <div className="form-actions">
-        <Button type="button" variant="secondary" onClick={onBack}>
-          Back
-        </Button>
-        {actions}
+      <div className="submit-body">
+        {missing.length === 0 ? (
+          <p className="submit-allgood" role="status">
+            <span aria-hidden="true">✓</span>
+            Everything is filled in.
+          </p>
+        ) : (
+          <ul className="submit-todo" aria-label="Still to do before you submit">
+            {missing.map((item) => (
+              <li key={item.label}>
+                <span aria-hidden="true">!</span>
+                <span className="submit-todo-label">{item.label}</span>
+                {item.screenId ? (
+                  <Button type="button" variant="quiet" onClick={() => onEdit(item.screenId!)}>
+                    Fix this
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {figures.length ? (
+          <dl className="submit-figures" aria-label="Differences">
+            {figures.map((figure) => (
+              <div key={figure.label} data-state={figure.state}>
+                <dt>
+                  <span className="submit-figure-icon" aria-hidden="true">
+                    {figure.state === 'level' ? '✓' : '!'}
+                  </span>
+                  <span className="submit-figure-label">{figure.label}</span>
+                  <InfoTip label={`About ${figure.label}`}>{figure.hint}</InfoTip>
+                </dt>
+                <dd>
+                  <span className="submit-figure-amount">{figure.amount}</span>
+                  <span className="submit-figure-verdict">{figure.verdict}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {reviewing ? (
+          <ul
+            className="submit-review"
+            id="submit-review"
+            aria-label="Review and edit your answers"
+          >
+            {review.map((row) => (
+              <li key={row.label}>
+                <button type="button" onClick={() => onEdit(row.screenId)}>
+                  <span className="submit-review-label">{row.label}</span>
+                  <span className="submit-review-value">{row.value}</span>
+                  <span className="submit-review-edit">Edit</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {banners}
+        {children}
+        <div className="form-actions submit-actions">
+          <Button type="button" variant="quiet" onClick={onBack}>
+            Back
+          </Button>
+          <div className="submit-actions-main">
+            <Button
+              type="button"
+              variant="secondary"
+              aria-expanded={reviewing}
+              aria-controls="submit-review"
+              onClick={() => setReviewing((open) => !open)}
+            >
+              Review &amp; Edit
+            </Button>
+            {actions}
+          </div>
+        </div>
       </div>
     </WizardStep>
   );
