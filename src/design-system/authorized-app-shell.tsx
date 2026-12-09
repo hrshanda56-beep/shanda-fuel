@@ -11,6 +11,7 @@ import { getServerShellAccess, type ServerShellAccess } from './navigation-serve
 
 import { EntryShell } from './entry/entry-shell';
 import { NoWorkplace } from './entry/workplace-views';
+import { isLocalDevBypassEnabled } from '@/platform/auth/dev-bypass';
 
 export type AuthorizedAppShellProps = Omit<AppShellProps, 'navigationProjection'> & {
   children: ReactNode;
@@ -51,12 +52,14 @@ export async function AuthorizedAppShell({
   ) {
     redirect('/my-shift');
   }
+  const localAuth = process.env.APP_ENV === 'demo' || isLocalDevBypassEnabled();
   return (
     <WorkContextProvider resolution={access.resolution}>
       <AppShell
         {...props}
         userName={props.userName ?? access.accountName}
-        authProvider={'CLERK'}
+        authProvider={localAuth ? undefined : 'CLERK'}
+        localAuth={localAuth}
         navigationContext={
           access.current
             ? {

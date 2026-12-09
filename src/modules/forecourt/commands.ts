@@ -279,18 +279,18 @@ async function sealMetersFromSavedReadings(
   const cannotClose = (reason: string, why?: string, extra?: Record<string, unknown>) =>
     new AppError(
       'CONFLICT',
-      `This shift cannot be closed yet: ${reason}`,
+      `This shift can’t be closed yet: ${reason}`,
       why ? { reason: why, ...extra } : undefined,
     );
 
   if (Date.parse(now) <= Date.parse(startAt))
-    throw cannotClose('it was only just started. Wait a moment, then press Close Shift again.');
+    throw cannotClose('it only just started. Wait a moment and try again.');
 
   const seen = new Set<string>();
   for (const reading of readings) {
     if (seen.has(reading.nozzle_id))
       throw cannotClose(
-        `${await pumpLabel(reading.nozzle_id)} has more than one reading. Keep one reading per pump on the Pump readings step, then press Close Shift again.`,
+        `${await pumpLabel(reading.nozzle_id)} has two readings. Keep one, then try again.`,
       );
     seen.add(reading.nozzle_id);
   }
@@ -343,7 +343,7 @@ async function sealMetersFromSavedReadings(
     const price = prices[0];
     if (!price)
       throw cannotClose(
-        `the selling price used for ${label} changed during this shift. Ask the owner or a manager to close it.`,
+        `the price for ${label} changed during the shift. Ask a manager to close it.`,
       );
 
     const prior = await transaction.execute<BoundaryRow>(sql`
@@ -361,7 +361,9 @@ async function sealMetersFromSavedReadings(
       !new ExactDecimal(priorReading.value).equals(new ExactDecimal(reading.opening_reading))
     )
       throw cannotClose(
-        `the opening reading for ${label} (${reading.opening_reading}) is not where that meter last closed (${priorReading.value}). Correct the opening reading on the Pump readings step, then press Close Shift again.`,
+        `the opening reading for ${label} should be ${priorReading.value}, not ${reading.opening_reading}. Fix it, then close the shift again.`,
+        'OPENING_MISMATCH',
+        { expected: priorReading.value, entered: reading.opening_reading },
       );
 
     const attendantId = context.actor.membershipId;
@@ -466,7 +468,7 @@ async function sealMetersFromSavedReadings(
     } catch (error) {
       if (isExclusionViolation(error))
         throw cannotClose(
-          `the readings for ${label} overlap another shift on the same pump. Check that the earlier shift on this pump is closed, then press Close Shift again.`,
+          `the readings for ${label} overlap another shift. Close the earlier shift first.`,
         );
       throw error;
     }
@@ -474,7 +476,9 @@ async function sealMetersFromSavedReadings(
       select app.seal_meter_segment(${context.tenantId}, ${context.stationId}, ${segment.id}, 0) as id
     `);
     if (sealed.length !== 1 || !sealed[0]?.id)
-      throw cannotClose(`the meter records for ${label} could not be sealed. Nothing was changed.`);
+      throw cannotClose(
+        `the readings for ${label} could not be saved. Nothing was changed. Try again.`,
+      );
     await transaction.execute(sql`
       update app.meter_installations
       set version = version + 1

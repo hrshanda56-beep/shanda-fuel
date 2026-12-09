@@ -51,6 +51,8 @@ type Props = Readonly<{
   /** The station day being recorded (YYYY-MM-DD). */
   businessDate: string;
   pumps: ReadonlyArray<Pump>;
+  /** Called once the readings are saved; the page reloads its figures so the next screen shows. */
+  onSaved: () => Promise<void> | void;
 }>;
 
 type Screen = 'reading' | 'review';
@@ -69,6 +71,7 @@ export function OpeningReadingsEntry({
   version,
   businessDate,
   pumps,
+  onSaved,
 }: Props) {
   const router = useRouter();
   const toast = useToast();
@@ -163,17 +166,20 @@ export function OpeningReadingsEntry({
           code?: string;
         };
         wizard.setProblem(dailyOperationsProblem(response.status, body.code, body.message).message);
+        setBusy(false);
         return;
       }
       draft.clear();
       toast.success('Opening readings saved. You can now enter the figures for this shift.');
-      router.push(home);
-      router.refresh();
+      // The page holds its figures in its own state, so it has to reload them: pushing the same
+      // address changes nothing and the person would be left on this screen. The button stays busy
+      // until the reload has replaced this screen, so a second press cannot send the old version.
+      await onSaved();
+      setBusy(false);
     } catch {
       wizard.setProblem(
         'The readings could not be saved. Check your connection and press Save again.',
       );
-    } finally {
       setBusy(false);
     }
   }

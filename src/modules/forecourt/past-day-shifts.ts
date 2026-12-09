@@ -49,9 +49,14 @@ export function recordedDayLine(coverage: DayCoverage): string {
 export function dateChoice(
   added: boolean,
   coverage: DayCoverage | null,
+  /** The day is locked: nothing can be added to it any more. */
+  locked = false,
 ): { disabled: boolean; detail: string | undefined } {
   if (!added) return { disabled: false, detail: undefined };
   if (coverage?.state === 'complete') return { disabled: true, detail: 'All shifts recorded' };
+  if (locked && coverage?.state === 'partial') {
+    return { disabled: true, detail: `${partialDayLine(coverage)} · Day is locked` };
+  }
   if (coverage?.state === 'partial') return { disabled: false, detail: partialDayLine(coverage) };
   return { disabled: true, detail: 'Already added' };
 }

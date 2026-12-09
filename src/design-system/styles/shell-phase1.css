@@ -703,9 +703,17 @@
     display: grid;
     grid-area: side;
     gap: var(--space-6);
+    align-self: stretch;
   }
 
-  .today-side > .today-section,
+  .today-side > .today-section {
+    padding: var(--space-6);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-xs);
+  }
+
   .today-stats {
     padding: var(--space-5);
     background: var(--bg-surface);
@@ -1763,6 +1771,25 @@ button.today-period {
   font-size: var(--font-size-sm);
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+
+.today-stats-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.today-more-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
 }
 
 /* F3-03: the sales chart as a table, shown in place of the chart. */

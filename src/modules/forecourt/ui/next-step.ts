@@ -483,9 +483,17 @@ export function nextStep(
       };
     }
     if (actions.CloseMeters.canExecute) {
-      const detail = WAITING.has(reconciliation.state)
-        ? `Everything is entered. Press Close Shift when the last customer has left.`
-        : `Everything is entered. Press Close Shift when the last customer has left.`;
+      // With more than one shift on the day, say which one the button closes.
+      const which =
+        shifts.length >= 2
+          ? ` This closes the ${shiftHeading(
+              open.shiftTemplateName ??
+                (overview.shiftTemplates ?? []).find((item) => item.id === open.shiftTemplateId)
+                  ?.name,
+              timeRange(open.plannedStartAt, open.plannedEndAt, timezone),
+            )}.`
+          : '';
+      const detail = `Everything is entered. Press Close Shift when the last customer has left.${which}`;
       // One button for the person: the meters are closed, then the shift is completed.
       if (actions.CompleteShift.canExecute) {
         return {
@@ -756,6 +764,8 @@ export type DayShiftRow = Readonly<{
   heading: string;
   /** Where it stands, in plain words. */
   status: string;
+  /** The badge colour for that status, from the shared design system. */
+  tone: 'positive' | 'neutral' | 'informational' | 'warning' | 'pending';
   /** An opened shift opens its own screen. */
   link: Readonly<{ label: string; href: string }> | null;
   /** A shift not yet opened can be opened here, at any time of the day. */
@@ -792,13 +802,27 @@ export function dayShiftRows(
     .sort((a, b) => a.plannedStartAt.localeCompare(b.plannedStartAt));
   const rows: DayShiftRow[] = opened.map((shift) => {
     const fromStation = templates.find((item) => item.id === shift.shiftTemplateId)?.name;
+    const reportSent =
+      shift.state === 'OPEN' &&
+      overview.reconciliations.some((item) => item.shiftId === shift.id && WAITING.has(item.state));
     return {
       key: shift.id,
+      tone: reportSent
+        ? 'pending'
+        : shift.state === 'COMPLETED'
+          ? 'positive'
+          : shift.state === 'OPEN'
+            ? 'informational'
+            : shift.state === 'METER_CLOSED'
+              ? 'pending'
+              : shift.state === 'EXCEPTIONALLY_CLOSED'
+                ? 'warning'
+                : 'neutral',
       heading: shiftHeading(
         shift.shiftTemplateName ?? fromStation,
         timeRange(shift.plannedStartAt, shift.plannedEndAt, timezone),
       ),
-      status: shiftStatusWords(shift.state),
+      status: reportSent ? 'Report sent' : shiftStatusWords(shift.state),
       link: {
         label: 'Open',
         href: `/operations/daily?${new URLSearchParams({ ...base, businessDayId: day.id, shiftId: shift.id }).toString()}`,
@@ -827,6 +851,7 @@ export function dayShiftRows(
     ): DayShiftRow => ({
       key: template.id,
       heading,
+      tone: 'neutral',
       status: NOT_STARTED,
       link: null,
       action,

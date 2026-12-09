@@ -30,6 +30,7 @@ import { canRunShift } from './next-step';
 import { ReconciliationBoard } from './reconciliation-board';
 import { reconciliationDayChoices } from './reconciliation-days';
 import { InfoTip } from '@/design-system/info-tip';
+import { useClerkAvailable } from '@/platform/auth/auth-mode';
 
 type Context = Readonly<{ tenantId: string; stationId: string; businessDayId?: string }>;
 type ActionAvailability = {
@@ -150,6 +151,19 @@ function useLockVerification() {
   };
 }
 
+async function verifyLocalLockIdentity(tenantId: string) {
+  const response = await fetch('/api/auth/step-up', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tenantId, action: 'LOCK_BUSINESS_DAY' }),
+  });
+  const body = (await response.json()) as { message?: string; status?: string };
+  if (!response.ok) throw new Error(body.message ?? 'Step-up verification failed.');
+  if (body.status !== 'active') {
+    throw new Error('Identity verification was not completed. No change was posted.');
+  }
+}
+
 function tone(state: string): 'locked' | 'warning' | 'pending' | 'informational' {
   if (state === 'LOCKED' || state === 'APPROVED' || state === 'COMPLETED') return 'locked';
   if (state === 'RETURNED' || state === 'CLOSED') return 'warning';
@@ -261,21 +275,25 @@ function formatTimestamp(value: string | null, timeZone: string) {
     : '—';
 }
 
-export function OperationsControlRoom({
-  context,
-  focus = 'operations',
-  initialData,
-}: {
+type OperationsControlRoomProps = {
   context: Context;
   initialData?: Overview;
   /** `reconciliations` leads with the station's reconciliations, exceptions first. */
   focus?: 'operations' | 'reconciliations';
+};
+
+function OperationsControlRoomContent({
+  context,
+  focus = 'operations',
+  initialData,
+  verifyLockIdentity,
+}: OperationsControlRoomProps & {
+  verifyLockIdentity: (tenantId: string) => Promise<void>;
 }) {
   const confirm = useConfirm();
   const [overview, setOverview] = useState<Overview | null>(initialData ?? null);
   const [loading, setLoading] = useState(!initialData);
   const [busy, setBusy] = useState(false);
-  const verifyLockIdentity = useLockVerification();
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -540,7 +558,11 @@ export function OperationsControlRoom({
         : undefined,
     ).then((opened) => {
       // Next: the opening meter readings for each nozzle and who is on duty.
-      if (opened) window.location.assign(dayHref(openDay.id, shiftId));
+      if (opened) {
+        // Stay busy until the browser has moved on, so a second press cannot open the shift again.
+        setBusy(true);
+        window.location.assign(dayHref(openDay.id, shiftId));
+      }
     });
   }
 
@@ -733,6 +755,41 @@ export function OperationsControlRoom({
                   ⚠ {formatBusinessDate(day.date)} is not finished yet. Close each shift when its
                   figures are done.
                 </p>
+              ) : null}
+              {day &&
+              day.state === 'CLOSED' &&
+              lockBusinessDay.permissionGranted &&
+              !overview.lockBlockedReason &&
+              overview.reconciliations.length > 0 &&
+              overview.reconciliations.every((item) =>
+                ['POSTED', 'LOCKED'].includes(item.state),
+              ) ? (
+                <div className="ops-wizard-lock">
+                  <p className="panel-detail">
+                    Every report for this day is approved and locked. Lock the day to finish it.
+                    Locking is permanent.
+                  </p>
+                  <Button
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() =>
+                      void runCommand(
+                        'LockBusinessDay',
+                        {
+                          tenantId: context.tenantId,
+                          stationId: context.stationId,
+                          businessDayId: day.id,
+                          expectedVersion: day.version,
+                        },
+                        day.id,
+                        'Lock this business day? This is irreversible and prevents ordinary changes.',
+                        'Business day locked.',
+                      )
+                    }
+                  >
+                    Lock business day
+                  </Button>
+                </div>
               ) : null}
               <div className="ops-wizard-links">
                 <Link
@@ -1080,5 +1137,19 @@ export function OperationsControlRoom({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function ClerkOperationsControlRoom(props: OperationsControlRoomProps) {
+  const verifyLockIdentity = useLockVerification();
+  return <OperationsControlRoomContent {...props} verifyLockIdentity={verifyLockIdentity} />;
+}
+
+export function OperationsControlRoom(props: OperationsControlRoomProps) {
+  const clerkAvailable = useClerkAvailable();
+  return clerkAvailable ? (
+    <ClerkOperationsControlRoom {...props} />
+  ) : (
+    <OperationsControlRoomContent {...props} verifyLockIdentity={verifyLocalLockIdentity} />
   );
 }

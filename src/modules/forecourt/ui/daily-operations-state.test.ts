@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   allDifferencesExplained,
   explanationHint,
   explanationStatus,
   dayReadyToLock,
+  nextReportStep,
+  settleReport,
   dailyOperationsStatusLabel,
   dailyOperationsStatusTone,
   isEditableDailyOperationsState,
@@ -40,6 +42,11 @@ describe('a shift in the way of starting a new one', () => {
       label: 'Open that shift',
       href: '/operations/daily?tenantId=t1&stationId=s1&businessDayId=d1&shiftId=sh1',
     });
+  });
+
+  it('shows the server sentence when a shift is opened before its time', () => {
+    const sentence = 'This shift is scheduled for 18:00. It can be opened from 17:30.';
+    expect(dailyOperationsProblem(409, 'CONFLICT', sentence).message).toBe(sentence);
   });
 
   it('still says "changed elsewhere" for an ordinary conflict', () => {
@@ -304,7 +311,7 @@ describe('daily operations problems', () => {
 
   it('keeps the reason the server gives for a shift that cannot be closed', () => {
     const reason =
-      'This shift cannot be closed yet: the opening reading for pump 1 nozzle 1 (900) is not where that meter last closed (1000). Correct the opening reading on the Pump readings step, then press Close Shift again.';
+      'This shift can’t be closed yet: the opening reading for pump 1 nozzle 1 should be 1000, not 900. Fix it, then close the shift again.';
     const result = problem(409, 'CONFLICT', reason);
     expect(result.message).toBe(reason);
     expect(result.message).not.toContain('changed elsewhere');
@@ -489,5 +496,126 @@ describe('difference explanations have one source of truth', () => {
     const need = { SALES: true, CASH: true, STOCK: false };
     expect(allDifferencesExplained(need, { SALES: 'x' })).toBe(false);
     expect(allDifferencesExplained(need, { SALES: 'x', CASH: 'y' })).toBe(true);
+  });
+});
+
+describe('nextReportStep', () => {
+  const revision = (state: string) => ({ id: 'rev-1', state, version: 4 });
+
+  it('posts an approved report first', () => {
+    expect(
+      nextReportStep({ revision: revision('APPROVED'), canPost: true, canLockReport: true }),
+    ).toEqual({ commandType: 'PostReconciliation', revisionId: 'rev-1', expectedVersion: 4 });
+  });
+
+  it('locks a posted report next', () => {
+    expect(
+      nextReportStep({ revision: revision('POSTED'), canPost: true, canLockReport: true }),
+    ).toEqual({ commandType: 'LockReconciliation', revisionId: 'rev-1', expectedVersion: 4 });
+  });
+
+  it('stops when the person may not take the step', () => {
+    expect(nextReportStep({ revision: revision('APPROVED'), canPost: false })).toBeNull();
+    expect(nextReportStep({ revision: revision('POSTED'), canLockReport: false })).toBeNull();
+  });
+
+  it('has nothing to do before approval or after locking', () => {
+    expect(nextReportStep({ revision: revision('PENDING_APPROVAL'), canPost: true })).toBeNull();
+    expect(
+      nextReportStep({ revision: revision('LOCKED'), canPost: true, canLockReport: true }),
+    ).toBeNull();
+    expect(nextReportStep({ revision: null, canPost: true })).toBeNull();
+  });
+});
+
+describe('settleReport', () => {
+  type Step = 'APPROVED' | 'POSTED' | 'LOCKED';
+  const report = (state: Step, version = 1, can = true) => ({
+    revision: { id: 'rev-1', state, version },
+    canPost: can,
+    canLockReport: can,
+  });
+
+  /** A report that moves APPROVED -> POSTED -> LOCKED as commands are sent. */
+  function movingReport(allowed: boolean = true) {
+    let state: Step = 'APPROVED';
+    let version = 4;
+    const sent: string[] = [];
+    return {
+      sent,
+      readReport: async () => report(state, version, allowed),
+      send: async (step: { commandType: string; expectedVersion: number }) => {
+        sent.push(`${step.commandType}@${step.expectedVersion}`);
+        state = step.commandType === 'PostReconciliation' ? 'POSTED' : 'LOCKED';
+        version += 1;
+      },
+    };
+  }
+
+  it('posts, then locks, with the version that was just read', async () => {
+    const run = movingReport();
+    expect(await settleReport(run)).toBe(true);
+    expect(run.sent).toEqual(['PostReconciliation@4', 'LockReconciliation@5']);
+  });
+
+  it('does nothing and reports locked when the report is already locked', async () => {
+    const send = vi.fn();
+    expect(await settleReport({ readReport: async () => report('LOCKED'), send })).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('stops without sending when this person may take no step', async () => {
+    const send = vi.fn();
+    expect(await settleReport({ readReport: async () => report('APPROVED', 1, false), send })).toBe(
+      false,
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('stops when the report cannot be read', async () => {
+    const send = vi.fn();
+    expect(await settleReport({ readReport: async () => null, send })).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('gives up after three steps when the report never moves', async () => {
+    const send = vi.fn(async () => undefined);
+    expect(await settleReport({ readReport: async () => report('APPROVED'), send })).toBe(false);
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it('swallows a refusal when not strict, leaving the report as it is', async () => {
+    const send = vi.fn(async () => {
+      throw new Error('A shift is not finished yet.');
+    });
+    expect(await settleReport({ readReport: async () => report('APPROVED'), send })).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws the refusal when strict, so the person is told why', async () => {
+    const send = vi.fn(async () => {
+      throw new Error('A shift is not finished yet.');
+    });
+    await expect(
+      settleReport({ readReport: async () => report('APPROVED'), send, strict: true }),
+    ).rejects.toThrow('A shift is not finished yet.');
+  });
+
+  it('stops after posting when the person may post but not lock', async () => {
+    let state: Step = 'APPROVED';
+    const sent: string[] = [];
+    const result = await settleReport({
+      readReport: async () => ({
+        revision: { id: 'rev-1', state, version: 1 },
+        canPost: true,
+        canLockReport: false,
+      }),
+      send: async (step) => {
+        sent.push(step.commandType);
+        state = 'POSTED';
+      },
+    });
+    expect(result).toBe(false);
+    expect(sent).toEqual(['PostReconciliation']);
   });
 });
