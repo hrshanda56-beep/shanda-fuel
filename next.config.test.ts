@@ -13,6 +13,12 @@ async function securityHeadersFor(nodeEnv: 'development' | 'production') {
   return new Map((rules?.[0]?.headers ?? []).map((header) => [header.key, header.value]));
 }
 
+async function routeHeaders() {
+  vi.resetModules();
+  const { default: nextConfig } = await import('./next.config');
+  return (await nextConfig.headers?.()) ?? [];
+}
+
 function expectRequiredHeaders(headers: Map<string, string>) {
   const csp = headers.get('Content-Security-Policy');
   expect(csp).toBeDefined();
@@ -53,5 +59,19 @@ describe('Next security headers', () => {
     expect(new Set(outside)).toEqual(
       new Set(['https://*.protect.clerk.com', 'https://*.protect.clerk.com:*']),
     );
+  });
+
+  it('allows only same-origin PDF previews to be framed by the app', async () => {
+    const rules = await routeHeaders();
+    const releaseNoteRule = rules.find((rule) => rule.source === '/api/release-notes/pdf');
+    const salesPdfRule = rules.find(
+      (rule) => rule.source === '/api/sales-documents/:file(pdf|preview)',
+    );
+    expect(releaseNoteRule?.headers).toEqual([
+      { key: 'Content-Security-Policy', value: expect.stringContaining("frame-ancestors 'self'") },
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+    ]);
+    expect(releaseNoteRule?.headers?.[0]?.value).toContain("object-src 'self'");
+    expect(salesPdfRule?.headers?.[0]?.value).toContain("object-src 'self'");
   });
 });

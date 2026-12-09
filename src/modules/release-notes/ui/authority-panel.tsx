@@ -35,6 +35,9 @@ export function AuthorityPanel({
   const stampInput = useRef<HTMLInputElement>(null);
   const [pictureError, setPictureError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ row: ReleaseNoteSignatoryRow | null } | null>(null);
+  const [signatoryOverrides, setSignatoryOverrides] = useState<
+    Record<string, ReleaseNoteSignatoryRow>
+  >({});
   const [prefix, setPrefix] = useState(settings.numberPrefix);
   const [attention, setAttention] = useState(settings.defaultAttention ?? '');
   type BoardDraft = { key: number; name: string; role: string; email: string };
@@ -58,6 +61,14 @@ export function AuthorityPanel({
     );
   const setMember = (key: number, change: Partial<BoardDraft>) =>
     setBoard((list) => list.map((item) => (item.key === key ? { ...item, ...change } : item)));
+
+  const serverSignatoryIds = new Set(register.signatories.map((person) => person.signatoryId));
+  const signatories = [
+    ...register.signatories.map((person) => signatoryOverrides[person.signatoryId] ?? person),
+    ...Object.values(signatoryOverrides).filter(
+      (person) => !serverSignatoryIds.has(person.signatoryId),
+    ),
+  ].sort((left, right) => left.fullName.localeCompare(right.fullName));
 
   async function pick(file: File | undefined): Promise<string | null> {
     setPictureError(null);
@@ -158,8 +169,11 @@ export function AuthorityPanel({
           scope={scope}
           logins={register.logins}
           onCancel={() => setEditing(null)}
-          onSaved={(message) => {
+          onSaved={(message, saved) => {
             setEditing(null);
+            if (saved) {
+              setSignatoryOverrides((current) => ({ ...current, [saved.signatoryId]: saved }));
+            }
             onChanged(message);
           }}
         />
@@ -225,11 +239,11 @@ export function AuthorityPanel({
           note="Choose one of them on a release note to have their signature put on it."
           action={<Button onClick={() => openSignatory(null)}>Add person</Button>}
         >
-          {register.signatories.length === 0 ? (
+          {signatories.length === 0 ? (
             <CardEmpty>Nobody yet. Notes can still be signed by hand.</CardEmpty>
           ) : (
             <CardRows label="People who sign">
-              {register.signatories.map((person) => (
+              {signatories.map((person) => (
                 <CardRow
                   key={person.signatoryId}
                   title={person.fullName}

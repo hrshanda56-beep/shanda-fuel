@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Button, ErrorState, Field } from '@/design-system/primitives';
 import { Select } from '@/design-system/forms';
 import {
@@ -29,7 +29,7 @@ type Common = {
   command: Command;
   scope: { tenantId: string; legalEntityId: string };
   onCancel: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, saved?: ReleaseNoteSignatoryRow) => void;
 };
 
 const STATUS_OPTIONS = [
@@ -476,7 +476,10 @@ export function SignerWizard({
   /** undefined keeps the stored signature, null removes it, a string is a new picture. */
   const [signature, setSignature] = useState<string | null | undefined>(undefined);
   const [pictureError, setPictureError] = useState<string | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [hasInk, setHasInk] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
   const sequence: Step[] = [
     'name',
     'title',
@@ -491,17 +494,96 @@ export function SignerWizard({
   const after = (from: Step): Step => sequence[sequence.indexOf(from) + 1] ?? 'review';
   const shown = signature === undefined ? (row?.signatureJpegBase64 ?? null) : signature;
 
-  async function pick(file: File | undefined) {
+  useEffect(() => {
+    if (!drawing || step !== 'signature' || !canvas.current) return;
+    const context = canvas.current.getContext('2d');
+    if (!context) return;
+    context.clearRect(0, 0, canvas.current.width, canvas.current.height);
+    context.strokeStyle = '#172321';
+    context.lineWidth = 5;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+  }, [drawing, step]);
+
+  function canvasPoint(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const target = event.currentTarget;
+    const bounds = target.getBoundingClientRect();
+    return {
+      x: ((event.clientX - bounds.left) / bounds.width) * target.width,
+      y: ((event.clientY - bounds.top) / bounds.height) * target.height,
+    };
+  }
+
+  function startDrawing(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const target = event.currentTarget;
+    const context = target.getContext('2d');
+    if (!context) return;
+    target.setPointerCapture(event.pointerId);
+    const point = canvasPoint(event);
+    context.beginPath();
+    context.moveTo(point.x, point.y);
+    setHasInk(true);
+  }
+
+  function draw(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const target = event.currentTarget;
+    if (!target.hasPointerCapture(event.pointerId)) return;
+    const context = target.getContext('2d');
+    if (!context) return;
+    const point = canvasPoint(event);
+    context.lineTo(point.x, point.y);
+    context.stroke();
+  }
+
+  function endDrawing(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const target = event.currentTarget;
+    if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
+  }
+
+  function clearDrawing() {
+    const target = canvas.current;
+    const context = target?.getContext('2d');
+    if (target && context) context.clearRect(0, 0, target.width, target.height);
+    setHasInk(false);
+  }
+
+  function leaveDrawing() {
+    clearDrawing();
+    setDrawing(false);
+  }
+
+  async function saveDrawing() {
+    const target = canvas.current;
+    if (!target || !hasInk) return;
+    const file = await new Promise<File | null>((resolve) => {
+      target.toBlob(
+        (blob) => resolve(blob ? new File([blob], 'signature.png', { type: 'image/png' }) : null),
+        'image/png',
+      );
+    });
+    if (!file) {
+      setPictureError('That drawing could not be used. Please try again.');
+      return;
+    }
+    const accepted = await pick(file);
+    if (!accepted) return;
+    setDrawing(false);
+    setHasInk(false);
+  }
+
+  async function pick(file: File | undefined): Promise<boolean> {
     setPictureError(null);
-    if (!file) return;
+    if (!file) return false;
     if (!isPictureFileType(file.type)) {
       setPictureError('Choose a PNG, JPEG or SVG picture.');
-      return;
+      return false;
     }
     try {
       setSignature(await makePictureJpeg(file, 'signature'));
+      return true;
     } catch {
       setPictureError('That picture could not be used. Try a smaller or clearer one.');
+      return false;
     }
   }
 
@@ -518,7 +600,24 @@ export function SignerWizard({
         ...(signature !== undefined ? { signatureJpegBase64: signature } : {}),
         status,
       },
-      () => onSaved('Saved. The signature is allowed to be put on release notes.'),
+      (result) =>
+        onSaved(
+          result.hasSignature
+            ? 'Saved. The signature can be put on release notes.'
+            : 'Saved. This person can sign by hand; add a picture or draw a signature to use them here.',
+          {
+            signatoryId: String(result.signatoryId),
+            fullName: name.trim(),
+            jobTitle: title.trim() || null,
+            contactNumber: contact.trim() || null,
+            membershipId: membershipId || null,
+            hasSignature: result.hasSignature === true,
+            allowedAt: null,
+            signatureJpegBase64: shown,
+            status: status as 'ACTIVE' | 'INACTIVE',
+            version: Number(result.version),
+          },
+        ),
     );
   }
 
@@ -537,12 +636,18 @@ export function SignerWizard({
       case 'login':
         return wizard.advance({}, 'signature', 'review');
       case 'signature':
+        leaveDrawing();
         return wizard.advance({}, after('signature'), 'review');
       case 'status':
         return wizard.advance({}, 'review', 'review');
       case 'review':
         return save();
     }
+  }
+
+  function backFromSignature() {
+    leaveDrawing();
+    wizard.back();
   }
 
   return (
@@ -626,16 +731,31 @@ export function SignerWizard({
           <WizardStep
             wizard={wizard}
             title="Add their signature"
-            hint="Without one, this person signs by hand on the printed note."
+            hint="Upload a picture or draw with a finger or mouse. Without one, this person signs by hand on the printed note."
           >
-            <div className={styles.pictureBox}>
-              {shown ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a small stored picture, shown as is
-                <img src={dataUrl(shown)} alt="The signature" />
-              ) : (
-                <span className={styles.pictureEmpty}>No signature picture yet.</span>
-              )}
-            </div>
+            {drawing ? (
+              <div className={styles.signaturePad}>
+                <canvas
+                  ref={canvas}
+                  width={900}
+                  height={300}
+                  aria-label="Draw the signature"
+                  onPointerDown={startDrawing}
+                  onPointerMove={draw}
+                  onPointerUp={endDrawing}
+                  onPointerCancel={endDrawing}
+                />
+              </div>
+            ) : (
+              <div className={styles.pictureBox}>
+                {shown ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a small stored picture, shown as is
+                  <img src={dataUrl(shown)} alt="The signature" />
+                ) : (
+                  <span className={styles.pictureEmpty}>No signature picture yet.</span>
+                )}
+              </div>
+            )}
             <input
               ref={fileInput}
               type="file"
@@ -646,21 +766,54 @@ export function SignerWizard({
                 e.target.value = '';
               }}
             />
-            <div className={styles.actions}>
-              <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}>
-                {shown ? 'Replace the signature' : 'Add a signature picture'}
-              </Button>
-              {shown ? (
-                <Button type="button" variant="quiet" onClick={() => setSignature(null)}>
-                  Remove the signature
+            {drawing ? (
+              <div className={styles.actions}>
+                <Button type="button" onClick={() => void saveDrawing()} disabled={!hasInk}>
+                  Use drawing
                 </Button>
-              ) : null}
-            </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    clearDrawing();
+                    setDrawing(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="button" variant="quiet" onClick={clearDrawing} disabled={!hasInk}>
+                  Clear
+                </Button>
+              </div>
+            ) : (
+              <div className={styles.actions}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  {shown ? 'Replace picture' : 'Add picture'}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => setDrawing(true)}>
+                  Draw signature
+                </Button>
+                {shown ? (
+                  <Button type="button" variant="quiet" onClick={() => setSignature(null)}>
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+            )}
             {pictureError ? <ErrorState title="Picture" message={pictureError} /> : null}
             <WizardQuiet>
-              Saving a signature picture is you allowing it to be put on release notes.
+              {shown
+                ? 'Saving this signature allows it to be put on release notes.'
+                : 'They can still sign by hand. Add a picture or draw a signature to use them here.'}
             </WizardQuiet>
-            <WizardActions wizard={wizard} onContinue={next} />
+            <WizardActions
+              wizard={{ atStart: wizard.atStart, back: backFromSignature }}
+              onContinue={next}
+            />
           </WizardStep>
         ) : null}
         {step === 'status' ? (

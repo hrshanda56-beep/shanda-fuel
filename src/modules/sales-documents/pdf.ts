@@ -22,8 +22,8 @@ const MUTED = '0.35 0.4 0.42';
 /** The lowest y a body line may use; the page footer sits below it. */
 const FLOOR = M + 24;
 /** Every logo is scaled to fit this box, keeping its shape. */
-const LOGO_W = 140;
-const LOGO_H = 56;
+const LOGO_W = 180;
+const LOGO_H = 72;
 
 export const round = (n: number): number => Math.round(n * 100) / 100;
 export const width = (text: string, size: number, bold = false): number =>

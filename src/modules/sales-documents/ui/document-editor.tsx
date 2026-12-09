@@ -13,8 +13,9 @@ import {
 import { OTHER_VALUE, Select, SelectWithOther } from '@/design-system/forms';
 import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
 import { MAX_DOCUMENT_LINES } from '../contracts';
-import { computeDocumentTotals, lineGross } from '../domain';
+import { computeDocumentTotals } from '../domain';
 import { DOC_LABELS, addDays, formatAmount, friendlyDate } from '../format';
+import { lineAmount } from '../line-amount';
 import {
   UNIT_OPTIONS,
   buildFuelChoices,
@@ -60,15 +61,6 @@ const blankLine = (taxRate: string): Line => ({
 });
 
 const amountOk = (value: string) => /^\d+(\.\d+)?$/.test(value.trim());
-
-const lineAmount = (line: Line): string => {
-  try {
-    if (!amountOk(line.quantity) || !amountOk(line.unitPrice)) return '';
-    return formatAmount(lineGross(line.quantity, line.unitPrice));
-  } catch {
-    return '';
-  }
-};
 
 export function DocumentEditor({
   tenantId,
@@ -611,9 +603,9 @@ export function DocumentEditor({
               value={item.unitPrice}
               onChange={(e) => patch(item.key, { unitPrice: e.target.value })}
             />
-            {lineAmount(item) ? (
+            {lineAmount(item.quantity, item.unitPrice) ? (
               <p className={styles.muted} aria-live="polite">
-                This item: {formatMoney(lineAmount(item), currency)}
+                This item: {formatMoney(lineAmount(item.quantity, item.unitPrice), currency)}
               </p>
             ) : null}
             {nav()}
@@ -631,7 +623,9 @@ export function DocumentEditor({
                     <small className={styles.muted}>
                       {' '}
                       {line.quantity} {line.unitLabel} x {line.unitPrice || '?'}
-                      {lineAmount(line) ? ` = ${formatMoney(lineAmount(line), currency)}` : ''}
+                      {lineAmount(line.quantity, line.unitPrice)
+                        ? ` = ${formatMoney(lineAmount(line.quantity, line.unitPrice), currency)}`
+                        : ''}
                     </small>
                   </span>
                   <span className={styles.actions}>
@@ -839,7 +833,9 @@ export function DocumentEditor({
                     <span key={line.key} className={styles.summaryLine}>
                       {line.description || `Item ${index + 1}`}
                       <span>
-                        {lineAmount(line) ? `${formatMoney(lineAmount(line), currency)}` : '-'}
+                        {lineAmount(line.quantity, line.unitPrice)
+                          ? `${formatMoney(lineAmount(line.quantity, line.unitPrice), currency)}`
+                          : '-'}
                       </span>
                     </span>
                   ))}
