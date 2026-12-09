@@ -313,7 +313,7 @@ export function NextStepCard({
       </ol>
       {shiftRows.length >= 2 ? (
         <div className="next-step-shifts">
-          <h3>Shifts</h3>
+          <h3>Shifts on this day</h3>
           <ul className="operations-list" aria-label="Shifts on this day">
             {shiftRows.map((row) => (
               <DayShiftItem

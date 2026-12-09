@@ -741,10 +741,8 @@ function SnapshotTiles({
 }
 
 function OperationsRow({ operations, href }: { operations: TodayOperations; href: string }) {
-  // One status, in the most specific words available: the approval step once there is one.
-  const status =
-    approvalLabel(operations.status.approval) ||
-    CLOSE_STATUS_PRESENTATION[operations.status.close].label;
+  const close = CLOSE_STATUS_PRESENTATION[operations.status.close];
+  const approval = approvalLabel(operations.status.approval);
   return (
     <Link className="today-hero" href={href}>
       <span className="today-hero-ring" aria-hidden="true">
@@ -753,7 +751,14 @@ function OperationsRow({ operations, href }: { operations: TodayOperations; href
       <span className="today-hero-title">{operations.station.name}</span>
       <span className="today-hero-detail">
         {formatBusinessDate(operations.selectedBusinessDay?.date ?? operations.currentBusinessDate)}{' '}
-        · {status}
+        · {shiftSummary(operations.shifts)}
+        {approval ? ` · ${approval}` : ''}
+      </span>
+      <span className="today-hero-status">
+        <StatusBadge tone={close.tone}>{close.label}</StatusBadge>
+        <span className="today-hero-go" aria-hidden="true">
+          <Icon name="arrow-right" />
+        </span>
       </span>
     </Link>
   );

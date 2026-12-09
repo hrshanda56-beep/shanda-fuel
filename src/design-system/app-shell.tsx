@@ -444,13 +444,7 @@ export function AppShell({
                   />
                 )}
                 {searchPlacement !== 'none' ? <GlobalSearchButton compact /> : null}
-                <NotificationsBell
-                  scope={{
-                    tenantId: navigationContext?.tenantId,
-                    legalEntityId: navigationContext?.legalEntityId,
-                    stationId: navigationContext?.stationId,
-                  }}
-                />
+                <NotificationsBell scope={workContext} />
                 <AccountMenu
                   userName={userName}
                   role={role}
