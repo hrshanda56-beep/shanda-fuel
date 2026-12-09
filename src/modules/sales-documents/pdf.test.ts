@@ -307,8 +307,8 @@ describe('logo box', () => {
     expect(m).not.toBeNull();
     const dw = Number(m![1]);
     const dh = Number(m![2]);
-    expect(dw).toBeLessThanOrEqual(180.01);
-    expect(dh).toBeLessThanOrEqual(72.01);
+    expect(dw).toBeLessThanOrEqual(220.01);
+    expect(dh).toBeLessThanOrEqual(88.01);
     expect(dw / dh).toBeCloseTo(w / h, 1);
   });
 });

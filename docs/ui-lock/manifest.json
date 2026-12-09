@@ -344,7 +344,7 @@
     "src/modules/purchasing/ui/settings-panel.tsx": "a2f12617b044aa7b096dad8e52eacc38faa214b86efe7a6c421037c3386e965f",
     "src/modules/release-notes/ui/authority-panel.tsx": "cefc29ce93d449e762ddab257521b60fbbbeb585a3c03515f0478dc1e924adc6",
     "src/modules/release-notes/ui/entry-wizards.tsx": "6810983b6df3ea9ad399f809835254d3ec6081f54a46921bd371b8819fb0519f",
-    "src/modules/release-notes/ui/note-detail.tsx": "48695d86075629924ea995f2e15f4c29c6cb6d7cf133c5831f9bec1c63138360",
+    "src/modules/release-notes/ui/note-detail.tsx": "e8c654a5c8944b8458fc301deb32e4f8a490b2e90623ed0ab1d8b6232e86435f",
     "src/modules/release-notes/ui/note-editor.tsx": "9471822770c82d3070026aef0237e0a74b55d2a7aa13c4f8a4c1a306cc9840d2",
     "src/modules/release-notes/ui/note-list.tsx": "58808b19717df3daac1a302765df682aed840999e932a74884d434ea0cf43c30",
     "src/modules/release-notes/ui/register-panel.tsx": "11f06cf3558730622a3481beacd02a1356743724dc9c9838cdb311be10c6dda8",
