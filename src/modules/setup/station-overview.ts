@@ -1,5 +1,6 @@
 import type { ConfigurationSetupOverview } from './contracts';
-import { buildFuelCards, describeDuration, endTimeFrom } from './guided-setup';
+import { formatUnitPriceText } from '@/design-system/formatters';
+import { buildFuelCards, describeDuration, describePriceState, endTimeFrom } from './guided-setup';
 
 export type StationFuelRow = Readonly<{
   productId: string;
@@ -9,6 +10,8 @@ export type StationFuelRow = Readonly<{
   price: string | null;
   /** Plain words when there is no price in use, such as "waiting for approval". */
   priceNote: string | null;
+  /** Prices still on their way, always listed, so a waiting change never disappears from view. */
+  waitingNotes: readonly string[];
   tanks: readonly string[];
   nozzles: readonly string[];
   done: boolean;
@@ -49,9 +52,14 @@ export function buildStationOverview(data: ConfigurationSetupOverview): StationO
     const active = (data.prices ?? []).find(
       (p) => p.productId === product.id && p.state === 'ACTIVE',
     );
-    const waiting = (data.prices ?? []).find(
-      (p) => p.productId === product.id && p.state !== 'ACTIVE' && p.state !== 'SUPERSEDED',
+    const waitingAll = (data.prices ?? []).filter(
+      (p) =>
+        p.productId === product.id &&
+        p.state !== 'ACTIVE' &&
+        p.state !== 'SUPERSEDED' &&
+        p.state !== 'CANCELLED',
     );
+    const waiting = waitingAll[0];
     const card = cards.get(product.id);
     const unitWord = product.unit === 'KILOGRAMS' ? 'kilograms' : 'litres';
     return {
@@ -60,6 +68,10 @@ export function buildStationOverview(data: ConfigurationSetupOverview): StationO
       unitWord,
       price: active?.unitPrice ?? null,
       priceNote: active ? null : waiting ? 'Waiting for approval' : 'No price yet',
+      waitingNotes: waitingAll.map(
+        (p) =>
+          `${formatUnitPriceText(p.unitPrice, unitWord === 'litres' ? 'L' : 'kg')} is ${describePriceState(p.state)}`,
+      ),
       tanks: tanks
         .filter((t) => t.productId === product.id)
         .map((t) => `${t.code} · ${trimKg(t.capacityLitres)} ${unitWord}`),

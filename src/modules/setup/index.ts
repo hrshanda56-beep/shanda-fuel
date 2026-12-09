@@ -14,6 +14,7 @@ export {
   setProductStatusFromRequest,
   createPumpFromRequest,
   draftPriceChangeFromRequest,
+  cancelPriceChangeFromRequest,
   recordBankBalanceFromRequest,
   setAlertSettingsFromRequest,
   setMeterWorkingSinceFromRequest,

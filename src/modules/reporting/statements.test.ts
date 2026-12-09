@@ -116,3 +116,40 @@ describe('net current position', () => {
     expect(statement.notes.join(' ')).toContain('all stations');
   });
 });
+
+describe('stock statement with nothing expected', () => {
+  const base = (inventory: Record<string, unknown>) =>
+    ({
+      inventory: { unit: 'LITRES', deliveryLitres: '0', deliveryValue: '0', ...inventory },
+    }) as never;
+
+  it('shows the variance as not applicable, with no figure to compare', async () => {
+    const { buildStockStatement, compareStatement } = await import('./statements');
+    const statement = buildStockStatement(
+      base({ expectedLitres: '0.000', physicalLitres: '19000.000', varianceLitres: null }),
+    );
+    const variance = statement.groups[0]!.lines.find((line) => line.label === 'Variance')!;
+    expect(variance.value).toBeNull();
+    expect(variance.notApplicable).toBe(true);
+    const row = compareStatement(statement, null).rows.find((r) => r.label === 'Variance')!;
+    expect(row.notApplicable).toBe(true);
+    expect(row.current).toBeNull();
+  });
+
+  it('keeps the figure when stock was expected, and says unavailable when nothing was measured', async () => {
+    const { buildStockStatement } = await import('./statements');
+    const known = buildStockStatement(
+      base({
+        expectedLitres: '18000.000',
+        physicalLitres: '19000.000',
+        varianceLitres: '1000.000',
+      }),
+    ).groups[0]!.lines.find((line) => line.label === 'Variance')!;
+    expect(known.value).toBe('1000.000');
+    expect(known.notApplicable).toBeFalsy();
+    const unmeasured = buildStockStatement(
+      base({ expectedLitres: '18000.000', physicalLitres: null, varianceLitres: null }),
+    ).groups[0]!.lines.find((line) => line.label === 'Variance')!;
+    expect(unmeasured.notApplicable).toBe(false);
+  });
+});

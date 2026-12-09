@@ -1913,6 +1913,52 @@ describe('A3 PostgreSQL forecourt isolation and resource constraints', () => {
     ).resolves.toEqual([{ state: 'PENDING_STATION_ACTIVATION' }]);
   });
 
+  it('starts a first open-ended price at the start of the station day, so that day can run', async () => {
+    process.env.AUDIT_SIGNING_KEY_ID = 'integration-a3-key';
+    process.env.AUDIT_SIGNING_KEY = 'integration-a3-secret';
+    const productId = 'a3000000-0000-4000-8000-0000000003b1';
+    const priceId = 'a3000000-0000-4000-8000-0000000003b2';
+    await client.unsafe(`
+      insert into app.products (id, tenant_id, code, name)
+        values ('${productId}', '${ids.tenantA}', 'A3-MIDDAY', 'Mid-day price fuel');
+      insert into app.selling_prices
+        (id, tenant_id, station_id, product_id, effective_from, effective_to, unit_price, state, requested_by)
+      values ('${priceId}', '${ids.tenantA}', '${ids.stationA}', '${productId}', '2026-10-05T15:04:00Z', null, 1.650000, 'DRAFT', '${ids.membershipC}');
+      update app.selling_prices set state = 'PENDING_APPROVAL' where id = '${priceId}';
+    `);
+    const post = (commandType: string, expectedVersion: number) => {
+      const input = {
+        commandType,
+        tenantId: ids.tenantA,
+        stationId: ids.stationA,
+        priceId,
+        expectedVersion,
+      };
+      return forecourtCommandPost(
+        new Request('http://127.0.0.1:3000/api/forecourt/commands', {
+          method: 'POST',
+          headers: {
+            ...clerkHeaders('a3-route-session-token', input),
+            'content-type': 'application/json',
+            'idempotency-key': `a3-midday-${commandType}`,
+          },
+          body: JSON.stringify(input),
+        }),
+      );
+    };
+    expect((await post('ApprovePriceChange', 0)).status).toBe(200);
+    expect((await post('PreparePriceActivation', 1)).status).toBe(200);
+    expect((await post('ActivatePriceChange', 2)).status).toBe(200);
+    const [row] = await client<{ from: Date; to: Date | null; state: string }[]>`
+      select effective_from as "from", effective_to as "to", state from app.selling_prices where id = ${priceId}
+    `;
+    expect(row?.state).toBe('ACTIVE');
+    expect(row?.to).toBeNull();
+    // Mid-afternoon became the start of the station's day: a shift planned that morning is covered.
+    expect(row!.from.getTime()).toBeLessThanOrEqual(Date.parse('2026-10-05T00:00:00Z'));
+    expect(row!.from.getTime()).toBeGreaterThan(Date.parse('2026-10-04T00:00:00Z'));
+  });
+
   it('persists correction and reversal lineage and carries it into the outbox snapshot', async () => {
     process.env.AUDIT_SIGNING_KEY_ID = 'integration-a3-key';
     process.env.AUDIT_SIGNING_KEY = 'integration-a3-secret';

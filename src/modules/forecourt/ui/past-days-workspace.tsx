@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { Button } from '@/design-system/primitives';
@@ -18,11 +19,33 @@ import {
   useWizard,
 } from '@/design-system/wizard';
 
+import { FLOOR_NOTE } from '@/platform/domain/recording-floor';
+
 import type { PastDaysData } from '../past-days';
+import { dateChoice, dayCoverage, recordedDayLine, shiftChoices } from '../past-day-shifts';
+import { dailyOperationsProblem } from './daily-operations-state';
+import { dailyDayHref } from './daily-href';
+import { openShiftAction } from './next-step';
+import { addDays, PAST_DAY_SUPERVISOR_DAYS } from '../past-day-rules';
 import { lockClosedDays, useLockVerification } from './lock-days';
 
 type Step = 'pick' | 'shift' | 'check';
-const NEWEST_SHOWN = 7;
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const monthLabel = (key: string) => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
 
 /** "Record a past day": pick a missing day, check it, then carry on in Daily Operations for that day. */
 export function PastDaysWorkspace({
@@ -36,7 +59,6 @@ export function PastDaysWorkspace({
 }) {
   const router = useRouter();
   const [date, setDate] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -44,20 +66,56 @@ export function PastDaysWorkspace({
     `/operations/daily?${new URLSearchParams({ tenantId, stationId, ...extra })}`;
   const [templateId, setTemplateId] = useState<string | null>(null);
   const templates = data.shiftTemplates;
+  const severalShifts = templates.length > 1;
+  const dayByDate = new Map(data.days.map((day) => [day.date, day]));
+  const coverageOf = (day: string) => dayCoverage(templates, dayByDate.get(day)?.shifts ?? []);
+  // A day that has some of the station's shifts, but not all: it is added to, not started over.
+  const existingDay =
+    date && severalShifts && coverageOf(date).state === 'partial' ? dayByDate.get(date) : undefined;
+  const recordedHere = new Set(
+    coverageOf(date ?? '')
+      .items.filter((item) => item.recorded)
+      .map((item) => item.id),
+  );
+  const selectable = templates.filter((template) => !recordedHere.has(template.id));
   // With one shift there is nothing to ask; with several, the person says which one they recorded.
-  const sequence: readonly Step[] =
-    templates.length > 1 ? ['pick', 'shift', 'check'] : ['pick', 'check'];
+  // On a day that already exists the shift is the last question: Continue starts it.
+  const sequence: readonly Step[] = existingDay
+    ? ['pick', 'shift']
+    : severalShifts
+      ? ['pick', 'shift', 'check']
+      : ['pick', 'check'];
   const chosenTemplate =
-    templates.find((template) => template.id === templateId) ??
-    (templates.length === 1 ? templates[0] : undefined);
+    selectable.find((template) => template.id === templateId) ??
+    (templates.length === 1
+      ? templates[0]
+      : existingDay && selectable.length === 1
+        ? selectable[0]
+        : undefined);
   const wizard = useWizard<Step>({
     start: 'pick',
     sequence,
     onCancel: () => router.push(daily()),
   });
 
-  const newestFirst = [...data.missing].reverse();
-  const shown = showAll ? newestFirst : newestFirst.slice(0, NEWEST_SHOWN);
+  // Every day the person can reach, grouped by month so 340 days stay easy to use.
+  const reachStart = data.canGoBack
+    ? data.earliestDay
+    : addDays(data.today, -PAST_DAY_SUPERVISOR_DAYS) > data.earliestDay
+      ? addDays(data.today, -PAST_DAY_SUPERVISOR_DAYS)
+      : data.earliestDay;
+  const reachDays: string[] = [];
+  for (let d = reachStart; d < data.today; d = addDays(d, 1)) reachDays.push(d);
+  const addedSet = new Set(data.addedDates);
+  const monthKeys = [...new Set(reachDays.map((d) => d.slice(0, 7)))].reverse();
+  const newestMissing = data.missing.at(-1);
+  const [monthChoice, setMonthChoice] = useState<string | null>(null);
+  const month = monthChoice ?? newestMissing?.slice(0, 7) ?? monthKeys[0] ?? '';
+  const monthDays = reachDays.filter((d) => d.startsWith(month)).reverse();
+  // With several shifts, a day that has only some of them can still be added to.
+  const partialDays = severalShifts
+    ? reachDays.filter((d) => addedSet.has(d) && coverageOf(d).state === 'partial')
+    : [];
 
   async function record() {
     if (!date) return;
@@ -193,6 +251,70 @@ export function PastDaysWorkspace({
     }
   }
 
+  /** Adds the chosen shift to a day that already exists: the same start the day page's button sends. */
+  async function startOnExistingDay() {
+    if (!date || !existingDay || !chosenTemplate) return;
+    const startsAt = chosenTemplate.startTime
+      ? stationLocalToInstant(`${date}T${chosenTemplate.startTime.slice(0, 5)}`, data.timezone)
+      : null;
+    if (!chosenTemplate.startTime || !startsAt) {
+      setProblem('This shift has no start time. Set one in Settings, then start it.');
+      return;
+    }
+    const action = openShiftAction(
+      { tenantId, stationId },
+      existingDay.id,
+      {
+        id: chosenTemplate.id,
+        name: chosenTemplate.name,
+        startTime: chosenTemplate.startTime.slice(0, 5),
+        startsAt,
+        openNow: true,
+      },
+      () => crypto.randomUUID(),
+    );
+    setBusy(true);
+    setProblem(null);
+    try {
+      const response = await fetch('/api/forecourt/commands', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `day-shifts-${action.commandType}-${action.subjectId}-${crypto.randomUUID()}`,
+        },
+        body: JSON.stringify({ commandType: action.commandType, ...action.values }),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as {
+          message?: string;
+          code?: string;
+          details?: Record<string, unknown>;
+        };
+        setProblem(
+          dailyOperationsProblem(response.status, body.code, body.message, {
+            details: body.details,
+            stationId,
+            tenantId,
+          }).message,
+        );
+        return;
+      }
+      // The new shift needs its opening readings, which its own screen asks for first.
+      router.push(
+        dailyDayHref({
+          tenantId,
+          stationId,
+          businessDayId: existingDay.id,
+          shiftId: String(action.values.shiftId),
+        }),
+      );
+    } catch {
+      setProblem('The shift could not be started. Check the connection, then try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const [view, setView] = useState<'main' | 'start' | 'recorded'>('main');
   const subWizard = { position: 1, total: 0, captureHeading: wizard.captureHeading };
   const backButton = (
@@ -203,21 +325,23 @@ export function PastDaysWorkspace({
     </div>
   );
 
-  /** Quiet links to the two side screens, so the main screen asks one thing only. */
-  const sideLinks = (data.canGoBack || data.recorded.length > 0) && (
-    <div className="ops-wizard-links past-days-links">
-      {data.recorded.length > 0 ? (
+  /** Directly under the page heading, so the days already recorded are easy to find. */
+  const recordedLink =
+    data.recorded.length > 0 ? (
+      <div className="ops-wizard-links past-days-links">
         <Button type="button" variant="quiet" onClick={() => setView('recorded')}>
-          Days already added
+          See days already recorded
         </Button>
-      ) : null}
-      {data.canGoBack ? (
-        <Button type="button" variant="quiet" onClick={() => setView('start')}>
-          Station start date
-        </Button>
-      ) : null}
+      </div>
+    ) : null;
+  /** A quiet link to the start-date screen, so the main screen asks one thing only. */
+  const sideLinks = data.canGoBack ? (
+    <div className="ops-wizard-links past-days-links">
+      <Button type="button" variant="quiet" onClick={() => setView('start')}>
+        Station start date
+      </Button>
     </div>
-  );
+  ) : null;
 
   if (view === 'start' && data.canGoBack) {
     return (
@@ -225,7 +349,7 @@ export function PastDaysWorkspace({
         <WizardStep
           wizard={subWizard}
           title="When did this station start?"
-          hint="Days before it cannot be recorded. Leave it empty to allow up to 90 days back."
+          hint="Days before it cannot be recorded. Leave it empty to allow days back to 01 Jan 2026. Nothing before 01 Jan 2026 can be recorded."
         >
           <label>
             Start date
@@ -236,6 +360,11 @@ export function PastDaysWorkspace({
               onChange={(event) => setGoLive(event.target.value)}
             />
           </label>
+          {goLive && goLive < '2026-01-01' ? (
+            <p className="panel-detail" role="status">
+              {FLOOR_NOTE}
+            </p>
+          ) : null}
           {goLiveNote ? (
             <p className="panel-detail" role="status">
               {goLiveNote}
@@ -255,11 +384,16 @@ export function PastDaysWorkspace({
   if (view === 'recorded' && data.recorded.length > 0) {
     return (
       <WizardCard>
-        <WizardStep wizard={subWizard} title="Days already added">
+        <WizardStep wizard={subWizard} title="Days already recorded">
           <ul>
             {data.recorded.map((day) => (
               <li key={day.id}>
-                <a href={daily({ businessDayId: day.id })}>{formatBusinessDate(day.date)}</a>
+                <a href={daily({ businessDayId: day.id })}>
+                  {formatBusinessDate(day.date)}
+                  {severalShifts
+                    ? ` · ${recordedDayLine(dayCoverage(templates, dayByDate.get(day.date)?.shifts ?? []))}`
+                    : ''}
+                </a>
               </li>
             ))}
           </ul>
@@ -292,6 +426,7 @@ export function PastDaysWorkspace({
   if (!data.canRecord) {
     return (
       <WizardCard>
+        {recordedLink}
         <WizardNotice>
           Only a supervisor or the owner can record a past day. Ask one of them to do it.
         </WizardNotice>
@@ -300,9 +435,10 @@ export function PastDaysWorkspace({
     );
   }
 
-  if (data.missing.length === 0) {
+  if (data.missing.length === 0 && partialDays.length === 0) {
     return (
       <WizardCard>
+        {recordedLink}
         <WizardNotice>
           {data.goLiveDate
             ? `Every day since ${formatBusinessDate(data.goLiveDate)} already has a record.`
@@ -320,6 +456,7 @@ export function PastDaysWorkspace({
 
   return (
     <WizardCard>
+      {wizard.step === 'pick' ? recordedLink : null}
       {wizard.step === 'pick' ? (
         <WizardStep
           wizard={wizard}
@@ -330,32 +467,60 @@ export function PastDaysWorkspace({
               : 'These days have no record yet. For anything older, ask the owner.'
           }
         >
+          {data.startBeforeFloor ? <WizardNotice>{FLOOR_NOTE}</WizardNotice> : null}
+          <label>
+            Month
+            <select
+              value={month}
+              onChange={(event) => {
+                setMonthChoice(event.target.value);
+                setDate(null);
+              }}
+            >
+              {monthKeys.map((key) => (
+                <option key={key} value={key}>
+                  {monthLabel(key)}
+                </option>
+              ))}
+            </select>
+          </label>
           <WizardChoices label="Day to record">
-            {shown.map((day) => (
-              <WizardChoice
-                key={day}
-                id={`past-day-${day}`}
-                name="past-day"
-                checked={date === day}
-                onPick={() => setDate(day)}
-              >
-                {formatBusinessDate(day)}
-              </WizardChoice>
-            ))}
+            {monthDays.map((day) => {
+              const added = addedSet.has(day);
+              // With several shifts a day is "added" only once every shift is on it.
+              const coverage = severalShifts && added ? coverageOf(day) : null;
+              const choice = dateChoice(added, coverage);
+              return (
+                <WizardChoice
+                  key={day}
+                  id={`past-day-${day}`}
+                  name="past-day"
+                  checked={date === day}
+                  disabled={choice.disabled}
+                  detail={choice.detail}
+                  onPick={() => setDate(day)}
+                >
+                  {formatBusinessDate(day)}
+                </WizardChoice>
+              );
+            })}
           </WizardChoices>
-          {!showAll && newestFirst.length > NEWEST_SHOWN ? (
-            <div>
-              <Button type="button" variant="quiet" onClick={() => setShowAll(true)}>
-                Show earlier days
-              </Button>
-            </div>
+          {templates.length === 1 ? (
+            <p className="panel-detail">
+              <Link
+                className="text-link"
+                href={`/settings?${new URLSearchParams({ tab: 'stations', setup: stationId }).toString()}`}
+              >
+                Need a night shift? Add one in Settings
+              </Link>
+            </p>
           ) : null}
           {wizard.problem ? <WizardNotice>{wizard.problem}</WizardNotice> : null}
           <WizardActions
             wizard={wizard}
             onContinue={() =>
               date
-                ? wizard.go(templates.length > 1 ? 'shift' : 'check')
+                ? wizard.go(severalShifts ? 'shift' : 'check')
                 : wizard.setProblem('Choose a day to continue.')
             }
           />
@@ -363,23 +528,31 @@ export function PastDaysWorkspace({
       ) : wizard.step === 'shift' ? (
         <WizardStep wizard={wizard} title="Which shift was it?">
           <WizardChoices label="Shift">
-            {templates.map((template) => (
+            {shiftChoices(coverageOf(date ?? '')).map((choice) => (
               <WizardChoice
-                key={template.id}
-                id={`past-shift-${template.id}`}
+                key={choice.id}
+                id={`past-shift-${choice.id}`}
                 name="past-shift"
-                checked={templateId === template.id}
-                onPick={() => setTemplateId(template.id)}
+                checked={chosenTemplate?.id === choice.id}
+                disabled={choice.disabled}
+                detail={choice.detail}
+                onPick={() => setTemplateId(choice.id)}
               >
-                {template.name}
+                {templates.find((template) => template.id === choice.id)?.name ?? choice.name}
               </WizardChoice>
             ))}
           </WizardChoices>
+          {problem ? <WizardNotice>{problem}</WizardNotice> : null}
           {wizard.problem ? <WizardNotice>{wizard.problem}</WizardNotice> : null}
           <WizardActions
             wizard={wizard}
+            busy={busy}
             onContinue={() =>
-              templateId ? wizard.go('check') : wizard.setProblem('Choose a shift to continue.')
+              !chosenTemplate
+                ? wizard.setProblem('Choose a shift to continue.')
+                : existingDay
+                  ? void startOnExistingDay()
+                  : wizard.go('check')
             }
           />
         </WizardStep>

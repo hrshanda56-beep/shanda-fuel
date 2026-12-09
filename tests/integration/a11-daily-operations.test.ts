@@ -232,6 +232,13 @@ describe('A11 daily operations composition read', () => {
     await client?.end();
   });
 
+  it('gives a shift opened without a template no name, never the text "null"', async () => {
+    const response = await dailyOperationsGet(await signedRequest(ids.tenant, ids.station));
+    const body = (await response.json()) as { shift: { name: string | null } };
+    expect(response.status).toBe(200);
+    expect(body.shift.name).toBeNull();
+  });
+
   it('uses the requested shift interval for price, installation, and prior-boundary context', async () => {
     const response = await dailyOperationsGet(await signedRequest(ids.tenant, ids.station));
     const body = (await response.json()) as {
@@ -380,7 +387,7 @@ describe('A11 daily operations composition read', () => {
     };
 
     expect(supervisorResponse.status).toBe(200);
-    expect(supervisorBody.visibility).toEqual({ reconciliations: true });
+    expect(supervisorBody.visibility).toMatchObject({ reconciliations: true });
     expect(supervisorBody.status).toEqual({ close: 'READY_FOR_REVIEW', approval: 'READY' });
     expect(supervisorBody.actions).toMatchObject({
       OpenBusinessDay: { canExecute: true },
@@ -400,7 +407,7 @@ describe('A11 daily operations composition read', () => {
     expect(supervisorBody).not.toHaveProperty('timeline');
     expect(supervisorBody.visibility).not.toHaveProperty('auditTimeline');
     expect(attendantResponse.status).toBe(200);
-    expect(attendantBody.visibility).toEqual({ reconciliations: false });
+    expect(attendantBody.visibility).toMatchObject({ reconciliations: false, stationSetup: false });
     expect(attendantBody.status).toEqual({ close: 'IN_PROGRESS', approval: 'NO_REVISION' });
     expect(Object.values(attendantBody.actions).every((action) => !action.canExecute)).toBe(true);
     expect(attendantBody.shifts.map((shift) => shift.id)).toContain(ids.shift);

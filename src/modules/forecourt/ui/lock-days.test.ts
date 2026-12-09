@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@clerk/nextjs', () => ({ useReverification: (fn: unknown) => fn }));
+vi.mock('@clerk/nextjs', () => ({
+  useReverification: (fn: unknown) => fn,
+  useClerk: () => ({ loaded: true }),
+}));
 
 import { lockClosedDays } from './lock-days';
 

@@ -99,7 +99,7 @@ test.describe('Station page and setup wizards', () => {
     // The answers wait. The identity check and the save happen once, at the review step.
     await page.getByRole('button', { name: 'Add the fuel' }).click();
     await page.getByRole('button', { name: /^No/ }).click();
-    await expect(page.getByText('1 change is waiting.')).toBeVisible();
+    await expect(page.getByText('You have an unsaved change.')).toBeVisible();
     await expect(page.getByText('Confirm it is you')).toHaveCount(0);
     expect(commands).toHaveLength(0);
     await openReviewAndSave(page);
@@ -131,7 +131,7 @@ test.describe('Station page and setup wizards', () => {
     await page.getByLabel('Tendai Moyo').check();
     await next(page).click();
     await page.getByRole('button', { name: 'Save the choice' }).click();
-    await expect(page.getByText('1 change is waiting.')).toBeVisible();
+    await expect(page.getByText('You have an unsaved change.')).toBeVisible();
     await expect(page.getByText('Confirm it is you')).toHaveCount(0);
     expect(commands).toHaveLength(0);
     await openReviewAndSave(page);
@@ -156,7 +156,7 @@ test.describe('Station page and setup wizards', () => {
     await expect(page.getByText('18:00 to 06:00 (ends the next day)')).toBeVisible();
     await page.getByRole('button', { name: 'Add the shift' }).click();
     await page.getByRole('button', { name: /^No/ }).click();
-    await expect(page.getByText('1 change is waiting.')).toBeVisible();
+    await expect(page.getByText('You have an unsaved change.')).toBeVisible();
   });
 
   for (const width of [320, 390, 768, 1280]) {

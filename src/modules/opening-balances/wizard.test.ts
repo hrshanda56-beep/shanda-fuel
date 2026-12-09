@@ -250,3 +250,23 @@ describe('the server problems, in plain words', () => {
     ]);
   });
 });
+
+describe('opening day limits', () => {
+  it('refuses a day before the recording floor, with or without today', async () => {
+    const { checkAsOf } = await import('./wizard');
+    expect(checkAsOf('2025-06-01').asOf).toMatch(/before 01 Jan 2026/);
+    expect(checkAsOf('2025-06-01', '2026-12-08').asOf).toMatch(/before 01 Jan 2026/);
+  });
+
+  it('refuses a day after today at the station', async () => {
+    const { checkAsOf } = await import('./wizard');
+    expect(checkAsOf('2026-12-09', '2026-12-08').asOf).toMatch(/future/);
+  });
+
+  it('accepts the floor itself, today and days in between', async () => {
+    const { checkAsOf } = await import('./wizard');
+    expect(checkAsOf('2026-01-01', '2026-12-08')).toEqual({});
+    expect(checkAsOf('2026-12-08', '2026-12-08')).toEqual({});
+    expect(checkAsOf('2026-06-15', '2026-12-08')).toEqual({});
+  });
+});

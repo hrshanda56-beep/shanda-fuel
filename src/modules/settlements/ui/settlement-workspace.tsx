@@ -581,7 +581,7 @@ export function SettlementWorkspace({
       <Card as="section" className="panel cash-panel" aria-labelledby="settlement-actions-title">
         <div className="panel-heading">
           <div>
-            <h2 id="settlement-actions-title">Match Payments</h2>
+            <h2 id="settlement-actions-title">Match payments</h2>
           </div>
         </div>
         {dataReady ? (
@@ -771,7 +771,7 @@ export function SettlementWorkspace({
       <Card as="section" className="panel cash-panel" aria-labelledby="settled-by-provider-title">
         <div className="panel-heading">
           <div>
-            <h2 id="settled-by-provider-title">Settled By Provider</h2>
+            <h2 id="settled-by-provider-title">Settled by provider</h2>
           </div>
         </div>
         {!dataReady ? (
@@ -802,7 +802,7 @@ export function SettlementWorkspace({
         tabs={[
           {
             id: 'payouts',
-            label: 'Provider Payouts',
+            label: 'Provider payouts',
             aside: <InfoTip>Provider statements</InfoTip>,
             content: (
               <>
@@ -835,7 +835,7 @@ export function SettlementWorkspace({
                       <span>Settled</span>
                       <span>Gross</span>
                       <span>Charges</span>
-                      <span>Net Settled</span>
+                      <span>Net settled</span>
                       <span>Allocated</span>
                       <span>Status</span>
                       <span>Action</span>
@@ -1064,7 +1064,7 @@ export function SettlementWorkspace({
           },
           {
             id: 'waiting',
-            label: 'Payments Waiting',
+            label: 'Payments waiting',
             aside: <InfoTip>Waiting for a payout</InfoTip>,
             content: (
               <>

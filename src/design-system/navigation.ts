@@ -77,13 +77,13 @@ export type NavigationSection = {
 export const navigationSections: readonly NavigationSection[] = [
   {
     key: 'my-shift',
-    label: 'My Shift',
+    label: 'My shift',
     icon: 'today',
     items: [
       {
         key: 'my-shift',
-        label: 'My Shift',
-        searchLabel: 'My Shift',
+        label: 'My shift',
+        searchLabel: 'My shift',
         icon: 'today',
         destination: { kind: 'route', path: '/my-shift' },
         availability: 'active',

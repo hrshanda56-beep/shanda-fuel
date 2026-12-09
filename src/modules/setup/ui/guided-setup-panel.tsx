@@ -31,13 +31,17 @@ import {
 } from '../staged-changes';
 import {
   advanceBody,
+  cancelPriceBody,
+  canCancelPrice,
   currentPrice,
   outcomeSentence,
+  samePriceSameDay,
   planPriceChange,
   waitingPrices,
   type UnitWord,
 } from '../price-wizard';
 import type { FuelFlow, PlannedCommand } from '../station-wizards';
+import { readPriceReturn } from '../price-return';
 import { PriceWizard } from './price-wizard';
 import { PumpWizard } from './pump-wizard';
 import styles from './setup.module.css';
@@ -255,6 +259,10 @@ function PricePart({
 }) {
   const host = useContext(StagingHostContext);
   const staging = useContext(StagingContext);
+  // Coming from a day being recorded: the price form opens on that day.
+  const [startsOn] = useState(() =>
+    typeof window === 'undefined' ? null : readPriceReturn(window.location.search).startsOn,
+  );
   const word: UnitWord = priceWord(ctx.data, productId) === 'kilogram' ? 'kilogram' : 'litre';
   const current = currentPrice(ctx.data, productId);
   const waiting = waitingPrices(ctx.data, productId).map((price) => ({
@@ -266,6 +274,7 @@ function PricePart({
         price,
         capabilities: ctx.data.capabilities,
       })?.label ?? null,
+    canCancel: canCancelPrice(price.state, ctx.data.capabilities),
   }));
   return (
     <PriceWizard
@@ -275,7 +284,11 @@ function PricePart({
       waiting={waiting}
       canRequest={ctx.data.capabilities.priceRequest}
       outcome={outcomeSentence(ctx.data.capabilities)}
-      onStage={(price) =>
+      backdatedOutcome={outcomeSentence(ctx.data.capabilities, 'DRAFT', true)}
+      today={ctx.data.stationToday ?? null}
+      sameDayProblem={(price, day) => samePriceSameDay(ctx.data, productId, price, day)}
+      startsOn={startsOn}
+      onStage={(price, day) =>
         host?.queueChanges(
           planPriceChange({
             tenantId: ctx.tenantId,
@@ -283,6 +296,7 @@ function PricePart({
             productId,
             price,
             capabilities: ctx.data.capabilities,
+            startsOn: day,
           }),
         )
       }
@@ -298,6 +312,42 @@ function PricePart({
           : null;
         if (next) staging?.stage('/api/forecourt/commands', next.body);
       }}
+      onCancelPrice={(priceId) =>
+        // Sent at once, after the sign-in check: a cancel cannot wait for the review list.
+        new Promise<string | null>((resolve) => {
+          ctx.confirm(async () => {
+            try {
+              const response = await fetch('/api/setup/commands', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                  'content-type': 'application/json',
+                  'idempotency-key': `cancel-price-${priceId}`,
+                },
+                body: JSON.stringify(
+                  cancelPriceBody({
+                    tenantId: ctx.tenantId,
+                    stationId: ctx.stationId,
+                    priceId,
+                  }),
+                ),
+              });
+              if (!response.ok) {
+                const failure = (await response.json().catch(() => null)) as {
+                  message?: string;
+                } | null;
+                if (response.status === 403) ctx.onDenied();
+                resolve(friendlySetupError(response.status, failure?.message));
+                return;
+              }
+              ctx.refresh();
+              resolve(null);
+            } catch {
+              resolve('That could not be saved. Check your connection and try again.');
+            }
+          });
+        })
+      }
       onAnother={onAnother}
       onFinish={onFinish}
       onCancel={onCancel}
@@ -786,6 +836,10 @@ export function StationStaging({
       setReviewing(false);
       setSettleTo([]);
       refresh();
+      // A price set for a day being recorded: go back to that recording.
+      const back = readPriceReturn(window.location.search).back;
+      const setAPrice = sending.some((c) => c.body.commandType === 'DraftPriceChange');
+      if (back && setAPrice) window.location.assign(back);
       return;
     }
     // Whatever was saved before the problem stays saved; the rest waits so it can be fixed.
@@ -847,8 +901,8 @@ export function StationStaging({
       {count > 0 && !guiding ? (
         <div className={styles.reviewBar} role="region" aria-label="Changes waiting to be saved">
           <span className={styles.reviewBarText}>
-            {count === 1 ? '1 change is waiting.' : `${count} changes are waiting.`} Nothing is
-            saved yet.
+            {count === 1 ? 'You have an unsaved change.' : `You have ${count} unsaved changes.`}{' '}
+            Press Review and save to finish.
           </span>
           <Button onClick={() => setReviewing(true)}>Review and save</Button>
         </div>

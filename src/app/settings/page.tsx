@@ -9,6 +9,7 @@ import { contextFromShellAccess } from '@/modules/context/page-context';
 import { AppError, isAccessRefusal } from '@/platform/errors';
 import { resolveSettings } from '@/modules/settings';
 import type { SettingsView } from '@/modules/settings';
+import { safeDayReturnPath } from '@/modules/settings/return-path';
 import { SettingsWorkspace } from '@/modules/settings/ui/settings-workspace';
 
 export const metadata = {
@@ -95,6 +96,7 @@ export default async function SettingsPage({
         view={view}
         initialTab={typeof params.tab === 'string' ? params.tab : undefined}
         initialSetupStation={typeof params.setup === 'string' ? params.setup : undefined}
+        returnTo={safeDayReturnPath(params.returnTo)}
         initialFocus={
           params.focus === 'meter-start' || params.focus === 'prices' ? params.focus : undefined
         }

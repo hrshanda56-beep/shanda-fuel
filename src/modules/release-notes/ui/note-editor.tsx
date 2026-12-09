@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Checkbox, Select } from '@/design-system/forms';
 import { InfoTip } from '@/design-system/info-tip';
 import { Button, ErrorState, Field, NumericInput } from '@/design-system/primitives';
@@ -806,7 +806,7 @@ export function NoteEditor({
           <WizardStep
             wizard={wizard}
             title={`What is the S-ORD number for ${line.description || 'this product'}?`}
-            hint="Don't have it yet? Leave it blank and carry on. You can add it later, but the note cannot be issued without it."
+            hint="Not known yet? Leave it empty and save a draft. Add it before you issue the note."
           >
             <Field id="rn-sord" label="S-ORD number" optional error={errors['rn-sord']}>
               <input
@@ -1072,15 +1072,21 @@ export function NoteEditor({
                 {savedDriver ? savedDriver.fullName : driverName.trim()}
               </WizardSummaryRow>
               {lines.map((item, at) => (
-                <WizardSummaryRow
-                  key={item.key}
-                  label={lines.length > 1 ? `Product ${at + 1}` : 'Product'}
-                  onChange={() => wizard.change('product', at)}
-                >
-                  {item.description.trim()} · {item.sOrdNumber.trim() || 'S-ORD to be added'} ·{' '}
-                  {formatAmount(item.quantity.trim() || '0', 3, 0)}{' '}
-                  {item.unitLabel === 'Kilograms' ? 'kg' : 'L'}
-                </WizardSummaryRow>
+                <Fragment key={item.key}>
+                  <WizardSummaryRow
+                    label={lines.length > 1 ? `Product ${at + 1}` : 'Product'}
+                    onChange={() => wizard.change('product', at)}
+                  >
+                    {item.description.trim()} · {formatAmount(item.quantity.trim() || '0', 3, 0)}{' '}
+                    {item.unitLabel === 'Kilograms' ? 'kg' : 'L'}
+                  </WizardSummaryRow>
+                  <WizardSummaryRow
+                    label={lines.length > 1 ? `S-ORD number ${at + 1}` : 'S-ORD number'}
+                    onChange={() => wizard.change('sord', at)}
+                  >
+                    {item.sOrdNumber.trim() || 'Not added yet'}
+                  </WizardSummaryRow>
+                </Fragment>
               ))}
               <WizardSummaryRow label="Total quantity">
                 {formatAmount(total, 3, 0)}

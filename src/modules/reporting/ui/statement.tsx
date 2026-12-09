@@ -5,7 +5,7 @@ import type { Statement, StatementLine } from '../statements';
 
 /** Accounting style: dollars and cents with thousands separators, and brackets for negatives. */
 export function formatStatementAmount(line: StatementLine): string {
-  if (line.value === null) return 'Unavailable';
+  if (line.value === null) return line.notApplicable ? 'n/a' : 'Unavailable';
   if (line.unit === 'litres') return formatTileQuantity(line.value, 'LITRES');
   if (line.unit === 'kilograms') return formatTileQuantity(line.value, 'KILOGRAMS');
   if (line.unit === 'mixed') return 'Mixed units';

@@ -827,6 +827,13 @@
       "when": 1794582720000,
       "tag": "0133_release_note_draft_without_sord",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1794669120000,
+      "tag": "0134_cancel_waiting_price",
+      "breakpoints": true
     }
   ]
 }

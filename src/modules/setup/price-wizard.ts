@@ -1,4 +1,6 @@
-import { formatUnitPriceText } from '@/design-system/formatters';
+import { formatBusinessDate, formatUnitPriceText } from '@/design-system/formatters';
+import { deriveBusinessDate } from '@/platform/domain/business-time';
+import { RECORDING_FLOOR_DATE } from '@/platform/domain/recording-floor';
 import { checkNewPrice } from '@/modules/forecourt/price-change-state';
 
 import type { ConfigurationSetupOverview, SetupPrice } from './contracts';
@@ -32,8 +34,30 @@ export function waitingPrices(
   productId: string,
 ): readonly SetupPrice[] {
   return (data.prices ?? []).filter(
-    (p) => p.productId === productId && p.state !== 'ACTIVE' && p.state !== 'SUPERSEDED',
+    (p) =>
+      p.productId === productId &&
+      p.state !== 'ACTIVE' &&
+      p.state !== 'SUPERSEDED' &&
+      p.state !== 'CANCELLED',
   );
+}
+
+/** The states a waiting price can be cancelled from: it has not started, and no reading is taken. */
+const CANCELLABLE = ['PENDING_APPROVAL', 'APPROVED', 'PENDING_STATION_ACTIVATION'];
+
+/** Whether this person may cancel a waiting price in this state (owners and managers, who approve). */
+export function canCancelPrice(state: string, caps: { priceApprove: boolean }): boolean {
+  return caps.priceApprove && CANCELLABLE.includes(state);
+}
+
+/** The body that cancels one waiting price. */
+export function cancelPriceBody(input: { tenantId: string; stationId: string; priceId: string }) {
+  return {
+    commandType: 'CancelPriceChange',
+    tenantId: input.tenantId,
+    stationId: input.stationId,
+    priceId: input.priceId,
+  };
 }
 
 /** Checks the typed price; returns the exact value to save, or the sentence to show. */
@@ -53,10 +77,18 @@ export function priceText(value: string | null | undefined, word: UnitWord): str
 type Capabilities = ConfigurationSetupOverview['capabilities'];
 
 /** What happens to the new price once the changes are saved, from what this person may do. */
-export function outcomeSentence(caps: Capabilities, state: string = 'DRAFT'): string {
+export function outcomeSentence(
+  caps: Capabilities,
+  state: string = 'DRAFT',
+  backdated = false,
+): string {
   const { commands } = planPriceAdvance(state, caps);
   const last = commands[commands.length - 1];
-  if (last === 'ActivatePriceChange') return 'It is used for sales as soon as you save.';
+  if (last === 'ActivatePriceChange') {
+    return backdated
+      ? 'It is used for the days from the start date on, once you save. Days already recorded at another price are not changed.'
+      : 'It is used for sales as soon as you save.';
+  }
   if (last === 'PreparePriceActivation') {
     return 'It is approved and ready. Someone with the right to start prices starts it.';
   }
@@ -85,6 +117,8 @@ export function planPriceChange(input: {
   price: string;
   capabilities: Capabilities;
   now?: Date;
+  /** The station day (YYYY-MM-DD) the price starts on. Without it the price starts now. */
+  startsOn?: string | null;
 }): StagedChange[] {
   const base = { tenantId: input.tenantId, stationId: input.stationId };
   const draftId = nextId();
@@ -100,6 +134,7 @@ export function planPriceChange(input: {
         unitPrice: input.price,
         currency: 'USD',
         effectiveFrom: (input.now ?? new Date()).toISOString(),
+        ...(input.startsOn ? { startsOn: input.startsOn } : {}),
       },
       standIn,
     },
@@ -141,4 +176,69 @@ export function advanceBody(input: {
       expectedVersion: input.price.version,
     },
   };
+}
+
+const isRealDay = (day: string): boolean => {
+  const at = new Date(`${day}T00:00:00Z`);
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+    !Number.isNaN(at.getTime()) &&
+    at.toISOString().slice(0, 10) === day
+  );
+};
+
+export const START_DAY_TOO_EARLY =
+  'A price cannot start before 01 Jan 2026. Pick 01 Jan 2026 or a later day.';
+export const START_DAY_IN_FUTURE =
+  'A price cannot start on a day that has not happened yet. Pick today or an earlier day.';
+
+/** What is wrong with the chosen start day, or null. An empty day means "from approval". */
+export function startDayProblem(day: string, today: string | null): string | null {
+  if (!day) return null;
+  if (!isRealDay(day)) {
+    return 'Pick a real date.';
+  }
+  if (day < RECORDING_FLOOR_DATE) return START_DAY_TOO_EARLY;
+  if (today && day > today) return START_DAY_IN_FUTURE;
+  return null;
+}
+
+/** True when a chosen start day is before today, so the price is backdated. */
+export const isBackdated = (day: string | null | undefined, today: string | null): boolean =>
+  Boolean(day && today && day < today);
+
+/** The same price already starting on the same station day (waiting or in use), as a sentence. */
+export function samePriceSameDay(
+  data: ConfigurationSetupOverview,
+  productId: string,
+  value: string,
+  day: string,
+): string | null {
+  if (!day || !data.stationTimezone) return null;
+  const clash = (data.prices ?? []).find(
+    (p) =>
+      p.productId === productId &&
+      p.state !== 'CANCELLED' &&
+      Number(p.unitPrice) === Number(value) &&
+      deriveBusinessDate(p.effectiveFrom, data.stationTimezone as string) === day,
+  );
+  return clash
+    ? `This fuel already has the same price starting on ${formatBusinessDate(day)}. Pick a different price or a different date.`
+    : null;
+}
+
+export const PRICE_JUMP_FACTOR = 10;
+
+/** True when the new price is more than 10 times the one in use: probably a slipped decimal point. */
+export function isPriceJump(value: string, current: string | null): boolean {
+  if (!current) return false;
+  const now = Number(current);
+  return now > 0 && Number(value) > now * PRICE_JUMP_FACTOR;
+}
+
+/** True when the new price is less than a tenth of the one in use: probably a slipped decimal point. */
+export function isPriceDrop(value: string, current: string | null): boolean {
+  if (!current) return false;
+  const now = Number(current);
+  return now > 0 && Number(value) < now / PRICE_JUMP_FACTOR;
 }

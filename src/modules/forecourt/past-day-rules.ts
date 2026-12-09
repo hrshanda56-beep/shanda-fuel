@@ -4,8 +4,8 @@
  * result does not depend on the machine's clock or time zone.
  */
 
-/** How far back anyone may record a day. */
-export const PAST_DAY_WINDOW_DAYS = 90;
+import { earliestRecordableDay, RECORDING_FLOOR_DATE } from '../../platform/domain/recording-floor';
+
 /** How far back a supervisor may record a day without owner-level permission. */
 export const PAST_DAY_SUPERVISOR_DAYS = 7;
 
@@ -13,7 +13,7 @@ export type PastDayRefusal =
   | { code: 'BAD_DATE'; message: string }
   | { code: 'NOT_IN_THE_PAST'; message: string }
   | { code: 'BEFORE_GO_LIVE'; message: string }
-  | { code: 'TOO_FAR_BACK'; message: string }
+  | { code: 'BEFORE_FLOOR'; message: string }
   | { code: 'NEEDS_OWNER'; message: string }
   | { code: 'ALREADY_EXISTS'; message: string };
 
@@ -71,6 +71,12 @@ export function refusePastDay(input: {
       message: 'Only days before today can be recorded this way. Use Daily Operations for today.',
     };
   }
+  if (input.date < RECORDING_FLOOR_DATE) {
+    return {
+      code: 'BEFORE_FLOOR',
+      message: 'Days before 01 Jan 2026 cannot be recorded. Choose 01 Jan 2026 or a later day.',
+    };
+  }
   if (input.goLiveDate) {
     const sinceGoLive = daysBetween(input.goLiveDate, input.date);
     if (sinceGoLive === null || sinceGoLive < 0) {
@@ -79,12 +85,6 @@ export function refusePastDay(input: {
         message: `This station starts recording on ${input.goLiveDate}. Choose that day or a later one.`,
       };
     }
-  }
-  if (ago > PAST_DAY_WINDOW_DAYS) {
-    return {
-      code: 'TOO_FAR_BACK',
-      message: `Days more than ${PAST_DAY_WINDOW_DAYS} days ago cannot be recorded.`,
-    };
   }
   if (ago > PAST_DAY_SUPERVISOR_DAYS && !input.canGoBeyondSupervisorWindow) {
     return {
@@ -101,18 +101,20 @@ export function refusePastDay(input: {
   return null;
 }
 
-/** The dates that are missing between go-live (or the window start) and yesterday, oldest first. */
+/** The dates that are missing between the oldest recordable day and yesterday, oldest first. */
 export function missingPastDays(input: {
   today: string;
   goLiveDate: string | null;
   existingDates: ReadonlySet<string>;
   canGoBeyondSupervisorWindow: boolean;
 }): string[] {
-  const reach = input.canGoBeyondSupervisorWindow ? PAST_DAY_WINDOW_DAYS : PAST_DAY_SUPERVISOR_DAYS;
+  const oldest = earliestRecordableDay(input.goLiveDate);
+  const reachStart = input.canGoBeyondSupervisorWindow
+    ? oldest
+    : addDays(input.today, -PAST_DAY_SUPERVISOR_DAYS);
+  const from = reachStart > oldest ? reachStart : oldest;
   const out: string[] = [];
-  for (let ago = reach; ago >= 1; ago -= 1) {
-    const date = addDays(input.today, -ago);
-    if (input.goLiveDate && date < input.goLiveDate) continue;
+  for (let date = from; date < input.today; date = addDays(date, 1)) {
     if (!input.existingDates.has(date)) out.push(date);
   }
   return out;

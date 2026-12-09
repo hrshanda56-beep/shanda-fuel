@@ -1,5 +1,6 @@
 import { stationLocalToInstant } from '../../../platform/domain/business-time';
 import { shiftOpensAt } from '../shift-schedule';
+import { NOT_STARTED, shiftHeading, shiftStatusWords, templateTimes } from '../shift-names';
 
 export type StepOverview = Readonly<{
   currentBusinessDate: string;
@@ -14,6 +15,8 @@ export type StepOverview = Readonly<{
       version: number;
       /** The scheduled shift this one was opened from, when it came from one. */
       shiftTemplateId?: string | null;
+      /** That shift's own name (for example Night shift). */
+      shiftTemplateName?: string | null;
     }>
   >;
   /** The station's scheduled shifts (for example Day and Night). */
@@ -25,10 +28,14 @@ export type StepOverview = Readonly<{
       id: string;
       shiftId: string | null;
       state: string;
+      /** Whether the opening readings are stored. Absent means unknown, treated as stored. */
+      hasReadings?: boolean;
       /** Whether this person may approve it; the server applies the same rule as the approve command. */
       youMayApprove?: boolean;
     }>
   >;
+  /** What this person may see or do beyond the shift itself. Absent means no. */
+  visibility?: Readonly<{ stationSetup?: boolean }>;
   actions: Readonly<
     Record<
       'OpenBusinessDay' | 'CloseBusinessDay' | 'StartShift' | 'CloseMeters' | 'CompleteShift',
@@ -104,12 +111,21 @@ function timeRange(start: string, end: string, timeZone: string): string {
 }
 
 /** Shifts always come from the station's schedule; the person is never asked for a time or length. */
-const NO_SCHEDULE: NextStep = {
-  stage: 0,
-  title: 'No shift schedule',
-  detail: 'Ask a manager to set up the station’s shifts.',
-  action: null,
-};
+function noSchedule(overview: StepOverview, context: StepContext): NextStep {
+  return {
+    stage: 0,
+    title: 'No shift schedule',
+    detail: 'Ask a manager to set up the station’s shifts.',
+    // Only someone who may change the station's settings is sent there.
+    action: overview.visibility?.stationSetup
+      ? {
+          kind: 'link',
+          label: 'Set up shifts',
+          href: `/settings?${new URLSearchParams({ tab: 'stations', setup: context.stationId }).toString()}`,
+        }
+      : null,
+  };
+}
 
 const WAITING = new Set(['SUBMITTED', 'PENDING_APPROVAL']);
 
@@ -118,7 +134,7 @@ const CLOSE_SHIFT_CONFIRM =
   'Close this shift? The pump readings you entered become the official meter records for the shift, and the shift is finished. This cannot be undone from here.';
 
 /**
- * "Close Shift": close the meters, then complete the shift. Closing the meters raises the shift's
+ * "Close shift": close the meters, then complete the shift. Closing the meters raises the shift's
  * version by one, so the second command expects that.
  */
 function closeShiftAction(
@@ -127,7 +143,7 @@ function closeShiftAction(
 ): Extract<StepAction, { kind: 'command' }> {
   return {
     kind: 'command',
-    label: 'Close Shift',
+    label: 'Close shift',
     commandType: 'CompleteShift',
     values: { ...shiftValues(shift), expectedVersion: shift.version + 1 },
     subjectId: shift.id,
@@ -192,7 +208,7 @@ function shiftName(name: string): string {
   return /\bshift$/i.test(trimmed) ? trimmed : `${trimmed} shift`;
 }
 
-/** The button and heading wording: "Open Night Shift". */
+/** The button and heading wording: "Open night shift". */
 function openShiftLabel(name: string): string {
   const words = shiftName(name).replace(/\b\w/g, (letter) => letter.toUpperCase());
   return `Open ${words}`;
@@ -236,7 +252,7 @@ function dueShift(overview: StepOverview, dayDate: string, now: Date): DueShift 
   return open[open.length - 1] ?? candidates[0] ?? null;
 }
 
-function openShiftAction(
+export function openShiftAction(
   base: Record<string, string>,
   businessDayId: string,
   due: DueShift,
@@ -322,7 +338,7 @@ export function nextStep(
         action: first.action,
       };
     }
-    if (first && !first.due) return NO_SCHEDULE;
+    if (first && !first.due) return noSchedule(overview, context);
     if (actions.OpenBusinessDay.canExecute) {
       // Able to open the day but not to start a shift: open it so whoever starts the shift can.
       const businessDayId = day?.id ?? newId();
@@ -441,6 +457,19 @@ export function nextStep(
   if (open) {
     const range = timeRange(open.plannedStartAt, open.plannedEndAt, timezone);
     const reconciliation = reconciliationOf(open.id);
+    if (reconciliation?.state === 'DRAFT' && reconciliation.hasReadings === false) {
+      // The shift is open, but its opening readings are not stored yet: that is still step one.
+      return {
+        stage: 0,
+        title: 'Enter the opening readings',
+        detail: 'What each pump meter shows now.',
+        action: {
+          kind: 'link',
+          label: 'Continue',
+          href: dayParams(open.id, reconciliation.id),
+        },
+      };
+    }
     if (!reconciliation || reconciliation.state === 'DRAFT') {
       return {
         stage: 1,
@@ -475,7 +504,7 @@ export function nextStep(
         detail,
         action: {
           kind: 'command',
-          label: 'Close Shift',
+          label: 'Close shift',
           commandType: 'CloseMeters',
           values: shiftValues(open),
           subjectId: open.id,
@@ -499,7 +528,7 @@ export function nextStep(
       detail: 'One more step finishes it.',
       action: {
         kind: 'command',
-        label: 'Close Shift',
+        label: 'Close shift',
         commandType: 'CompleteShift',
         values: shiftValues(meterClosed),
         subjectId: meterClosed.id,
@@ -597,7 +626,7 @@ export function nextStep(
           action: due.openNow ? openShiftAction(base, day.id, due, newId) : null,
         };
       }
-      return NO_SCHEDULE;
+      return noSchedule(overview, context);
     }
     return {
       stage: 0,
@@ -682,7 +711,7 @@ export function trailActions(
         ? closeShiftAction(open, shiftValues)
         : {
             kind: 'command',
-            label: 'Close Shift',
+            label: 'Close shift',
             commandType: 'CloseMeters',
             values: shiftValues(open),
             subjectId: open.id,
@@ -695,7 +724,7 @@ export function trailActions(
   if (meterClosed && actions.CompleteShift.canExecute) {
     none[2] = {
       kind: 'command',
-      label: 'Close Shift',
+      label: 'Close shift',
       commandType: 'CompleteShift',
       values: shiftValues(meterClosed),
       subjectId: meterClosed.id,
@@ -718,4 +747,139 @@ export function trailActions(
     };
   }
   return none;
+}
+
+/** One line of "Shifts on this day": a shift that has been opened, or one still to be opened. */
+export type DayShiftRow = Readonly<{
+  key: string;
+  /** `Night shift · 18:00 – 06:00`. */
+  heading: string;
+  /** Where it stands, in plain words. */
+  status: string;
+  /** An opened shift opens its own screen. */
+  link: Readonly<{ label: string; href: string }> | null;
+  /** A shift not yet opened can be opened here, at any time of the day. */
+  action: Extract<StepAction, { kind: 'command' }> | null;
+  /** The button's words for a shift not yet started: `Start the Night shift`. */
+  startLabel: string | null;
+  /** True when another shift has to be closed first: the button is shown but cannot be pressed. */
+  blocked: boolean;
+  /** Why there is no button, or why it cannot be pressed. */
+  note: string | null;
+}>;
+
+/** A shift that is finished, or was never run, does not hold up the next one. */
+const DOES_NOT_BLOCK = ['COMPLETED', 'CANCELLED_BEFORE_START', 'NOT_OPERATED'];
+
+/**
+ * Every shift of the day as one clickable line, so a day with the numbers of only one shift always
+ * shows the other, with a button to add it. An opened shift links to its screen. A shift not yet
+ * opened has an Open button whatever the time: the server refuses a shift that is too early or that
+ * overlaps another shift, and says which. While a shift is still open the button stays, with a note.
+ */
+export function dayShiftRows(
+  overview: StepOverview,
+  context: StepContext,
+  newId: () => string,
+): DayShiftRow[] {
+  const day = overview.selectedBusinessDay;
+  if (!day || day.state === 'NOT_STARTED') return [];
+  const base = { tenantId: context.tenantId, stationId: context.stationId };
+  const timezone = overview.station.timezone;
+  const templates = overview.shiftTemplates ?? [];
+  const opened = [...overview.shifts]
+    .filter((shift) => shift.state !== 'CANCELLED_BEFORE_START')
+    .sort((a, b) => a.plannedStartAt.localeCompare(b.plannedStartAt));
+  const rows: DayShiftRow[] = opened.map((shift) => {
+    const fromStation = templates.find((item) => item.id === shift.shiftTemplateId)?.name;
+    return {
+      key: shift.id,
+      heading: shiftHeading(
+        shift.shiftTemplateName ?? fromStation,
+        timeRange(shift.plannedStartAt, shift.plannedEndAt, timezone),
+      ),
+      status: shiftStatusWords(shift.state),
+      link: {
+        label: 'Open',
+        href: `/operations/daily?${new URLSearchParams({ ...base, businessDayId: day.id, shiftId: shift.id }).toString()}`,
+      },
+      action: null,
+      startLabel: null,
+      blocked: false,
+      note: null,
+    };
+  });
+
+  const used = new Set(opened.map((shift) => shift.shiftTemplateId).filter(Boolean));
+  const waiting = templates
+    .filter((template) => !used.has(template.id))
+    .sort((a, b) => (a.startTime ?? '99:99').localeCompare(b.startTime ?? '99:99'));
+  // The server refuses a shift whose time overlaps a shift that is not yet closed (the rule in
+  // StartShift, app.shift_schedule_conflict). The same planned times are compared here, so the button
+  // is disabled, with the reason, only when another shift of this day really is in the way.
+  for (const template of waiting) {
+    const times = templateTimes(template.startTime, template.durationMinutes);
+    const heading = shiftHeading(template.name, times);
+    const row = (
+      action: DayShiftRow['action'],
+      note: string | null,
+      blocked = false,
+    ): DayShiftRow => ({
+      key: template.id,
+      heading,
+      status: NOT_STARTED,
+      link: null,
+      action,
+      startLabel: action ? `Start the ${shiftName(template.name)}` : null,
+      blocked,
+      note,
+    });
+    if (day.state !== 'OPEN') {
+      rows.push(row(null, 'The day is closed, so no more shifts can be added to it.'));
+    } else if (!overview.actions.StartShift.canExecute) {
+      rows.push(row(null, 'A supervisor can open this shift.'));
+    } else if (!template.startTime) {
+      rows.push(row(null, 'This shift has no start time. Set one in Settings, then open it.'));
+    } else {
+      const startsAt = stationLocalToInstant(
+        `${day.date}T${template.startTime.slice(0, 5)}`,
+        timezone,
+      );
+      if (!startsAt) {
+        rows.push(row(null, 'This shift’s start time could not be worked out.'));
+        continue;
+      }
+      const endsAt = new Date(startsAt.getTime() + template.durationMinutes * 60_000);
+      const inTheWay = opened.find(
+        (shift) =>
+          !DOES_NOT_BLOCK.includes(shift.state) &&
+          new Date(shift.plannedStartAt).getTime() < endsAt.getTime() &&
+          startsAt.getTime() < new Date(shift.plannedEndAt).getTime(),
+      );
+      const inTheWayName =
+        inTheWay?.shiftTemplateName ??
+        templates.find((item) => item.id === inTheWay?.shiftTemplateId)?.name;
+      rows.push(
+        row(
+          openShiftAction(
+            base,
+            day.id,
+            {
+              id: template.id,
+              name: template.name,
+              startTime: template.startTime.slice(0, 5),
+              startsAt,
+              openNow: true,
+            },
+            newId,
+          ),
+          inTheWay
+            ? `Close the ${inTheWayName?.trim() ? shiftName(inTheWayName) : 'open shift'} first, then start the ${shiftName(template.name)}.`
+            : null,
+          Boolean(inTheWay),
+        ),
+      );
+    }
+  }
+  return rows;
 }

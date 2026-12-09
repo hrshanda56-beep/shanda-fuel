@@ -16,7 +16,7 @@ import type { TableReportDefinition, TableReportRow } from './definitions';
 
 export const STATION_DAILY_REPORT: TableReportDefinition = {
   slug: 'station-daily-report',
-  title: 'Station Daily Report',
+  title: 'Station daily report',
   description:
     'One line per station per day: diesel and petrol quantities (each in its own unit), sales, cost and gross profit, then expenses, fixed costs and operating profit.',
   category: 'sales',

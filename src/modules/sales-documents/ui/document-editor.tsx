@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, ErrorState, Field, NumericInput } from '@/design-system/primitives';
 import {
   WizardActions,
@@ -12,8 +12,9 @@ import {
 } from '@/design-system/wizard';
 import { OTHER_VALUE, Select, SelectWithOther } from '@/design-system/forms';
 import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
-import { MAX_DOCUMENT_LINES } from '../contracts';
-import { computeDocumentTotals } from '../domain';
+import { MAX_DOCUMENT_LINES, MAX_QUANTITY, MAX_UNIT_PRICE } from '../contracts';
+import { EMAIL_MESSAGE, EXPIRY_MESSAGE, isValidEmail } from '../field-rules';
+import { TOTAL_TOO_LARGE, computeDocumentTotals } from '../domain';
 import { DOC_LABELS, addDays, formatAmount, friendlyDate } from '../format';
 import { lineAmount } from '../line-amount';
 import {
@@ -28,6 +29,7 @@ import type {
   SalesDocumentDetail,
   SalesDocumentFuelOption,
   SalesDocumentProfileView,
+  SalesDocumentRecipient,
 } from '../queries';
 import { PrintPreview } from './print-preview';
 import styles from './sales-documents.module.css';
@@ -62,6 +64,30 @@ const blankLine = (taxRate: string): Line => ({
 
 const amountOk = (value: string) => /^\d+(\.\d+)?$/.test(value.trim());
 
+/** The mistakes in one item, keyed by the id of the box that holds each. */
+function itemProblems(line: Line): Record<string, string> {
+  const found: Record<string, string> = {};
+  if (!line.description.trim()) found[`sd-desc-${line.key}`] = 'Describe this item.';
+  if (!amountOk(line.quantity) || Number(line.quantity) <= 0) {
+    found[`sd-qty-${line.key}`] = 'Enter a quantity above zero.';
+  } else if (
+    Number(line.quantity) > MAX_QUANTITY ||
+    !/^\d+(\.\d{1,3})?$/.test(line.quantity.trim())
+  ) {
+    found[`sd-qty-${line.key}`] = 'Enter a quantity of 10,000,000 or less, with up to 3 decimals.';
+  }
+  if (!amountOk(line.unitPrice)) found[`sd-price-${line.key}`] = 'Enter the price each.';
+  else if (
+    Number(line.unitPrice) > MAX_UNIT_PRICE ||
+    !/^\d+(\.\d{1,4})?$/.test(line.unitPrice.trim())
+  ) {
+    found[`sd-price-${line.key}`] = 'Enter a price of 1,000,000 or less, with up to 4 decimals.';
+  }
+  return found;
+}
+
+/** Fields that re-check themselves on every edit instead of just clearing. */
+const LIVE_CHECKED = new Set(['sd-email', 'sd-date', 'sd-valid']);
 export function DocumentEditor({
   tenantId,
   legalEntityId,
@@ -70,6 +96,7 @@ export function DocumentEditor({
   profile,
   customers,
   fuels,
+  recipients = [],
   stationId,
   onSaved,
   onCancel,
@@ -81,6 +108,7 @@ export function DocumentEditor({
   profile: SalesDocumentProfileView;
   customers: { customerId: string; name: string }[];
   fuels: SalesDocumentFuelOption[];
+  recipients?: SalesDocumentRecipient[];
   stationId: string | null;
   onSaved: (documentId: string) => void;
   onCancel: () => void;
@@ -160,6 +188,17 @@ export function DocumentEditor({
   const wizard = useWizard<Step>({ start: startStep, sequence, onCancel });
   const { step, index: itemIndex, errors, problem, setErrors, setProblem, setFocusId } = wizard;
 
+  // A "not saved" message belongs to the screen it was shown for: leaving the screen clears it,
+  // and while it shows it is brought into view.
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const { setError: setCommandError } = command;
+  useEffect(() => {
+    setCommandError(null);
+  }, [step, itemIndex, setCommandError]);
+  useEffect(() => {
+    if (command.error) bannerRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [command.error]);
+
   const effLines = useMemo(
     () =>
       lines.map((line) => ({
@@ -172,19 +211,25 @@ export function DocumentEditor({
 
   const fuelChoices = useMemo(() => buildFuelChoices(fuels, stationId), [fuels, stationId]);
 
-  const totals = useMemo(() => {
+  const { totals, totalTooLarge } = useMemo(() => {
     try {
       const ready = effLines.filter((line) => line.quantity && line.unitPrice);
-      return computeDocumentTotals(
-        ready.map((line) => ({
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          discountAmount: line.discountAmount,
-          taxRate: line.taxRate,
-        })),
-      );
-    } catch {
-      return null;
+      return {
+        totals: computeDocumentTotals(
+          ready.map((line) => ({
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            discountAmount: line.discountAmount,
+            taxRate: line.taxRate,
+          })),
+        ),
+        totalTooLarge: false,
+      };
+    } catch (error) {
+      return {
+        totals: null,
+        totalTooLarge: error instanceof Error && error.message === TOTAL_TOO_LARGE,
+      };
     }
   }, [effLines]);
 
@@ -248,6 +293,15 @@ export function DocumentEditor({
     if (typed) setFocusId(`sd-unit-${line.key}-other`);
   }
 
+  /** A name typed or picked that matches an earlier document fills the empty boxes from it. */
+  function fillFromEarlier(typed: string) {
+    const earlier = recipients.find((recipient) => recipient.name === typed);
+    if (!earlier) return;
+    if (!email.trim() && earlier.email) setEmail(earlier.email);
+    if (!address.trim() && earlier.address) setAddress(earlier.address);
+    if (!taxNumber.trim() && earlier.taxNumber) setTaxNumber(earlier.taxNumber);
+  }
+
   function pickCustomer(id: string) {
     setCustomerId(id);
     const chosen = customers.find((customer) => customer.customerId === id);
@@ -255,6 +309,17 @@ export function DocumentEditor({
   }
 
   const { go: navigate, change } = wizard;
+
+  /** Shows or clears one field's message right away, so the screen never fails silently. */
+  function showFieldError(id: string, message: string) {
+    setErrors((current) => {
+      if (message) return { ...current, [id]: message };
+      const { [id]: _gone, ...rest } = current;
+      return rest;
+    });
+  }
+  const expiryProblem = (valid: string, issued: string) =>
+    docType === 'QUOTATION' && valid && issued && valid < issued ? EXPIRY_MESSAGE : '';
 
   /** Check one question; returns the first field that needs attention. */
   function check(which: Step): Record<string, string> {
@@ -265,16 +330,18 @@ export function DocumentEditor({
     if (which === 'details' && !name.trim()) {
       found['sd-name'] = `Who is this ${label} for? Add a name.`;
     }
-    const checkItem = (line: Line) => {
-      if (!line.description.trim()) found[`sd-desc-${line.key}`] = 'Describe this item.';
-      if (!amountOk(line.quantity) || Number(line.quantity) <= 0) {
-        found[`sd-qty-${line.key}`] = 'Enter a quantity above zero.';
-      }
-      if (!amountOk(line.unitPrice)) found[`sd-price-${line.key}`] = 'Enter the price each.';
-    };
+    if (which === 'details' && !isValidEmail(email)) found['sd-email'] = EMAIL_MESSAGE;
     if (which === 'item') {
       const line = lines[itemIndex];
-      if (line) checkItem(line);
+      if (line) Object.assign(found, itemProblems(line));
+    }
+    if (which === 'dates') {
+      if (docType === 'QUOTATION' && validUntil && issueDate && validUntil < issueDate) {
+        found['sd-valid'] = EXPIRY_MESSAGE;
+      }
+      if (docType === 'INVOICE' && dueDate && issueDate && dueDate < issueDate) {
+        found['sd-due'] = "The due date can't be before the document date.";
+      }
     }
     if (which === 'tax' && taxOn && !mixedTax) {
       if (!amountOk(taxRate) || Number(taxRate) > 100) {
@@ -333,17 +400,12 @@ export function DocumentEditor({
   /** Checks every answer and, if all are fine, returns what is saved (and previewed). */
   function draftBody(): Record<string, unknown> | null {
     setProblem(null);
-    const order: Step[] = ['details', 'item', 'tax', 'discount'];
+    const order: Step[] = ['details', 'item', 'tax', 'discount', 'dates'];
     for (const which of order) {
       if (which === 'item') {
         for (let i = 0; i < lines.length; i += 1) {
           const line = lines[i]!;
-          const found: Record<string, string> = {};
-          if (!line.description.trim()) found[`sd-desc-${line.key}`] = 'Describe this item.';
-          if (!amountOk(line.quantity) || Number(line.quantity) <= 0) {
-            found[`sd-qty-${line.key}`] = 'Enter a quantity above zero.';
-          }
-          if (!amountOk(line.unitPrice)) found[`sd-price-${line.key}`] = 'Enter the price each.';
+          const found = itemProblems(line);
           if (Object.keys(found).length > 0) {
             wizard.show('item', i);
             setErrors(found);
@@ -364,7 +426,11 @@ export function DocumentEditor({
       }
     }
     if (!totals) {
-      setProblem('Check the numbers on your items. One of them is not valid.');
+      setProblem(
+        totalTooLarge
+          ? TOTAL_TOO_LARGE
+          : 'Check the numbers on your items. One of them is not valid.',
+      );
       return null;
     }
     return {
@@ -430,6 +496,18 @@ export function DocumentEditor({
 
   return (
     <form
+      onChange={(event) => {
+        // A mistake goes away as soon as the box it belongs to is edited.
+        const changed = event.target as HTMLElement;
+        if (changed.id && errors[changed.id] && !LIVE_CHECKED.has(changed.id)) {
+          setErrors((current) => {
+            const { [changed.id]: _gone, ...rest } = current;
+            return rest;
+          });
+        }
+        if (problem) setProblem(null);
+        if (command.error) command.setError(null);
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         if (step === 'review') save();
@@ -493,16 +571,39 @@ export function DocumentEditor({
                 id="sd-name"
                 value={name}
                 maxLength={200}
-                onChange={(e) => setName(e.target.value)}
+                list="sd-name-suggestions"
+                autoComplete="off"
+                onChange={(e) => {
+                  setName(e.target.value);
+                  fillFromEarlier(e.target.value);
+                }}
               />
             </Field>
-            <Field id="sd-email" label="Email" optional hint="Needed only to email it from here.">
+            <datalist id="sd-name-suggestions">
+              {recipients.map((recipient) => (
+                <option key={recipient.name} value={recipient.name} />
+              ))}
+            </datalist>
+            <Field
+              id="sd-email"
+              label="Email"
+              optional
+              hint="Needed only to email it from here."
+              error={errors['sd-email']}
+            >
               <input
                 id="sd-email"
                 type="email"
                 value={email}
                 maxLength={200}
-                onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={errors['sd-email'] ? true : undefined}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errors['sd-email']) {
+                    showFieldError('sd-email', isValidEmail(e.target.value) ? '' : EMAIL_MESSAGE);
+                  }
+                }}
+                onBlur={() => showFieldError('sd-email', isValidEmail(email) ? '' : EMAIL_MESSAGE)}
               />
             </Field>
             <Field id="sd-address" label="Address" optional>
@@ -603,11 +704,12 @@ export function DocumentEditor({
               value={item.unitPrice}
               onChange={(e) => patch(item.key, { unitPrice: e.target.value })}
             />
-            {lineAmount(item.quantity, item.unitPrice) ? (
-              <p className={styles.muted} aria-live="polite">
-                This item: {formatMoney(lineAmount(item.quantity, item.unitPrice), currency)}
-              </p>
-            ) : null}
+            <p className={styles.muted} aria-live="polite">
+              This item:{' '}
+              {lineAmount(item.quantity, item.unitPrice)
+                ? formatMoney(lineAmount(item.quantity, item.unitPrice), currency)
+                : '—'}
+            </p>
             {nav()}
           </div>
         ) : null}
@@ -622,10 +724,12 @@ export function DocumentEditor({
                     <strong>{line.description || `Item ${index + 1}`}</strong>
                     <small className={styles.muted}>
                       {' '}
-                      {line.quantity} {line.unitLabel} x {line.unitPrice || '?'}
+                      {amountOk(line.quantity) ? formatAmount(line.quantity, 3, 0) : line.quantity}
+                      {line.unitLabel ? ` ${line.unitLabel}` : ''} ×{' '}
+                      {amountOk(line.unitPrice) ? formatAmount(line.unitPrice, 4, 2) : '?'}
                       {lineAmount(line.quantity, line.unitPrice)
                         ? ` = ${formatMoney(lineAmount(line.quantity, line.unitPrice), currency)}`
-                        : ''}
+                        : ' = —'}
                     </small>
                   </span>
                   <span className={styles.actions}>
@@ -761,20 +865,32 @@ export function DocumentEditor({
                 id="sd-date"
                 type="date"
                 value={issueDate}
-                onChange={(e) => setIssueDate(e.target.value)}
+                onChange={(e) => {
+                  setIssueDate(e.target.value);
+                  if (docType === 'QUOTATION') {
+                    showFieldError('sd-valid', expiryProblem(validUntil, e.target.value));
+                  }
+                }}
               />
             </Field>
             {docType === 'QUOTATION' ? (
-              <Field id="sd-valid" label="Valid until" optional>
+              <Field id="sd-valid" label="Valid until" optional error={errors['sd-valid']}>
                 <input
                   id="sd-valid"
                   type="date"
                   value={validUntil}
-                  onChange={(e) => setValidUntil(e.target.value)}
+                  aria-invalid={errors['sd-valid'] ? true : undefined}
+                  onChange={(e) => {
+                    setValidUntil(e.target.value);
+                    if (errors['sd-valid']) {
+                      showFieldError('sd-valid', expiryProblem(e.target.value, issueDate));
+                    }
+                  }}
+                  onBlur={() => showFieldError('sd-valid', expiryProblem(validUntil, issueDate))}
                 />
               </Field>
             ) : (
-              <Field id="sd-due" label="Payment due" optional>
+              <Field id="sd-due" label="Payment due" optional error={errors['sd-due']}>
                 <input
                   id="sd-due"
                   type="date"
@@ -835,7 +951,7 @@ export function DocumentEditor({
                       <span>
                         {lineAmount(line.quantity, line.unitPrice)
                           ? `${formatMoney(lineAmount(line.quantity, line.unitPrice), currency)}`
-                          : '-'}
+                          : '—'}
                       </span>
                     </span>
                   ))}
@@ -917,7 +1033,9 @@ export function DocumentEditor({
                 </>
               ) : (
                 <p className={styles.muted}>
-                  Check the numbers: a discount or percentage is not valid.
+                  {totalTooLarge
+                    ? TOTAL_TOO_LARGE
+                    : 'Check the numbers: a discount or percentage is not valid.'}
                 </p>
               )}
             </div>
@@ -928,10 +1046,12 @@ export function DocumentEditor({
       </WizardCard>
 
       {problem || command.error ? (
-        <ErrorState
-          title={command.error ? 'This was not saved' : 'Please check'}
-          message={command.error ?? problem ?? ''}
-        />
+        <div ref={bannerRef}>
+          <ErrorState
+            title={command.error ? 'This was not saved' : 'Please check'}
+            message={command.error ?? problem ?? ''}
+          />
+        </div>
       ) : null}
       {command.stepUp}
     </form>

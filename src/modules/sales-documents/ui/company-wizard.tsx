@@ -10,6 +10,14 @@ import {
   WizardSummaryRow,
   useWizard,
 } from '@/design-system/wizard';
+import {
+  DAYS_MESSAGE,
+  EMAIL_MESSAGE,
+  PHONE_MESSAGE,
+  isValidDays,
+  isValidEmail,
+  isValidPhone,
+} from '../field-rules';
 import { checkCompanyName, checkCompanyNumbers, checkCompanyTax } from '../company-checks';
 import { LOGO_ACCEPT, isLogoFileType, makeLogoCopies } from '../logo-image';
 import styles from './sales-documents.module.css';
@@ -70,6 +78,17 @@ export function CompanyWizard({
   const { step, errors } = wizard;
   const set = (patch: Partial<CompanyValue>) => setForm((current) => ({ ...current, ...patch }));
 
+  /** Shows or clears one field's message at once: on leaving the box, and while fixing it. */
+  const setFieldError = (id: string, message: string) =>
+    wizard.setErrors((current) => {
+      if (message) return { ...current, [id]: message };
+      const { [id]: _gone, ...rest } = current;
+      return rest;
+    });
+  const phoneProblem = (v: string) => (isValidPhone(v) ? '' : PHONE_MESSAGE);
+  const emailProblem = (v: string) => (isValidEmail(v) ? '' : EMAIL_MESSAGE);
+  const daysProblem = (v: string) => (isValidDays(v) ? '' : DAYS_MESSAGE);
+
   /** Keeps two small copies of the picture: a JPEG for printing and a transparent PNG for the loading screen. */
   async function pickLogo(file: File | undefined) {
     setLogoError(null);
@@ -92,7 +111,11 @@ export function CompanyWizard({
 
   function next() {
     if (step === 'name') {
-      return wizard.advance(checkCompanyName(form.displayName, form.email), 'look', 'review');
+      return wizard.advance(
+        checkCompanyName(form.displayName, form.email, form.phone),
+        'look',
+        'review',
+      );
     }
     if (step === 'look') return wizard.advance({}, 'tax', 'review');
     if (step === 'tax') {
@@ -166,13 +189,17 @@ export function CompanyWizard({
               onChange={(e) => set({ address: e.target.value })}
             />
           </Field>
-          <Field id="sd-c-phone" label="Phone" optional>
+          <Field id="sd-c-phone" label="Phone" error={errors['sd-c-phone']} optional>
             <input
               id="sd-c-phone"
               type="tel"
               value={form.phone}
               maxLength={60}
-              onChange={(e) => set({ phone: e.target.value })}
+              onChange={(e) => {
+                set({ phone: e.target.value });
+                if (errors['sd-c-phone']) setFieldError('sd-c-phone', phoneProblem(e.target.value));
+              }}
+              onBlur={() => setFieldError('sd-c-phone', phoneProblem(form.phone))}
             />
           </Field>
           <Field id="sd-c-email" label="Email" error={errors['sd-c-email']} optional>
@@ -181,7 +208,11 @@ export function CompanyWizard({
               type="email"
               value={form.email}
               maxLength={200}
-              onChange={(e) => set({ email: e.target.value })}
+              onChange={(e) => {
+                set({ email: e.target.value });
+                if (errors['sd-c-email']) setFieldError('sd-c-email', emailProblem(e.target.value));
+              }}
+              onBlur={() => setFieldError('sd-c-email', emailProblem(form.email))}
             />
           </Field>
           <WizardActions wizard={wizard} onContinue={next} />
@@ -393,7 +424,11 @@ export function CompanyWizard({
             unit="days"
             error={errors['sd-c-valid']}
             value={form.validDays}
-            onChange={(e) => set({ validDays: e.target.value.replace(/\D/g, '') })}
+            onChange={(e) => {
+              set({ validDays: e.target.value });
+              if (errors['sd-c-valid']) setFieldError('sd-c-valid', daysProblem(e.target.value));
+            }}
+            onBlur={() => setFieldError('sd-c-valid', daysProblem(form.validDays))}
           />
           <NumericInput
             id="sd-c-due"
@@ -401,7 +436,11 @@ export function CompanyWizard({
             unit="days"
             error={errors['sd-c-due']}
             value={form.dueDays}
-            onChange={(e) => set({ dueDays: e.target.value.replace(/\D/g, '') })}
+            onChange={(e) => {
+              set({ dueDays: e.target.value });
+              if (errors['sd-c-due']) setFieldError('sd-c-due', daysProblem(e.target.value));
+            }}
+            onBlur={() => setFieldError('sd-c-due', daysProblem(form.dueDays))}
           />
           <WizardActions wizard={wizard} onContinue={next} />
         </WizardStep>

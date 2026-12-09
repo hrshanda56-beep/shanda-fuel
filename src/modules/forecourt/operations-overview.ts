@@ -87,7 +87,7 @@ async function applyStationTransactionContext(
 
 function hasPermission(
   context: ForecourtCommandContext,
-  permissionCode: 'reconciliation.view',
+  permissionCode: 'reconciliation.view' | 'station.manage',
 ): boolean {
   try {
     authorize({
@@ -205,6 +205,7 @@ export async function getOperationsOverviewFromRequest(
     return loadOperationsOverview(transaction, context, input, {
       actions,
       canViewReconciliations,
+      canSetUpStation: hasPermission(context, 'station.manage'),
     });
   });
 }
@@ -216,6 +217,7 @@ async function loadOperationsOverview(
   permissions: {
     actions: ControlRoomActions;
     canViewReconciliations: boolean;
+    canSetUpStation: boolean;
   },
 ) {
   const stationRows = await profileDatabaseRead<{
@@ -227,6 +229,7 @@ async function loadOperationsOverview(
     tenantName: string;
     now: Date | string;
     days: BusinessDayRow[];
+    waitingDays?: Array<{ id: string; date: string; waiting: number | string }>;
     shiftTemplates?: Array<{
       id: string;
       name: string;
@@ -246,6 +249,17 @@ async function loadOperationsOverview(
         where tenant_id = s.tenant_id and station_id = s.id
         order by business_date desc limit 30
       ) recent_days), '[]'::json) as days,
+      coalesce((select json_agg(waiting_days) from (
+        select d.id, d.business_date as date, count(*)::int as waiting
+        from app.reconciliations r
+        join app.station_business_days d
+          on d.tenant_id = r.tenant_id and d.station_id = r.station_id and d.id = r.business_day_id
+        where r.tenant_id = s.tenant_id and r.station_id = s.id
+          and r.state in ('SUBMITTED', 'PENDING_APPROVAL')
+        group by d.id, d.business_date
+        order by d.business_date desc
+        limit 60
+      ) waiting_days), '[]'::json) as "waitingDays",
       coalesce((select json_agg(templates) from (
         select t.id, t.name, t.start_time::text as "startTime", t.duration_minutes as "durationMinutes"
         from app.shift_templates t
@@ -298,6 +312,10 @@ async function loadOperationsOverview(
       (latestIsFinished ? null : latest);
   }
 
+  // Days of any age with a reconciliation waiting for review, read with the station above, so a
+  // late-entered day that is older than the recent list can still be found from the Reconciliations
+  // page. Only people who may see reconciliations get it.
+  const waitingDayRows = permissions.canViewReconciliations ? (station.waitingDays ?? []) : [];
   if (!selectedDay) {
     // Before the first day exists the screen still has to offer the station's scheduled shift,
     // never a free-form one, so the templates come back here too (read with the station above).
@@ -327,6 +345,11 @@ async function loadOperationsOverview(
         closedAt: iso(day.closedAt),
         updatedAt: iso(day.updatedAt),
       })),
+      waitingDays: waitingDayRows.map((row) => ({
+        id: row.id,
+        date: String(row.date),
+        waiting: Number(row.waiting),
+      })),
       shifts: [],
       reconciliations: [],
       visibility: {
@@ -348,6 +371,7 @@ async function loadOperationsOverview(
     completedAt: Date | string | null;
     notOperatedReason: string | null;
     shiftTemplateId: string | null;
+    shiftTemplateName: string | null;
     attendantCount: number | string;
   };
   type ReconciliationRow = {
@@ -364,6 +388,7 @@ async function loadOperationsOverview(
     submittedBy: string | null;
     revision: number | string | null;
     revisionState: string | null;
+    hasReadings: boolean;
   };
   const shiftQuery = sql`
     select s.id, s.state, s.business_date as "businessDate",
@@ -371,15 +396,18 @@ async function loadOperationsOverview(
            s.version, s.opened_at as "openedAt", s.meter_closed_at as "meterClosedAt",
            s.completed_at as "completedAt", s.not_operated_reason as "notOperatedReason",
            s.shift_template_id as "shiftTemplateId",
+           st.name as "shiftTemplateName",
            count(distinct ra.attendant_id)::int as "attendantCount"
     from app.shifts s
+    left join app.shift_templates st
+      on st.tenant_id=s.tenant_id and st.station_id=s.station_id and st.id=s.shift_template_id
     left join app.reconciliations r
       on r.tenant_id=s.tenant_id and r.station_id=s.station_id and r.shift_id=s.id
     left join app.reconciliation_attendants ra
       on ra.tenant_id=r.tenant_id and ra.station_id=r.station_id and ra.reconciliation_id=r.id
     where s.tenant_id=${context.tenantId} and s.station_id=${context.stationId}
       and s.business_day_id=${selectedDay.id}
-    group by s.id
+    group by s.id, st.name
     order by s.planned_start_at, s.id
 `;
   const reconciliationQuery = permissions.canViewReconciliations
@@ -389,7 +417,12 @@ async function loadOperationsOverview(
            r.submitted_at as "submittedAt", r.returned_at as "returnedAt",
            r.approved_at as "approvedAt", r.return_reason as "returnReason",
            r.submitted_by as "submittedBy",
-           latest.revision, latest.state as "revisionState"
+           latest.revision, latest.state as "revisionState",
+           exists (
+             select 1 from app.reconciliation_meter_readings m
+             where m.tenant_id=r.tenant_id and m.station_id=r.station_id
+               and m.reconciliation_id=r.id
+           ) as "hasReadings"
     from app.reconciliations r
     left join lateral (
       select revision, state
@@ -491,6 +524,7 @@ async function loadOperationsOverview(
     }),
     visibility: {
       reconciliations: permissions.canViewReconciliations,
+      stationSetup: permissions.canSetUpStation,
     },
     actions: permissions.actions,
     businessDays: days.map((day) => ({
@@ -511,6 +545,11 @@ async function loadOperationsOverview(
       closedAt: iso(selectedDay.closedAt),
       enteredLate: Boolean(selectedDay.enteredLate),
     },
+    waitingDays: waitingDayRows.map((row) => ({
+      id: row.id,
+      date: String(row.date),
+      waiting: Number(row.waiting),
+    })),
     shifts: shifts.map((shift) => ({
       id: shift.id,
       state: shift.state,
@@ -523,6 +562,7 @@ async function loadOperationsOverview(
       completedAt: iso(shift.completedAt),
       notOperatedReason: shift.notOperatedReason,
       shiftTemplateId: shift.shiftTemplateId,
+      shiftTemplateName: shift.shiftTemplateName,
       attendantCount: Number(shift.attendantCount),
     })),
     shiftTemplates,
@@ -533,6 +573,7 @@ async function loadOperationsOverview(
       version: Number(item.version),
       revision: item.revision === null ? null : Number(item.revision),
       revisionState: item.revisionState,
+      hasReadings: item.hasReadings === true,
       createdAt: iso(item.createdAt),
       updatedAt: iso(item.updatedAt),
       submittedAt: iso(item.submittedAt),

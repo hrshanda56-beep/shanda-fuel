@@ -172,7 +172,7 @@ export function SettingsStations({
   /** Opens the guided setup for one station. Left out when the person cannot set stations up. */
   onSetup?: (stationId: string) => void;
 }) {
-  const stations = context.selectedStation ? [context.selectedStation] : (context.stations ?? []);
+  const stations = context.stations ?? [];
   const canEdit = Boolean(canManage && tenantId);
   return (
     <SectionCard
@@ -259,6 +259,7 @@ export function SettingsWorkspace({
   initialTab,
   initialSetupStation,
   initialFocus,
+  returnTo,
 }: {
   view: SettingsView;
   /** A section to open first, e.g. from a link on the readiness list. */
@@ -267,9 +268,13 @@ export function SettingsWorkspace({
   initialSetupStation?: string;
   /** Part of that station's setup to take the person to, e.g. from a blocked shift close. */
   initialFocus?: 'meter-start' | 'prices';
+  /** The day screen this person came from, so they can go straight back to it. */
+  returnTo?: string;
 }) {
   // Station setup lives on the Stations section, so an older link to it lands there.
-  const requested = initialTab === 'setup' ? 'stations' : initialTab;
+  // "reminders" is what the tab is called on screen; its link name is "alerts". Both open it.
+  const requested =
+    initialTab === 'setup' ? 'stations' : initialTab === 'reminders' ? 'alerts' : initialTab;
   const [tab, setTab] = useState<Tab>(
     TABS.some((item) => item.value === requested) ? (requested as Tab) : 'organisation',
   );
@@ -334,7 +339,7 @@ export function SettingsWorkspace({
   const shown = active.value;
   const { selectedStation, legalEntities } = view.context;
   const canSetUp = Boolean(view.access?.canViewReadiness);
-  const stations = selectedStation ? [selectedStation] : (view.context.stations ?? []);
+  const stations = view.context.stations ?? [];
   const setupStation = canSetUp ? stations.find((item) => item.id === setupStationId) : undefined;
 
   // The section lives in the address, so a refresh or a shared link returns to it.
@@ -365,6 +370,13 @@ export function SettingsWorkspace({
 
   return (
     <PageContainer width="wide" className={`settings-page ${styles.page}`}>
+      {returnTo ? (
+        <p>
+          <a className="button button-secondary" href={returnTo}>
+            Back to the day you were on
+          </a>
+        </p>
+      ) : null}
       <div className={styles.layout}>
         <SettingsSectionMenu items={visibleTabs} active={active} onSelect={choose} />
         <nav

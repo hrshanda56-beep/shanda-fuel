@@ -1,9 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 
 import { useToast } from '../../../design-system/feedback-provider';
+import { formatBusinessDate } from '../../../design-system/formatters';
+import { priceFormHref } from '../../setup/price-return';
 import { NumericInput } from '../../../design-system/primitives';
 import {
   WizardActions,
@@ -16,6 +19,7 @@ import {
 } from '../../../design-system/wizard';
 import { WizardResumeNotice, useWizardDraft } from '../../../design-system/wizard-kit';
 import { wizardDraftKey } from '../../../design-system/wizard-draft';
+import { dailyDayHref } from './daily-href';
 import { dailyOperationsProblem } from './daily-operations-state';
 import {
   checkReading,
@@ -39,9 +43,13 @@ type Pump = Readonly<{
 type Props = Readonly<{
   tenantId: string;
   stationId: string;
+  /** The day and shift being opened: where the person returns to after saving. */
+  businessDayId: string;
   shiftId: string;
   reconciliationId: string;
   version: number;
+  /** The station day being recorded (YYYY-MM-DD). */
+  businessDate: string;
   pumps: ReadonlyArray<Pump>;
 }>;
 
@@ -55,9 +63,11 @@ const SCREENS: readonly Screen[] = ['reading', 'review'];
 export function OpeningReadingsEntry({
   tenantId,
   stationId,
+  businessDayId,
   shiftId,
   reconciliationId,
   version,
+  businessDate,
   pumps,
 }: Props) {
   const router = useRouter();
@@ -65,7 +75,9 @@ export function OpeningReadingsEntry({
   const sorted = useMemo(() => sortPumps(pumps), [pumps]);
   const [values, setValues] = useState<Record<string, string>>(() => startingReadings(sorted));
   const [busy, setBusy] = useState(false);
-  const home = `/operations/daily?${new URLSearchParams({ tenantId, stationId }).toString()}`;
+  // The price form opens on this day and brings the person back here once the price is saved.
+  const priceHref = priceFormHref({ stationId, startsOn: businessDate });
+  const home = dailyDayHref({ tenantId, stationId, businessDayId, shiftId });
 
   const wizard = useWizard<Screen>({
     start: 'reading',
@@ -112,7 +124,7 @@ export function OpeningReadingsEntry({
     }
     if (unpriced[0]) {
       wizard.setProblem(
-        `${unpriced[0].productName} has no selling price yet. Ask a manager to set it, then come back.`,
+        `${unpriced[0].productName} had no price on ${formatBusinessDate(businessDate)}. Choose Set price, pick a start date on or before that day, then come back here.`,
       );
       return;
     }
@@ -205,8 +217,19 @@ export function OpeningReadingsEntry({
             </WizardSummary>
             {unpriced.length > 0 ? (
               <WizardNotice>
-                {unpriced.map((item) => item.productName).join(' and ')} has no price yet. Ask your
-                manager to set it.
+                {unpriced.map((item) => item.productName).join(' and ')} had no price on{' '}
+                {formatBusinessDate(businessDate)}. Set a price that starts on or before that day.{' '}
+                <Link
+                  className="text-link"
+                  href={priceHref}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    const back = `${window.location.pathname}${window.location.search}`;
+                    router.push(priceFormHref({ stationId, startsOn: businessDate, back }));
+                  }}
+                >
+                  Set price
+                </Link>
               </WizardNotice>
             ) : null}
             {wizard.problem ? (

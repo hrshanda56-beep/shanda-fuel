@@ -60,7 +60,9 @@ export function buildGuidedSteps(data: Data): readonly GuidedStep[] {
   };
 
   const activePriced = new Set(prices.filter((p) => p.state === 'ACTIVE').map((p) => p.productId));
-  const waiting = prices.filter((p) => p.state !== 'ACTIVE' && p.state !== 'SUPERSEDED');
+  const waiting = prices.filter(
+    (p) => p.state !== 'ACTIVE' && p.state !== 'SUPERSEDED' && p.state !== 'CANCELLED',
+  );
   const unpriced = products.filter((p) => !activePriced.has(p.id));
   const priceStep: GuidedStep =
     products.length === 0
@@ -221,7 +223,11 @@ export function buildFuelCards(data: Data): readonly FuelCardStatus[] {
     .map((product) => {
       const priced = prices.some((p) => p.productId === product.id && p.state === 'ACTIVE');
       const waiting = prices.some(
-        (p) => p.productId === product.id && p.state !== 'ACTIVE' && p.state !== 'SUPERSEDED',
+        (p) =>
+          p.productId === product.id &&
+          p.state !== 'ACTIVE' &&
+          p.state !== 'SUPERSEDED' &&
+          p.state !== 'CANCELLED',
       );
       const ownTanks = tanks.filter((t) => t.productId === product.id);
       const missingTolerance = ownTanks.filter((t) => t.acceptableVarianceLitres === null).length;
@@ -269,6 +275,22 @@ export function suggestCode(name: string, taken: readonly string[], maxLength = 
   for (let n = 2; n < 1000; n += 1) {
     const candidate = `${base}-${n}`;
     if (!used.has(candidate)) return candidate;
+  }
+  return `${base}-${taken.length + 1}`;
+}
+
+/**
+ * A name kept exactly as typed (trimmed), made different from the ones already taken if it must
+ * be. "Tank 1" and "tank1" count as the same, so the second becomes "tank1-2".
+ */
+export function nameAsTyped(name: string, taken: readonly string[], maxLength = 32): string {
+  const base = name.trim().slice(0, maxLength - 4) || 'Item';
+  const key = (value: string) => value.replace(/\s+/g, '').toLowerCase();
+  const used = new Set(taken.map(key));
+  if (!used.has(key(base))) return base;
+  for (let n = 2; n < 1000; n += 1) {
+    const candidate = `${base}-${n}`;
+    if (!used.has(key(candidate))) return candidate;
   }
   return `${base}-${taken.length + 1}`;
 }

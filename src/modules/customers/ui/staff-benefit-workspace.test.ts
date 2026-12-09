@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
-vi.mock('@clerk/nextjs', () => ({ useReverification: () => vi.fn() }));
+vi.mock('@clerk/nextjs', () => ({
+  useReverification: () => vi.fn(),
+  useClerk: () => ({ loaded: true }),
+}));
 
 import { StaffBenefitWizard } from './staff-benefit-wizard';
 import { StaffBenefitWorkspace } from './staff-benefit-workspace';
