@@ -328,7 +328,12 @@ test('today shows the station day and calm attention list', async ({ page }) => 
   await expect(row).toContainText('In progress');
   await expect(row).toContainText('1 shift · 1 open');
   await expect(row).toHaveAttribute('href', new RegExp(`/operations/daily\\?tenantId=${TENANT}`));
-  await expect(page.getByText('Nothing needs attention.')).toBeVisible();
+  await page.route('**/api/notifications*', (route) =>
+    route.fulfill({ json: { items: [], more: 0, page: 1 } }),
+  );
+  await page.reload();
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  await expect(page.getByText('You’re all caught up.')).toBeVisible();
   await expect(page.locator('.card')).toHaveCount(0);
 });
 
