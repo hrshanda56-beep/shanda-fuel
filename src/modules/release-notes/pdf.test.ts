@@ -31,6 +31,7 @@ const jpeg = (w: number, h: number): string =>
   ]).toString('base64');
 
 const base: ReleaseNoteDetail = {
+  missingSOrd: [],
   id: 'n',
   status: 'ISSUED',
   docNumber: 'RN-2026-0001',

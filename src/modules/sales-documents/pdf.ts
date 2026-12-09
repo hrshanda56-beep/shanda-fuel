@@ -22,8 +22,8 @@ const MUTED = '0.35 0.4 0.42';
 /** The lowest y a body line may use; the page footer sits below it. */
 const FLOOR = M + 24;
 /** Every logo is scaled to fit this box, keeping its shape. */
-const LOGO_W = 140;
-const LOGO_H = 56;
+const LOGO_W = 220;
+const LOGO_H = 88;
 
 export const round = (n: number): number => Math.round(n * 100) / 100;
 export const width = (text: string, size: number, bold = false): number =>
@@ -267,7 +267,8 @@ export function buildSalesDocumentPdf(doc: SalesDocumentDetail): Buffer {
     textX = M + lw + 12;
     logoBottom = top - lhh - 6;
   }
-  const textWidth = USABLE * 0.55 - (textX - M);
+  // Give the larger logo room without squeezing the company details into a narrow column.
+  const textWidth = USABLE * 0.65 - (textX - M);
   // The full company name is always written out: a long one wraps onto more lines, never cut short.
   const nameLines = wrap(companyName, textWidth, 16, true);
   nameLines.forEach((line, i) => p.text(textX, top - 14 - i * 18, line, 16, { bold: true }));

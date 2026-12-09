@@ -56,6 +56,9 @@ BEGIN
     END IF;
     RETURN NEW;
   END IF;
+  IF OLD.status = 'DISCARDED' THEN
+    RAISE EXCEPTION 'a discarded release note cannot change';
+  END IF;
   IF OLD.status = 'VOIDED' THEN
     RAISE EXCEPTION 'a voided release note cannot change';
   END IF;
@@ -99,4 +102,62 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
+$$;
+--> statement-breakpoint
+-- Removing a draft. Nothing in this module is ever deleted, so a removed draft moves to DISCARDED: it
+-- leaves every list and screen, never had a number, and can never come back or be issued.
+ALTER TABLE "app"."release_notes" ADD COLUMN "discarded_at" timestamp with time zone;
+--> statement-breakpoint
+ALTER TABLE "app"."release_notes" ADD COLUMN "discarded_by" uuid;
+--> statement-breakpoint
+ALTER TABLE "app"."release_notes" ADD CONSTRAINT "release_notes_discarded_by_fk"
+  FOREIGN KEY ("tenant_id", "discarded_by")
+  REFERENCES "app"."memberships"("tenant_id", "id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "app"."release_notes" DROP CONSTRAINT "release_notes_status_ck";
+--> statement-breakpoint
+ALTER TABLE "app"."release_notes" ADD CONSTRAINT "release_notes_status_ck"
+  CHECK ("status" IN ('DRAFT', 'ISSUED', 'VOIDED', 'DISCARDED'));
+--> statement-breakpoint
+ALTER TABLE "app"."release_notes" DROP CONSTRAINT "release_notes_numbered_ck";
+--> statement-breakpoint
+ALTER TABLE "app"."release_notes" ADD CONSTRAINT "release_notes_numbered_ck" CHECK (
+  "status" IN ('DRAFT', 'DISCARDED') OR (
+    "doc_number" IS NOT NULL AND "doc_seq" IS NOT NULL AND "doc_year" IS NOT NULL AND "issued_at" IS NOT NULL
+    AND "issued_by" IS NOT NULL AND "letterhead" IS NOT NULL AND "authority" IS NOT NULL
+  )
+);
+--> statement-breakpoint
+-- A discarded draft never carried a number and always records who removed it and when.
+ALTER TABLE "app"."release_notes" ADD CONSTRAINT "release_notes_discarded_ck" CHECK (
+  ("status" = 'DISCARDED') = ("discarded_at" IS NOT NULL AND "discarded_by" IS NOT NULL)
+  AND ("status" <> 'DISCARDED' OR "doc_number" IS NULL)
+);
+--> statement-breakpoint
+-- Only a draft can be discarded, and a discarded draft is frozen for good. The state guard above
+-- protects issued and voided notes; this guard adds the discarded transition and freeze rule.
+CREATE OR REPLACE FUNCTION app.release_notes_discard_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF OLD.status = 'DISCARDED' THEN
+    RAISE EXCEPTION 'a discarded release note cannot change';
+  END IF;
+  IF NEW.status = 'DISCARDED' AND OLD.status <> 'DRAFT' THEN
+    RAISE EXCEPTION 'only a draft can be discarded';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER release_notes_discard_guard
+BEFORE UPDATE ON app.release_notes
+FOR EACH ROW EXECUTE FUNCTION app.release_notes_discard_guard();
+--> statement-breakpoint
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'migration_owner') THEN
+    ALTER FUNCTION app.release_notes_state_guard() OWNER TO migration_owner;
+    ALTER FUNCTION app.release_notes_discard_guard() OWNER TO migration_owner;
+  END IF;
+END
 $$;

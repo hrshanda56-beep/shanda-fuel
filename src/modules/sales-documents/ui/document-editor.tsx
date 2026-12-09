@@ -14,8 +14,9 @@ import { OTHER_VALUE, Select, SelectWithOther } from '@/design-system/forms';
 import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
 import { MAX_DOCUMENT_LINES, MAX_QUANTITY, MAX_UNIT_PRICE } from '../contracts';
 import { EMAIL_MESSAGE, EXPIRY_MESSAGE, isValidEmail } from '../field-rules';
-import { TOTAL_TOO_LARGE, computeDocumentTotals, lineGross } from '../domain';
+import { TOTAL_TOO_LARGE, computeDocumentTotals } from '../domain';
 import { DOC_LABELS, addDays, formatAmount, friendlyDate } from '../format';
+import { lineAmount } from '../line-amount';
 import {
   UNIT_OPTIONS,
   buildFuelChoices,
@@ -85,18 +86,8 @@ function itemProblems(line: Line): Record<string, string> {
   return found;
 }
 
-const lineAmount = (line: Line): string => {
-  try {
-    if (!amountOk(line.quantity) || !amountOk(line.unitPrice)) return '';
-    return lineGross(line.quantity, line.unitPrice);
-  } catch {
-    return '';
-  }
-};
-
 /** Fields that re-check themselves on every edit instead of just clearing. */
 const LIVE_CHECKED = new Set(['sd-email', 'sd-date', 'sd-valid']);
-
 export function DocumentEditor({
   tenantId,
   legalEntityId,
@@ -714,7 +705,10 @@ export function DocumentEditor({
               onChange={(e) => patch(item.key, { unitPrice: e.target.value })}
             />
             <p className={styles.muted} aria-live="polite">
-              This item: {lineAmount(item) ? formatMoney(lineAmount(item), currency) : '—'}
+              This item:{' '}
+              {lineAmount(item.quantity, item.unitPrice)
+                ? formatMoney(lineAmount(item.quantity, item.unitPrice), currency)
+                : '—'}
             </p>
             {nav()}
           </div>
@@ -733,7 +727,9 @@ export function DocumentEditor({
                       {amountOk(line.quantity) ? formatAmount(line.quantity, 3, 0) : line.quantity}
                       {line.unitLabel ? ` ${line.unitLabel}` : ''} ×{' '}
                       {amountOk(line.unitPrice) ? formatAmount(line.unitPrice, 4, 2) : '?'}
-                      {lineAmount(line) ? ` = ${formatAmount(lineAmount(line))}` : ''}
+                      {lineAmount(line.quantity, line.unitPrice)
+                        ? ` = ${formatMoney(lineAmount(line.quantity, line.unitPrice), currency)}`
+                        : ' = —'}
                     </small>
                   </span>
                   <span className={styles.actions}>
@@ -953,7 +949,9 @@ export function DocumentEditor({
                     <span key={line.key} className={styles.summaryLine}>
                       {line.description || `Item ${index + 1}`}
                       <span>
-                        {lineAmount(line) ? `${formatMoney(lineAmount(line), currency)}` : '—'}
+                        {lineAmount(line.quantity, line.unitPrice)
+                          ? `${formatMoney(lineAmount(line.quantity, line.unitPrice), currency)}`
+                          : '—'}
                       </span>
                     </span>
                   ))}

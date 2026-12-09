@@ -12,6 +12,7 @@ import {
   WizardChoices,
   WizardPair,
   WizardQuiet,
+  WizardNotice,
   WizardStep,
   WizardSummary,
   WizardSummaryRow,
@@ -27,7 +28,9 @@ import type {
   ReleaseNoteDetail,
   ReleaseNoteFuelOption,
   ReleaseNoteRegister,
+  ReleaseNoteSignatoryRow,
 } from '../queries';
+import { SignerWizard } from './entry-wizards';
 import {
   checkDates,
   checkDepot,
@@ -113,7 +116,12 @@ export function NoteEditor({
   const depots = register.depots.filter((d) => d.status === 'ACTIVE');
   const trucks = register.trucks.filter((t) => t.status === 'ACTIVE');
   const drivers = register.drivers.filter((d) => d.status === 'ACTIVE');
-  const signers = register.signatories.filter((s) => s.status === 'ACTIVE' && s.hasSignature);
+  const [savedSignatories, setSavedSignatories] = useState<ReleaseNoteSignatoryRow[]>(
+    register.signatories,
+  );
+  const [addingSigner, setAddingSigner] = useState(false);
+  const [signatoryNotice, setSignatoryNotice] = useState<string | null>(null);
+  const signers = savedSignatories.filter((s) => s.status === 'ACTIVE' && s.hasSignature);
   const canStamp = register.settings.hasStamp;
 
   const [releaseOrderRef] = useState(existing?.releaseOrderRef ?? '');
@@ -420,6 +428,42 @@ export function NoteEditor({
 
   const actions = <WizardActions wizard={wizard} onContinue={next} />;
   const lineLabel = lines.length > 1 ? ` (product ${index + 1} of ${lines.length})` : '';
+
+  if (addingSigner) {
+    return (
+      <>
+        <SignerWizard
+          row={null}
+          command={command}
+          scope={{ tenantId, legalEntityId }}
+          logins={register.logins}
+          onCancel={() => setAddingSigner(false)}
+          onSaved={(_message, saved) => {
+            setAddingSigner(false);
+            if (!saved) return;
+            setSavedSignatories((current) => [
+              ...current.filter((person) => person.signatoryId !== saved.signatoryId),
+              saved,
+            ]);
+            setSignatoryNotice(
+              saved.hasSignature
+                ? null
+                : `${saved.fullName} was saved, but no signature picture was added. Add a picture or draw a signature before using them as a stored signature.`,
+            );
+            if (saved.hasSignature) {
+              setSignMode('STORED');
+              const next = pickedSigners.includes(saved.signatoryId)
+                ? pickedSigners
+                : [...pickedSigners, saved.signatoryId].slice(0, MAX_SIGNERS);
+              setSignatoryId(next[0] ?? '');
+              setFurtherSigners(next.slice(1));
+            }
+          }}
+        />
+        {command.stepUp}
+      </>
+    );
+  }
 
   return (
     <WizardCard wide={step === 'review'}>
@@ -853,8 +897,25 @@ export function NoteEditor({
             </WizardChoices>
             {signers.length === 0 ? (
               <WizardQuiet>
-                No signatures are stored yet. The owner adds them under Stamp & signatures.
+                No signatures are stored yet. The owner can add one here before continuing.
               </WizardQuiet>
+            ) : null}
+            {capabilities.manageAuthority && signers.length < MAX_SIGNERS ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setSignatoryNotice(null);
+                  setAddingSigner(true);
+                }}
+              >
+                {signers.length === 0 ? 'Add a saved signature' : 'Add another signatory'}
+              </Button>
+            ) : null}
+            {signatoryNotice ? (
+              <div role="status">
+                <WizardNotice>{signatoryNotice}</WizardNotice>
+              </div>
             ) : null}
             {actions}
           </WizardStep>
@@ -893,6 +954,23 @@ export function NoteEditor({
                 );
               })}
             </WizardChoices>
+            {capabilities.manageAuthority && signers.length < MAX_SIGNERS ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setSignatoryNotice(null);
+                  setAddingSigner(true);
+                }}
+              >
+                Add another signatory
+              </Button>
+            ) : null}
+            {signatoryNotice ? (
+              <div role="status">
+                <WizardNotice>{signatoryNotice}</WizardNotice>
+              </div>
+            ) : null}
             {errors['rn-signatory'] || errors['rn-signatory2'] ? (
               <ErrorState
                 title="Choose who signs"

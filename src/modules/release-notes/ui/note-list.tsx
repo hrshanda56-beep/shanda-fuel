@@ -24,13 +24,14 @@ export function NoteList({
     return rows.filter(
       (row) =>
         (filter === 'ALL' ||
-          (filter === 'NEEDS_SORD' ? row.missingSOrd > 0 : row.status === filter)) &&
+          (filter === 'NEEDS_SORD' ? row.missingSOrdCount > 0 : row.status === filter)) &&
         (!needle ||
           [row.docNumber, row.releaseOrderRef, row.depotName, row.truckReg, row.driverName]
             .filter(Boolean)
             .some((value) => value!.toLowerCase().includes(needle))),
     );
   }, [rows, filter, search]);
+  const waiting = rows.filter((row) => row.missingSOrdCount > 0).length;
 
   if (rows.length === 0) {
     return (
@@ -51,7 +52,9 @@ export function NoteList({
           options={[
             { value: 'ALL', label: 'All' },
             { value: 'DRAFT', label: 'Drafts' },
-            { value: 'NEEDS_SORD', label: 'Needs S-ORD' },
+            ...(waiting > 0
+              ? [{ value: 'NEEDS_SORD' as const, label: `Needs S-ORD (${waiting})` }]
+              : []),
             { value: 'ISSUED', label: 'Issued' },
             { value: 'VOIDED', label: 'Cancelled' },
           ]}
@@ -64,6 +67,14 @@ export function NoteList({
           onChange={(event) => setSearch(event.target.value)}
         />
       </div>
+      {waiting > 0 ? (
+        <p className={styles.muted} role="status">
+          {waiting === 1
+            ? '1 draft is waiting for its S-ORD number.'
+            : `${waiting} drafts are waiting for their S-ORD numbers.`}{' '}
+          Open a draft and choose Edit to add it. A note cannot be issued without one.
+        </p>
+      ) : null}
       <Card>
         {shown.length === 0 ? (
           <p className={styles.muted} style={{ padding: 'var(--space-4)' }}>
@@ -85,7 +96,7 @@ export function NoteList({
                   </span>
                   <span className={styles.rowMeta} style={{ display: 'block' }}>
                     {row.truckReg} · {row.driverName} · {friendlyDate(row.issueDate)}
-                    {row.missingSOrd > 0 ? ' · S-ORD missing' : ''}
+                    {row.missingSOrdCount > 0 ? ' · S-ORD missing' : ''}
                   </span>
                 </span>
                 <span style={{ textAlign: 'end' }}>

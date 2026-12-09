@@ -428,38 +428,189 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
     expect(stale.status).toBe(409);
   });
 
-  it('keeps a draft without its S-ORD number and refuses to issue it until it is added', async () => {
-    const saved = await command(
-      tokens.finance,
-      draft({ lines: [line({ sOrdNumber: ' ' }), line({ description: 'Diesel' })] }),
+  it('keeps drafts open without their S-ORD numbers, and will not issue one until they are filled in (DEC-066)', async () => {
+    const blank = (over: Json = {}) => draft({ lines: [line({ sOrdNumber: '' })], ...over });
+    const saved = await Promise.all(
+      Array.from({ length: 12 }, () => command(tokens.finance, blank())),
     );
-    expect(saved.status).toBe(201);
-    const listed = await listReleaseNotesFromRequest(readRequest(tokens.finance), entity);
-    expect(listed.find((row) => row.id === saved.json.documentId)?.missingSOrd).toBe(1);
-    const issue = (documentId: string, expectedVersion: number) =>
+    expect(saved.every((r) => r.status === 201)).toBe(true);
+    const first = saved[0]!.json;
+
+    // The note shows what is missing, in plain words.
+    const detail = await getReleaseNoteFromRequest(readRequest(tokens.finance), {
+      ...entity,
+      documentId: first.documentId,
+    });
+    expect(detail.missingSOrd).toEqual(['Unleaded Petrol']);
+    const asRow = (await listReleaseNotesFromRequest(readRequest(tokens.finance), entity)).find(
+      (row) => row.id === first.documentId,
+    );
+    expect(asRow?.missingSOrdCount).toBe(1);
+
+    // Issuing is refused with a clear message, and nothing changes: no number is used.
+    const refused = await command(tokens.finance, {
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: first.documentId,
+      expectedVersion: first.version,
+    });
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.json)).toMatch(/S-ORD number is missing for Unleaded Petrol/);
+    const after =
+      await client`select status, doc_number from app.release_notes where id = ${first.documentId}`;
+    expect(after[0]).toMatchObject({ status: 'DRAFT', doc_number: null });
+
+    // The database refuses it too, even if the application code were bypassed.
+    await expect(
+      client`update app.release_notes set status = 'ISSUED' where id = ${first.documentId}`,
+    ).rejects.toThrow(/no S-ORD number/);
+
+    // Come back later, add the number, and it issues normally.
+    const filled = await command(
+      tokens.finance,
+      draft({
+        documentId: first.documentId,
+        expectedVersion: first.version,
+        lines: [line({ sOrdNumber: 'S-ORD 77001' })],
+      }),
+    );
+    expect(filled.status).toBe(201);
+    const done = await command(tokens.finance, {
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: first.documentId,
+      expectedVersion: filled.json.version,
+    });
+    expect(done.status).toBe(200);
+    expect(done.json.docNumber).toBeTruthy();
+
+    // A whitespace-only number counts as blank.
+    const spaces = await command(tokens.finance, blank({ lines: [line({ sOrdNumber: '   ' })] }));
+    expect(spaces.status).toBe(201);
+    const stillRefused = await command(tokens.finance, {
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: spaces.json.documentId,
+      expectedVersion: spaces.json.version,
+    });
+    expect(stillRefused.status).toBe(422);
+
+    // Every draft stays in the list however small the limit for finished notes is.
+    const limited = await listReleaseNotesFromRequest(readRequest(tokens.finance), {
+      ...entity,
+      limit: 1,
+    });
+    const draftIds = new Set(limited.filter((row) => row.status === 'DRAFT').map((row) => row.id));
+    for (const result of saved.slice(1)) expect(draftIds.has(result.json.documentId)).toBe(true);
+  });
+
+  it('lets a draft be removed, and only a draft (DEC-066)', async () => {
+    const made = await command(tokens.finance, draft());
+    const gone = await command(tokens.finance, {
+      ...entity,
+      commandType: 'DiscardReleaseNoteDraft',
+      documentId: made.json.documentId,
+      expectedVersion: made.json.version,
+    });
+    expect(gone.status).toBe(200);
+    expect(gone.json.status).toBe('DISCARDED');
+
+    // It leaves the list and can no longer be opened, issued, edited or removed again.
+    const rows = await listReleaseNotesFromRequest(readRequest(tokens.finance), entity);
+    expect(rows.some((row) => row.id === made.json.documentId)).toBe(false);
+    await expect(
+      getReleaseNoteFromRequest(readRequest(tokens.finance), {
+        ...entity,
+        documentId: made.json.documentId,
+      }),
+    ).rejects.toThrow(/not found/i);
+    for (const attempt of [
+      { commandType: 'IssueReleaseNote' },
+      { commandType: 'DiscardReleaseNoteDraft' },
+    ]) {
+      const again = await command(tokens.finance, {
+        ...entity,
+        ...attempt,
+        documentId: made.json.documentId,
+        expectedVersion: gone.json.version,
+      });
+      expect(again.status).toBe(422);
+    }
+    const edit = await command(
+      tokens.finance,
+      draft({ documentId: made.json.documentId, expectedVersion: gone.json.version }),
+    );
+    expect(edit.status).toBe(422);
+    const kept = await client`
+      select status, doc_number, discarded_by is not null as who from app.release_notes
+      where id = ${made.json.documentId}`;
+    expect(kept[0]).toMatchObject({ status: 'DISCARDED', doc_number: null, who: true });
+
+    // An issued note cannot be removed, in the application or in the database.
+    const issued = await command(tokens.finance, draft());
+    const done = await command(tokens.finance, {
+      ...entity,
+      commandType: 'IssueReleaseNote',
+      documentId: issued.json.documentId,
+      expectedVersion: issued.json.version,
+    });
+    expect(done.status).toBe(200);
+    const refused = await command(tokens.finance, {
+      ...entity,
+      commandType: 'DiscardReleaseNoteDraft',
+      documentId: issued.json.documentId,
+      expectedVersion: done.json.version,
+    });
+    expect(refused.status).toBe(422);
+    await expect(
+      client`update app.release_notes set status = 'DISCARDED', discarded_at = now(),
+        discarded_by = issued_by where id = ${issued.json.documentId}`,
+    ).rejects.toThrow();
+    // A removed draft cannot be brought back by writing to the database either.
+    await expect(
+      client`update app.release_notes set status = 'DRAFT', discarded_at = null, discarded_by = null
+        where id = ${made.json.documentId}`,
+    ).rejects.toThrow(/discarded release note cannot change/);
+  });
+
+  it('lets the person pick the date on the note when issuing it (DEC-066)', async () => {
+    const make = async (over: Json = {}) => {
+      const result = await command(tokens.finance, draft({ issueDate: '2026-03-10', ...over }));
+      expect(result.status).toBe(201);
+      return result.json;
+    };
+    const issue = (made: Json, extra: Json = {}) =>
       command(tokens.finance, {
         ...entity,
         commandType: 'IssueReleaseNote',
-        documentId,
-        expectedVersion,
+        documentId: made.documentId,
+        expectedVersion: made.version,
+        ...extra,
       });
-    const refused = await issue(saved.json.documentId, saved.json.version);
-    expect(refused.status).toBe(422);
-    // Straight in the database too: the state guard refuses, and no number is taken.
-    await expect(
-      client`update app.release_notes set status = 'ISSUED' where id = ${saved.json.documentId}`,
-    ).rejects.toThrow(/S-ORD/);
-    const completed = await command(
-      tokens.finance,
-      draft({
-        documentId: saved.json.documentId,
-        expectedVersion: saved.json.version,
-        lines: [line(), line({ description: 'Diesel', sOrdNumber: 'S-ORD 77' })],
-      }),
-    );
-    expect(completed.status).toBe(201);
-    const done = await issue(saved.json.documentId, completed.json.version);
-    expect(done.status).toBe(200);
+    const read = async (id: string) =>
+      (
+        await client`select issue_date::text as d, doc_year, doc_number from app.release_notes where id = ${id}`
+      )[0]!;
+
+    // Left out, the date the draft was written with stays.
+    const kept = await make();
+    expect((await issue(kept)).status).toBe(200);
+    expect(await read(kept.documentId)).toMatchObject({ d: '2026-03-10', doc_year: 2026 });
+
+    // Another date is used on the note and decides the numbering year.
+    const moved = await make();
+    const chosen = await issue(moved, { issueDate: '2027-01-05' });
+    expect(chosen.status).toBe(200);
+    expect(await read(moved.documentId)).toMatchObject({ d: '2027-01-05', doc_year: 2027 });
+    expect(chosen.json.docNumber).toMatch(/2027/);
+
+    // A date that is not real, or lies after "valid until", is refused and nothing is used up.
+    const bad = await make({ validUntil: '2026-03-20' });
+    expect((await issue(bad, { issueDate: '2026-02-31' })).status).toBe(400);
+    expect((await issue(bad, { issueDate: '2026-04-01' })).status).toBe(400);
+    expect((await issue(bad, { issueDate: 'tomorrow' })).status).toBe(400);
+    expect(await read(bad.documentId)).toMatchObject({ d: '2026-03-10', doc_number: null });
+    expect((await issue(bad, { issueDate: '2026-03-15' })).status).toBe(200);
   });
 
   it('rejects bad input without writing anything', async () => {

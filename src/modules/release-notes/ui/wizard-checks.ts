@@ -53,7 +53,10 @@ export const checkSigner = (
 
 export type LineDraft = { description: string; sOrdNumber: string; quantity: string };
 
-/** The first line step that still has a mistake, for the final check before saving. */
+/**
+ * The first line step that still has a mistake, for the final check before saving. The S-ORD number
+ * is not checked here: a draft may be saved without it and finished later. Issuing needs it.
+ */
 export function firstLineProblem(
   lines: readonly LineDraft[],
 ): { index: number; step: 'product' | 'qty' } | null {

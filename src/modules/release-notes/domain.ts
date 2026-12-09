@@ -85,6 +85,16 @@ export type SignerSlot = {
   approvedBy: string | null;
 };
 
+/** Which fuels still have no S-ORD number, in plain words. Empty when every line has one. */
+export function sOrdBlockers(
+  lines: readonly { description: string; sOrdNumber: string }[],
+): string[] {
+  const missing = lines.filter((line) => line.sOrdNumber.trim() === '');
+  if (missing.length === 0) return [];
+  const names = missing.map((line) => line.description.trim() || 'a product');
+  return [`The S-ORD number is missing for ${names.join(', ')}`];
+}
+
 /**
  * Why a note cannot be issued yet, in plain words (empty when it can). Each stored signature is
  * applied only when its signer approved it in their own login. The person issuing cannot apply

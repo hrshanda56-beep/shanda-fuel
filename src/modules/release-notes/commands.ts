@@ -16,6 +16,7 @@ import {
 } from './contracts';
 import {
   approveReleaseNoteSignatureInTransaction,
+  discardReleaseNoteDraftInTransaction,
   issueReleaseNoteInTransaction,
   saveReleaseNoteDraftInTransaction,
   saveReleaseNoteDepotInTransaction,
@@ -103,6 +104,12 @@ const HANDLERS: { [T in ReleaseNoteCommandType]: Handler<T> } = {
     subjectId: noteId,
     created: false,
     run: issueReleaseNoteInTransaction,
+  },
+  DiscardReleaseNoteDraft: {
+    subjectType: 'RELEASE_NOTE',
+    subjectId: noteId,
+    created: false,
+    run: discardReleaseNoteDraftInTransaction,
   },
   VoidReleaseNote: {
     subjectType: 'RELEASE_NOTE',

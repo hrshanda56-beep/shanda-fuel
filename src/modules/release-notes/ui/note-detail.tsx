@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Card, ErrorState, Field, StatusBadge } from '@/design-system/primitives';
 import { Modal } from '@/design-system/modal';
+import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
 import { formatAmount, friendlyDate } from '../../sales-documents/format';
 import { PrintPanel } from '../../sales-documents/ui/print-preview';
 import { useReleaseNoteCommand } from './use-release-note-command';
@@ -17,6 +18,7 @@ export function NoteDetail({
   note,
   capabilities,
   onChanged,
+  onRemoved,
   onEdit,
 }: {
   tenantId: string;
@@ -24,10 +26,16 @@ export function NoteDetail({
   note: ReleaseNoteDetail;
   capabilities: ReleaseNoteCapabilities;
   onChanged: (message: string) => void;
+  /** The draft is gone, so there is nothing left to show here: go back to the list. */
+  onRemoved: (message: string) => void;
   onEdit: () => void;
 }) {
   const command = useReleaseNoteCommand(tenantId);
   const [voiding, setVoiding] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [issuing, setIssuing] = useState(false);
+  const [dateChoice, setDateChoice] = useState<'WRITTEN' | 'TODAY' | 'OTHER'>('WRITTEN');
+  const [otherDate, setOtherDate] = useState('');
   const [reason, setReason] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
   const view = noteStatusView(note.status);
@@ -39,13 +47,16 @@ export function NoteDetail({
     signatoryId: note.signatoryId,
     applyStamp: note.applyStamp,
   });
-  const cannotIssue = isDraft && wantsSign && !capabilities.sign;
-  const missingSOrd = isDraft ? note.lines.filter((line) => !line.sOrdNumber.trim()).length : 0;
+  const missingSOrd = isDraft ? note.missingSOrd : [];
+  const cannotIssue = isDraft && ((wantsSign && !capabilities.sign) || missingSOrd.length > 0);
+  const cannotSign = isDraft && wantsSign && !capabilities.sign;
 
-  function run(body: Record<string, unknown>, message: string) {
+  function run(body: Record<string, unknown>, message: string, gone = false) {
     void command.send({ ...scope, ...body }, () => {
       setVoiding(false);
-      onChanged(message);
+      setRemoving(false);
+      setIssuing(false);
+      (gone ? onRemoved : onChanged)(message);
     });
   }
 
@@ -57,7 +68,42 @@ export function NoteDetail({
     isDraft &&
     note.signMode === 'STORED' &&
     capabilities.sign &&
+    !capabilities.manageAuthority &&
     (note.mySignerSlots?.length ?? 0) > 0;
+
+  const today = todayInBusinessTime();
+  const chosenDate =
+    dateChoice === 'WRITTEN' ? note.issueDate : dateChoice === 'TODAY' ? today : otherDate;
+  const chosenDateProblem = !chosenDate
+    ? 'Choose the date.'
+    : note.validUntil && note.validUntil < chosenDate
+      ? 'That date is after the "valid until" date. Edit the draft to change it first.'
+      : null;
+
+  function submitIssue() {
+    if (chosenDateProblem) return;
+    run(
+      {
+        commandType: 'IssueReleaseNote',
+        documentId: note.id,
+        expectedVersion: note.version,
+        issueDate: chosenDate,
+      },
+      'Release note issued. It now has its number and can no longer be changed.',
+    );
+  }
+
+  function submitRemove() {
+    run(
+      {
+        commandType: 'DiscardReleaseNoteDraft',
+        documentId: note.id,
+        expectedVersion: note.version,
+      },
+      'The draft was removed.',
+      true,
+    );
+  }
 
   function submitVoid(event: FormEvent) {
     event.preventDefault();
@@ -127,17 +173,12 @@ export function NoteDetail({
           {isDraft && capabilities.issue ? (
             <Button
               loading={command.busy}
-              disabled={cannotIssue || missingSOrd > 0}
-              onClick={() =>
-                run(
-                  {
-                    commandType: 'IssueReleaseNote',
-                    documentId: note.id,
-                    expectedVersion: note.version,
-                  },
-                  'Release note issued. It now has its number and can no longer be changed.',
-                )
-              }
+              disabled={cannotIssue}
+              onClick={() => {
+                setDateChoice('WRITTEN');
+                setOtherDate(note.issueDate);
+                setIssuing(true);
+              }}
             >
               {wantsSign ? 'Issue and sign' : 'Issue release note'}
             </Button>
@@ -161,6 +202,17 @@ export function NoteDetail({
                 >
                   Download PDF
                 </a>
+                {isDraft && capabilities.create ? (
+                  <Button
+                    variant="quiet"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setRemoving(true);
+                    }}
+                  >
+                    Remove draft…
+                  </Button>
+                ) : null}
                 {note.status === 'ISSUED' && capabilities.void ? (
                   <Button
                     variant="quiet"
@@ -178,7 +230,7 @@ export function NoteDetail({
         </div>
       </div>
 
-      {command.error && !voiding ? (
+      {command.error && !voiding && !removing && !issuing ? (
         <ErrorState title="That did not go through" message={command.error} />
       ) : null}
 
@@ -225,15 +277,18 @@ export function NoteDetail({
               ) : null}
             </div>
           ) : null}
-          {missingSOrd > 0 ? (
+          {missingSOrd.length > 0 ? (
             <div className={styles.notice} role="status">
-              {missingSOrd === 1
-                ? 'One product has no S-ORD number yet.'
-                : `${missingSOrd} products have no S-ORD number yet.`}{' '}
-              Edit the draft and add {missingSOrd === 1 ? 'it' : 'them'} before you issue this note.
+              The S-ORD number is missing for {missingSOrd.join(', ')}. This note cannot be issued
+              until it is added.{' '}
+              {capabilities.create ? (
+                <Button size="sm" variant="primary" onClick={onEdit}>
+                  Add S-ORD numbers
+                </Button>
+              ) : null}
             </div>
           ) : null}
-          {cannotIssue ? (
+          {cannotSign ? (
             <div className={styles.notice} role="status">
               This note uses a stored signature or the company stamp. The owner or an administrator
               has to issue it.
@@ -248,7 +303,9 @@ export function NoteDetail({
                   <div>
                     <div>{line.description}</div>
                     <div className={`${styles.muted} ${styles.rowMeta}`}>
-                      {line.sOrdNumber.trim() ? `S-ORD ${line.sOrdNumber}` : 'S-ORD not added yet'}
+                      {line.sOrdNumber.trim()
+                        ? `S-ORD ${line.sOrdNumber}`
+                        : 'S-ORD number to be added'}
                     </div>
                   </div>
                   <strong>
@@ -368,6 +425,97 @@ export function NoteDetail({
             <ErrorState title="That did not go through" message={command.error} />
           ) : null}
         </form>
+      </Modal>
+      <Modal
+        open={issuing}
+        onClose={() => setIssuing(false)}
+        title="Issue this release note?"
+        description="It gets its number now and can no longer be changed. Choose the date it should carry."
+        footer={
+          <>
+            <Button variant="quiet" onClick={() => setIssuing(false)}>
+              Not yet
+            </Button>
+            <Button
+              loading={command.busy}
+              disabled={Boolean(chosenDateProblem)}
+              onClick={submitIssue}
+            >
+              {wantsSign ? 'Issue and sign' : 'Issue release note'}
+            </Button>
+          </>
+        }
+      >
+        <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 10 }}>
+          <legend style={{ padding: 0, marginBottom: 8, fontWeight: 600 }}>Date on the note</legend>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input
+              type="radio"
+              name="rn-issue-date"
+              checked={dateChoice === 'WRITTEN'}
+              onChange={() => setDateChoice('WRITTEN')}
+            />
+            The date it was written ({friendlyDate(note.issueDate)})
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input
+              type="radio"
+              name="rn-issue-date"
+              checked={dateChoice === 'TODAY'}
+              onChange={() => setDateChoice('TODAY')}
+            />
+            Today ({friendlyDate(today)})
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input
+              type="radio"
+              name="rn-issue-date"
+              checked={dateChoice === 'OTHER'}
+              onChange={() => setDateChoice('OTHER')}
+            />
+            Another date
+          </label>
+          {dateChoice === 'OTHER' ? (
+            <Field id="rn-issue-other" label="Date" required>
+              <input
+                id="rn-issue-other"
+                type="date"
+                value={otherDate}
+                onChange={(e) => setOtherDate(e.target.value)}
+              />
+            </Field>
+          ) : null}
+        </fieldset>
+        <p className={styles.muted} style={{ marginBottom: 0 }}>
+          The number takes its year from this date.
+        </p>
+        {chosenDateProblem ? (
+          <ErrorState title="Check the date" message={chosenDateProblem} />
+        ) : null}
+        {command.error && issuing ? (
+          <ErrorState title="That did not go through" message={command.error} />
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={removing}
+        onClose={() => setRemoving(false)}
+        title="Remove this draft?"
+        description="It disappears from the list and cannot be brought back. It never had a number, so no number is lost. Issued release notes are not affected."
+        footer={
+          <>
+            <Button variant="quiet" onClick={() => setRemoving(false)}>
+              Keep it
+            </Button>
+            <Button variant="danger" loading={command.busy} onClick={submitRemove}>
+              Remove draft
+            </Button>
+          </>
+        }
+      >
+        {command.error && removing ? (
+          <ErrorState title="That did not go through" message={command.error} />
+        ) : null}
       </Modal>
       {command.stepUp}
     </div>
