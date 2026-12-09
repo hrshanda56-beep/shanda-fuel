@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PHONE_MESSAGE, isValidPhone } from '../../platform/validation/phone';
 
 export const STATION_COUNT_OPTIONS = [
   { value: '1', label: 'Just one' },
@@ -20,7 +21,7 @@ export const salesEnquirySchema = z.object({
     .max(40)
     .optional()
     .transform((value) => (value ? value : undefined))
-    .refine((value) => value === undefined || value.length >= 5, 'Enter a valid phone number'),
+    .refine((value) => isValidPhone(value), PHONE_MESSAGE),
   stationCount: z.enum(stationCounts),
   message: z
     .string()

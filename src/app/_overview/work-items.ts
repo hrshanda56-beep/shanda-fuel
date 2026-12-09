@@ -8,7 +8,15 @@ import { withRequestReadScope } from '@/platform/security/request-read-scope';
 
 import type { AttentionRow } from './today-overview-model';
 
-export type WorkItemRow = AttentionRow & { needsAction: boolean };
+export type WorkItemRow = AttentionRow & {
+  needsAction: boolean;
+  /** The text without any station name in front of it. */
+  plainTitle: string;
+  /** Whose item this is: the station's name, or "All stations" when it is the company's. */
+  scope: string;
+};
+
+export const ALL_STATIONS_SCOPE = 'All stations';
 
 /**
  * Approvals, banking and payables waiting for a person, from the same list the Finance page
@@ -26,8 +34,20 @@ export async function loadWorkItems(
       ?.legalEntities.filter(
         (entity) => !scope.legalEntityId || entity.id === scope.legalEntityId,
       ) ?? [];
+  const chosenStationName = scope.stationId
+    ? (entities
+        .flatMap((entity) => entity.stations)
+        .find((station) => station.id === scope.stationId)?.name ?? null)
+    : null;
   const targets = scope.stationId
-    ? [{ legalEntityId: scope.legalEntityId, stationId: scope.stationId, name: null }]
+    ? [
+        {
+          legalEntityId: scope.legalEntityId,
+          stationId: scope.stationId,
+          name: null as string | null,
+          stationName: chosenStationName,
+        },
+      ]
     : entities.flatMap((entity) =>
         entity.stations
           .filter((station) => station.status !== 'ONBOARDING')
@@ -35,6 +55,7 @@ export async function loadWorkItems(
             legalEntityId: entity.id,
             stationId: station.id,
             name: station.name as string | null,
+            stationName: station.name as string | null,
           })),
       );
   if (targets.length === 0) return { items: [], unavailable: false };
@@ -77,6 +98,8 @@ export async function loadWorkItems(
                   title: target.name && !shared ? `${target.name}: ${shortTitle}` : shortTitle,
                   detail: item.detail,
                   href: item.href,
+                  plainTitle: shortTitle,
+                  scope: shared ? ALL_STATIONS_SCOPE : (target.stationName ?? ALL_STATIONS_SCOPE),
                   needsAction: item.tone === 'attention',
                 };
               }),

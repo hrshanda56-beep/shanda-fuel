@@ -68,7 +68,7 @@ describe('price start day', () => {
       ],
     } as unknown as ConfigurationSetupOverview;
     expect(samePriceSameDay(data, 'p', '1.65', '2026-03-01')).toMatch(
-      /same price starting on 01 Mar 2026\./,
+      /same price starting on 1 Mar 2026\./,
     );
     expect(samePriceSameDay(data, 'p', '1.65', '2026-03-02')).toBeNull();
     expect(samePriceSameDay(data, 'p', '1.70', '2026-03-01')).toBeNull();

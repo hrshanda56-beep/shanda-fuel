@@ -1,5 +1,6 @@
 /** Step order and checks for the ZERA return wizard. Pure, so they are tested alone. */
 
+import { PHONE_MESSAGE, isValidPhone } from '../../../platform/validation/phone';
 import type { StationZeraDetails } from './zera-licence';
 import type { ZeraReturn } from './zera-return';
 
@@ -72,10 +73,8 @@ export function checkLicenceNumber(value: string): Errors {
 export function checkContact(name: string, phone: string, email: string): Errors {
   const errors: Errors = {};
   if (!name.trim()) errors.contactName = 'Enter the name of the person ZERA should contact.';
-  const digits = phone.replace(/\D/g, '');
-  if (digits.length < 7 || digits.length > 15 || !/^[+\d\s()-]+$/.test(phone.trim())) {
-    errors.contactPhone = 'Enter a phone number, for example +263 77 123 4567.';
-  }
+  // The phone number is required here, and what is typed follows the one phone rule.
+  if (!phone.trim() || !isValidPhone(phone)) errors.contactPhone = PHONE_MESSAGE;
   if (!EMAIL.test(email.trim()) || email.trim().length > 254) {
     errors.contactEmail = 'Enter an email address, for example name@company.com.';
   }

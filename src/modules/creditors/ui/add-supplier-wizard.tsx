@@ -115,7 +115,11 @@ export function AddSupplierWizard({
     }
     if (step === 'reg') return wizard.advance({}, 'contact', 'review');
     if (step === 'contact') {
-      return wizard.advance(checkSupplierContact(form.contactEmail), 'credit', 'review');
+      return wizard.advance(
+        checkSupplierContact(form.contactEmail, form.contactPhone),
+        'credit',
+        'review',
+      );
     }
     if (step === 'credit') {
       return wizard.advance(checkSupplierCredit(form.creditDays, form.creditLimit), 'review');
@@ -230,7 +234,12 @@ export function AddSupplierWizard({
               onChange={(event) => set({ contactName: event.target.value })}
             />
           </Field>
-          <Field id="supplier-contact-phone" label="Phone number" optional>
+          <Field
+            id="supplier-contact-phone"
+            label="Phone number"
+            error={errors['supplier-contact-phone']}
+            optional
+          >
             <input
               id="supplier-contact-phone"
               type="tel"

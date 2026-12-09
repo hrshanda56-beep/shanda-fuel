@@ -2936,3 +2936,39 @@ tr:has(.row-link):active {
   padding: var(--space-6) var(--space-5);
   min-width: 0;
 }
+
+/* A line under a date field that says the date back in plain words ("That is 9 Dec 2026, 18:03."). */
+.field-readback {
+  margin: var(--space-1) 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
+/* A card's action button with a short line of help under it (for example why it is switched off). */
+.card-action-stack {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+}
+
+/* "Showing {scope}" under a page title or a card heading. */
+.scope-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--space-0-5) var(--space-2);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.scope-chip strong {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+}

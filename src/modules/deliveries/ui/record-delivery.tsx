@@ -22,6 +22,7 @@ import {
 } from '../../../platform/drafts/local-draft';
 import { compartmentSumProblem, shortageOrExcess, type CompartmentRow } from '../record-delivery';
 import { InfoTip } from '@/design-system/info-tip';
+import { formatDateTime } from '@/design-system/formatters';
 import { OTHER_VALUE, SelectWithOther } from '@/design-system/forms';
 import {
   WizardActions,
@@ -41,6 +42,7 @@ import {
   checkTank,
   checkWater,
 } from '../delivery-checks';
+import { quantityText, type TankLimits } from '../delivery-limits';
 import { friendlyMessage } from '../../purchasing/ui/purchasing-client';
 import {
   LINKED_CHOICE,
@@ -297,6 +299,17 @@ function rememberCarrier(supplierId: string, carrier: string) {
   }
 }
 
+/** Under a date field: the date as the app writes it, so a mistyped day or hour is easy to see. */
+function DateReadBack({ value }: { value: string }) {
+  const at = value ? new Date(value) : null;
+  if (!at || Number.isNaN(at.getTime())) return null;
+  return (
+    <p className="field-readback" aria-live="polite">
+      That is {formatDateTime(at)}.
+    </p>
+  );
+}
+
 export function RecordDelivery({
   tenantId,
   stationId,
@@ -330,7 +343,8 @@ export function RecordDelivery({
     | null
   >(null);
   const [supplierId, setSupplierId] = useState(start?.supplierId ?? '');
-  const [tankId, setTankId] = useState(start?.tankId ?? tanks[0]?.id ?? '');
+  // A tank is chosen on purpose, unless the station has only one (then there is nothing to choose).
+  const [tankId, setTankId] = useState(start?.tankId ?? (tanks.length === 1 ? tanks[0]!.id : ''));
   const [deliveryNote, setDeliveryNote] = useState(start?.deliveryNote ?? '');
   const [deliveredAt, setDeliveredAt] = useState(() =>
     start ? toLocalInput(start.deliveredAt) : localNow(),
@@ -372,6 +386,17 @@ export function RecordDelivery({
   const [stepUpOpen, setStepUpOpen] = useState(false);
 
   const tank = tanks.find((item) => item.id === tankId);
+  // What the chosen tank can take. When changing a delivery that is already recorded, the books
+  // already include it, so only the tank's own capacity is checked, not the room left.
+  const limits: TankLimits | undefined = tank
+    ? {
+        code: tank.code,
+        unit: tank.unit,
+        capacity: tank.capacityLitres,
+        poolCapacity: tank.poolCapacityLitres,
+        books: edit ? null : tank.booksLitres,
+      }
+    : undefined;
   const onPoChange = useCallback((next: { value: string; note: string }) => {
     setNoPo(next.value);
     setNoPoNote(next.note);
@@ -765,6 +790,18 @@ export function RecordDelivery({
       setFailure({ message: sumProblem });
       return;
     }
+    if (edit) {
+      // The same checks the guided form makes, minus the room left (the books already hold this delivery).
+      const found = {
+        ...checkNote(deliveryNote, deliveredAt, noteLitres, limits),
+        ...checkReceived(receivedLitres, limits),
+      };
+      const first = Object.values(found)[0];
+      if (first) {
+        setFailure({ message: first });
+        return;
+      }
+    }
     setBusy('record');
     const state = progress.current;
     const at = new Date(deliveredAt);
@@ -962,7 +999,7 @@ export function RecordDelivery({
     if (step === 'supplier') return wizard.advance(checkSupplier(supplierId), after, 'review');
     if (step === 'tank') return wizard.advance(checkTank(tankId), after, 'review');
     if (step === 'note' || step === 'notelitres' || step === 'arrived') {
-      const found = checkNote(deliveryNote, deliveredAt, noteLitres);
+      const found = checkNote(deliveryNote, deliveredAt, noteLitres, limits);
       const id =
         step === 'note'
           ? 'rd-note-number'
@@ -971,7 +1008,8 @@ export function RecordDelivery({
             : 'rd-note-litres';
       return wizard.advance(found[id] ? { [id]: found[id] } : {}, after, 'review');
     }
-    if (step === 'received') return wizard.advance(checkReceived(receivedLitres), after, 'review');
+    if (step === 'received')
+      return wizard.advance(checkReceived(receivedLitres, limits), after, 'review');
     if (step === 'po') {
       return wizard.advance(
         choiceProblem ? { 'rd-po-choice': choiceProblem } : {},
@@ -979,7 +1017,8 @@ export function RecordDelivery({
         'review',
       );
     }
-    if (step === 'dips') return wizard.advance(checkDips(dipBefore, dipAfter), after, 'review');
+    if (step === 'dips')
+      return wizard.advance(checkDips(dipBefore, dipAfter, limits), after, 'review');
     if (step === 'compartments') {
       return wizard.advance(
         sumProblem ? { 'rd-add-compartment': sumProblem } : {},
@@ -1046,6 +1085,7 @@ export function RecordDelivery({
         <WizardStep wizard={wizard} title="Which fuel, and which tank?">
           <Field id="rd-tank" label="Fuel and tank" error={errors['rd-tank']} required>
             <select id="rd-tank" value={tankId} onChange={(event) => setTankId(event.target.value)}>
+              <option value="">Choose fuel and tank</option>
               {tanks.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.productName} · tank {item.code}
@@ -1110,6 +1150,7 @@ export function RecordDelivery({
               onChange={(event) => setDeliveredAt(event.target.value)}
             />
           </Field>
+          <DateReadBack value={deliveredAt} />
           <WizardActions wizard={wizard} onContinue={guideNext} />
         </WizardStep>
       ) : null}
@@ -1305,7 +1346,7 @@ export function RecordDelivery({
               {tank ? `${tank.productName} · tank ${tank.code}` : unanswered}
             </WizardSummaryRow>
             <WizardSummaryRow label="Delivery note" onChange={() => wizard.change('note')}>
-              {deliveryNote.trim()} · {new Date(deliveredAt).toLocaleString()}
+              {deliveryNote.trim()} · {formatDateTime(new Date(deliveredAt))}
             </WizardSummaryRow>
             <WizardSummaryRow label={UnitWord} onChange={() => wizard.change('received')}>
               {noteLitres.trim()} on the note, {receivedLitres.trim()} received
@@ -1319,7 +1360,7 @@ export function RecordDelivery({
             </WizardSummaryRow>
             <WizardSummaryRow label="Tank dips" onChange={() => wizard.change('dips')}>
               {dipBefore.trim() || dipAfter.trim()
-                ? `Before ${dipBefore.trim() || '–'}, after ${dipAfter.trim() || '–'}`
+                ? `Before ${dipBefore.trim() ? quantityText(dipBefore, tank?.unit) : '–'}, after ${dipAfter.trim() ? quantityText(dipAfter, tank?.unit) : '–'}`
                 : unanswered}
             </WizardSummaryRow>
             <WizardSummaryRow label="Compartments" onChange={() => wizard.change('compartments')}>
@@ -1408,6 +1449,7 @@ export function RecordDelivery({
                     onChange={(event) => setTankId(event.target.value)}
                     required
                   >
+                    {tankId ? null : <option value="">Choose fuel and tank</option>}
                     {tanks.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.productName} · tank {item.code}
@@ -1423,15 +1465,18 @@ export function RecordDelivery({
                     required
                   />
                 </Field>
-                <Field id="rd-delivered-at" label="Delivered at" required>
-                  <input
-                    id="rd-delivered-at"
-                    type="datetime-local"
-                    value={deliveredAt}
-                    onChange={(event) => setDeliveredAt(event.target.value)}
-                    required
-                  />
-                </Field>
+                <div>
+                  <Field id="rd-delivered-at" label="Delivered at" required>
+                    <input
+                      id="rd-delivered-at"
+                      type="datetime-local"
+                      value={deliveredAt}
+                      onChange={(event) => setDeliveredAt(event.target.value)}
+                      required
+                    />
+                  </Field>
+                  <DateReadBack value={deliveredAt} />
+                </div>
               </div>
               <div className="rd-po">
                 <PurchaseOrderChoice

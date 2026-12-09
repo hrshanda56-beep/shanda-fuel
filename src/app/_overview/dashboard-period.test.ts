@@ -45,7 +45,7 @@ describe('resolveDashboardPeriod (B1)', () => {
       fromDate: '2026-10-03',
       toDate: '2026-10-09',
     });
-    expect(result.phrase).toBe('03 Oct 2026 to 09 Oct 2026');
+    expect(result.phrase).toBe('3 Oct 2026 to 9 Oct 2026');
   });
 
   it('falls back to today for a custom range that is incomplete, backwards or not a date', () => {

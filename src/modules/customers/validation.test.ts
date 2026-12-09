@@ -35,8 +35,12 @@ describe('customer command validation contracts', () => {
     expect(() => createCustomerAccountSchema.parse({ ...base, creditLimit: '0.0000' })).toThrow(
       'Credit accounts require a positive credit limit',
     );
-    expect(createCustomerAccountSchema.parse({ ...base, creditLimit: '0.0001' }).creditLimit).toBe(
-      '0.0001',
+    // A credit limit is at least 1 and at most 1,000,000 (the QA rule), so a tiny one is refused.
+    expect(() => createCustomerAccountSchema.parse({ ...base, creditLimit: '0.0001' })).toThrow(
+      'Enter a number between 1 and 1,000,000, for example 1000.',
+    );
+    expect(createCustomerAccountSchema.parse({ ...base, creditLimit: '1.0000' }).creditLimit).toBe(
+      '1.0000',
     );
   });
 

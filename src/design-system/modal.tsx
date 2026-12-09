@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom';
 
 import { Icon } from './icons';
-import { acquireModalLock } from './modal-lock';
+import { acquireModalLock, isTopmostModal } from './modal-lock';
 
 export const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -107,6 +107,8 @@ export function Modal({
     });
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // With one modal open over another (a question over a guided flow), only the top one answers.
+      if (!isTopmostModal(overlay)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         if (dismissibleRef.current) onCloseRef.current();

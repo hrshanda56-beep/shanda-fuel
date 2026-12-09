@@ -1,3 +1,28 @@
+import { checkNumericText, type NumericRule } from '../../platform/validation/numeric-range';
+import { phoneError } from '../../platform/validation/phone';
+import {
+  CREDIT_DAYS_MAX,
+  CREDIT_DAYS_MIN,
+  CREDIT_LIMIT_DECIMALS,
+  CREDIT_LIMIT_MAX,
+  CREDIT_LIMIT_MIN,
+  duplicateCustomerMessage,
+  plainCustomerName,
+} from './limits';
+
+export const CREDIT_LIMIT_RULE: NumericRule = {
+  min: CREDIT_LIMIT_MIN,
+  max: CREDIT_LIMIT_MAX,
+  decimals: CREDIT_LIMIT_DECIMALS,
+  example: '1000',
+};
+export const CREDIT_DAYS_RULE: NumericRule = {
+  min: CREDIT_DAYS_MIN,
+  max: CREDIT_DAYS_MAX,
+  decimals: 0,
+  example: '30',
+};
+
 /** The checks behind the "Add a customer" guide. Pure, so they are tested alone. Keys are element ids. */
 
 export type Errors = Record<string, string>;
@@ -5,33 +30,52 @@ export type CustomerKind = 'CREDIT' | 'PREPAID_VALUE' | 'PREPAID_LITRES' | 'STAF
 
 const POSITIVE_MONEY = /^(?!0+(?:\.0+)?$)\d{1,16}(?:\.\d{1,2})?$/;
 
+export type ExistingCustomer = { name: string; href: string };
+
+/** The customer already holding this name (ignoring case and extra spaces), if any. */
+export function findDuplicateCustomer(
+  name: string,
+  existing: readonly ExistingCustomer[],
+): ExistingCustomer | undefined {
+  const wanted = plainCustomerName(name);
+  if (!wanted) return undefined;
+  return existing.find((other) => plainCustomerName(other.name) === wanted);
+}
+
 export function checkCustomerName(
   kind: CustomerKind | '',
   name: string,
   staffName: string,
+  existing: readonly ExistingCustomer[] = [],
 ): Errors {
   if (kind === 'STAFF') {
     return staffName.trim() ? {} : { 'add-customer-staff': 'Enter the staff member’s name.' };
   }
-  return name.trim() ? {} : { 'add-customer-name': 'Enter the customer’s name.' };
+  if (!name.trim()) return { 'add-customer-name': 'Enter the customer’s name.' };
+  const duplicate = findDuplicateCustomer(name, existing);
+  return duplicate ? { 'add-customer-name': duplicateCustomerMessage(duplicate.name) } : {};
+}
+
+/** The phone number is optional; anything typed must pass the shared phone rule. */
+export function checkCustomerPhone(phone: string): Errors {
+  const message = phoneError(phone);
+  return message ? { 'add-customer-phone': message } : {};
 }
 
 /** Credit and staff accounts need a limit; credit may also have a usual number of days to pay. */
 export function checkCustomerTerms(kind: CustomerKind | '', limit: string, days: string): Errors {
   const errors: Errors = {};
-  if ((kind === 'CREDIT' || kind === 'STAFF') && !POSITIVE_MONEY.test(limit.trim())) {
+  if (kind === 'STAFF' && !POSITIVE_MONEY.test(limit.trim())) {
     errors['add-customer-limit'] =
-      kind === 'STAFF'
-        ? 'Enter the monthly limit in US dollars, for example 60 or 60.50.'
-        : 'Enter the most this customer may owe, for example 1000.';
+      'Enter the monthly limit in US dollars, for example 60 or 60.50.';
+  }
+  if (kind === 'CREDIT') {
+    const problem = checkNumericText(limit, CREDIT_LIMIT_RULE);
+    if (problem) errors['add-customer-limit'] = problem;
   }
   if (kind === 'CREDIT' && days.trim()) {
-    if (!/^\d{1,3}$/.test(days.trim())) {
-      errors['add-customer-days'] =
-        'Enter the usual days to pay as a whole number, for example 30.';
-    } else if (Number(days.trim()) > 365) {
-      errors['add-customer-days'] = 'The usual days to pay cannot be more than 365.';
-    }
+    const problem = checkNumericText(days, CREDIT_DAYS_RULE);
+    if (problem) errors['add-customer-days'] = problem;
   }
   return errors;
 }

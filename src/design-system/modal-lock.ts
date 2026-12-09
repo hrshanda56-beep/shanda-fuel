@@ -88,3 +88,10 @@ export function acquireModalLock(overlay: LockElement, body: LockBody): () => vo
     if (current === state) apply(state);
   };
 }
+
+/** True when `overlay` is the topmost open modal, so only that one answers Escape and Tab. */
+export function isTopmostModal(overlay: LockElement | null): boolean {
+  if (!overlay) return false;
+  if (!current) return true;
+  return current.stack[current.stack.length - 1] === overlay;
+}

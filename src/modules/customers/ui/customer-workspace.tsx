@@ -330,9 +330,13 @@ export function CustomerWorkspace({
           }
           canAdd={capabilities?.manageCustomer ?? false}
           canOpenAccount={capabilities?.openAccount ?? false}
+          existing={customers.map((customer) => ({
+            name: customer.displayName,
+            href: customerHref(customer),
+          }))}
         />
         <Link
-          className="button button-primary"
+          className="button button-secondary"
           href={buildContextHref('/customers/account-controls', search, current)}
         >
           Customer controls

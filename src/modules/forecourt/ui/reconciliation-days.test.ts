@@ -16,7 +16,7 @@ describe('the days the Reconciliations page can show', () => {
     });
     expect(choices.map((c) => c.value)).toEqual(['jan15', 'd7', 'd6']);
     expect(choices[0]!.label).toBe('15 Jan 2026 · 1 waiting for review');
-    expect(choices[1]!.label).toBe('07 Dec 2026');
+    expect(choices[1]!.label).toBe('7 Dec 2026');
   });
 
   it('lists a day once, with its waiting note', () => {
@@ -26,7 +26,7 @@ describe('the days the Reconciliations page can show', () => {
       selected: recent[0],
     });
     expect(choices.map((c) => c.value)).toEqual(['d6', 'd7']);
-    expect(choices[0]!.label).toBe('06 Dec 2026 · 2 waiting for review');
+    expect(choices[0]!.label).toBe('6 Dec 2026 · 2 waiting for review');
   });
 
   it('always includes the day on screen', () => {

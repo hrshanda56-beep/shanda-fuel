@@ -747,15 +747,24 @@ export async function getSettlementOverviewInTransaction(
   const result = await transaction.execute<{
     settlements: ProviderSettlementSummaryRow[];
     unmatched: UnmatchedQueryRow[];
+    has_provider_account: boolean;
   }>(sql`
   with settlements as (${settlementSummaryQuery(context)}), unmatched as (${unmatchedPaymentQuery(context)})
   select coalesce((select json_agg(settlements) from settlements), '[]'::json) as settlements,
-    coalesce((select json_agg(unmatched) from unmatched), '[]'::json) as unmatched
+    coalesce((select json_agg(unmatched) from unmatched), '[]'::json) as unmatched,
+    -- Whether any active provider account can be used at this station (its own, or one for all).
+    exists (
+      select 1 from app.provider_accounts a
+        join app.payment_providers p on p.tenant_id = a.tenant_id and p.id = a.provider_id
+       where a.tenant_id = ${context.tenantId} and a.status = 'ACTIVE' and p.status = 'ACTIVE'
+         and (a.station_id is null or a.station_id = ${context.stationId})
+    ) as has_provider_account
  `);
   const rows = result[0];
   if (!rows) throw new AppError('INVARIANT_VIOLATION', 'Settlement overview was not returned');
   return {
     settlements: mapSettlementRows(rows.settlements),
     unmatched: mapUnmatchedRows(rows.unmatched),
+    hasProviderAccount: rows.has_provider_account,
   };
 }

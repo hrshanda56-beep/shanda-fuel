@@ -160,7 +160,7 @@ function FieldLabel({
   );
 }
 
-function FieldError({ id, error }: { id?: string; error?: string }) {
+function FieldError({ id, error }: { id?: string; error?: ReactNode }) {
   if (!error) return null;
   return (
     <p className="field-error" id={id} role="alert">
@@ -258,7 +258,8 @@ export function Field({
   id: string;
   label: string;
   hint?: string;
-  error?: string;
+  /** Plain text, or text with a link in it (for example "open the existing account"). */
+  error?: ReactNode;
   required?: boolean;
   optional?: boolean;
   children: ReactNode;

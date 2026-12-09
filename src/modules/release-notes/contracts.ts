@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PHONE_MESSAGE, isValidPhone } from '../../platform/validation/phone';
 import type { PermissionCode } from '../../platform/security/permissions';
 
 export const RELEASE_NOTE_PERMISSION_CODES = [
@@ -30,6 +31,10 @@ const optionalText = (max: number) =>
     .transform((value) => (value === '' ? null : value))
     .nullable()
     .optional();
+const optionalPhone = optionalText(40).refine(
+  (value) => value == null || isValidPhone(value),
+  PHONE_MESSAGE,
+);
 const prefix = z
   .string()
   .trim()
@@ -102,7 +107,7 @@ export const saveReleaseNoteSignatorySchema = z.object({
   fullName: text(120).min(1),
   jobTitle: optionalText(120),
   /** Printed under this person's signature as "Authorised signatory contact". Leave out to keep. */
-  contactNumber: optionalText(40),
+  contactNumber: optionalPhone,
   /** The login this person signs in with, so they can approve their own signature. Leave out to keep. */
   membershipId: uuid.nullable().optional(),
   /** Leave out to keep what is stored; `null` removes the signature. */
@@ -148,7 +153,7 @@ export const saveReleaseNoteDriverSchema = z.object({
   expectedVersion: version.optional(),
   fullName: text(120).min(1),
   idNumber: optionalText(40),
-  phone: optionalText(40),
+  phone: optionalPhone,
   status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
 });
 
@@ -184,7 +189,7 @@ export const saveReleaseNoteDraftSchema = z.object({
   driverId: uuid.nullable().optional(),
   driverName: text(120).min(1),
   driverIdNumber: optionalText(40),
-  driverPhone: optionalText(40),
+  driverPhone: optionalPhone,
   /** Save a typed truck or driver so it can be picked next time. */
   rememberTruck: z.boolean().default(true),
   rememberDriver: z.boolean().default(true),

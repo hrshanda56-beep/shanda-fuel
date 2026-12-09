@@ -12,7 +12,16 @@ const detail: DeliveryDetail = {
   waterTestRequired: true,
   canConfirm: true,
   tanks: [
-    { id: 'tk1', code: 'T1', productId: 'p1', productName: 'Diesel', unit: 'LITRES' as const },
+    {
+      id: 'tk1',
+      code: 'T1',
+      productId: 'p1',
+      productName: 'Diesel',
+      unit: 'LITRES' as const,
+      capacityLitres: '20000',
+      poolCapacityLitres: '20000',
+      booksLitres: '8000',
+    },
   ],
   delivery: {
     id: 'd1',

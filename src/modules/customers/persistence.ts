@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AppError } from '../../platform/errors';
+import { duplicateCustomerMessage, plainCustomerName } from './limits';
 import {
   ExactDecimal,
   businessDate,
@@ -281,6 +282,12 @@ export async function createCustomerInTransaction(
 ) {
   const id = randomUUID();
   if (input.legalEntityId) await assertLegalEntityExists(transaction, context, input.legalEntityId);
+  await assertCustomerNameFree(
+    transaction,
+    context,
+    input.displayName,
+    input.legalEntityId ?? null,
+  );
   await transaction.execute(sql`
     insert into app.customers (id, tenant_id, account_reference, display_name, contact_metadata, legal_entity_id, created_by, updated_by)
     values (${id}, ${context.tenantId}, ${input.accountReference}, ${input.displayName}, ${JSON.stringify(input.contactMetadata ?? {})}::jsonb, ${input.legalEntityId ?? null}, ${context.authority.membership.membershipId}, ${context.authority.membership.membershipId})
@@ -290,6 +297,26 @@ export async function createCustomerInTransaction(
     accountReference: input.accountReference,
     legalEntityId: input.legalEntityId ?? null,
   };
+}
+
+/**
+ * A second customer with the same name in the same legal entity is refused. Names are compared
+ * ignoring case, leading and trailing spaces and repeated spaces.
+ */
+async function assertCustomerNameFree(
+  transaction: CustomerTransaction,
+  context: CustomerCommandContext,
+  displayName: string,
+  legalEntityId: string | null,
+) {
+  const rows = await transaction.execute<{ display_name: string }>(sql`
+    select display_name from app.customers
+    where tenant_id = ${context.tenantId}
+      and legal_entity_id is not distinct from ${legalEntityId}
+      and lower(regexp_replace(btrim(display_name), '\\s+', ' ', 'g')) = ${plainCustomerName(displayName)}
+    limit 1
+  `);
+  if (rows[0]) throw new AppError('CONFLICT', duplicateCustomerMessage(rows[0].display_name));
 }
 
 async function assertLegalEntityExists(

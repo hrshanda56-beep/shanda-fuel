@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { PHONE_MESSAGE, isValidPhone } from '../../platform/validation/phone';
 import { AppError } from '../../platform/errors';
 import {
   authorizeSupplierCommand,
@@ -40,7 +41,13 @@ const creditLimitText = z
 
 const supplierDetailFields = {
   contactName: z.string().trim().max(200).nullable().optional(),
-  contactPhone: z.string().trim().max(60).nullable().optional(),
+  contactPhone: z
+    .string()
+    .trim()
+    .max(60)
+    .refine((value) => isValidPhone(value), PHONE_MESSAGE)
+    .nullable()
+    .optional(),
   contactEmail: z.string().trim().max(200).nullable().optional(),
   /** Usual credit period in days; null clears it. */
   defaultCreditDays: z.number().int().min(0).max(365).nullable().optional(),

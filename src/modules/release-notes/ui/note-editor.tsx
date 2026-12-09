@@ -1,5 +1,6 @@
 'use client';
 
+import { phoneError } from '@/platform/validation/phone';
 import { Fragment, useState } from 'react';
 import { Checkbox, Select } from '@/design-system/forms';
 import { InfoTip } from '@/design-system/info-tip';
@@ -278,7 +279,12 @@ export function NoteEditor({
     if (Object.keys(dates).length) return { step: 'date', found: dates };
     const truck = checkTruck(savedTruck ? savedTruck.truckReg : null, truckReg);
     if (Object.keys(truck).length) return { step: truckIsNew ? 'newTruck' : 'truck', found: truck };
-    const driver = checkDriver(savedDriver ? savedDriver.fullName : null, driverName);
+    const driver = {
+      ...checkDriver(savedDriver ? savedDriver.fullName : null, driverName),
+      ...(savedDriver || !phoneError(driverPhone)
+        ? {}
+        : { 'rn-driver-phone': phoneError(driverPhone)! }),
+    };
     if (Object.keys(driver).length)
       return { step: driverIsNew ? 'newDriver' : 'driver', found: driver };
     const bad = firstLineProblem(lines);
@@ -746,7 +752,7 @@ export function NoteEditor({
                   autoComplete="off"
                 />
               </Field>
-              <Field id="rn-driver-phone" label="Phone" optional>
+              <Field id="rn-driver-phone" label="Phone" error={errors['rn-driver-phone']} optional>
                 <input
                   id="rn-driver-phone"
                   type="tel"

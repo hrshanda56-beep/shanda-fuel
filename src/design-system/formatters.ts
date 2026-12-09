@@ -135,14 +135,30 @@ export function formatRatio(value: string): string {
   return formatDecimal(value);
 }
 
+/** A date as the app writes it everywhere: "9 Dec 2026" (no leading zero), in the viewer's timezone. */
 export function formatDate(value: DateInput, locale = 'en-GB'): string {
   const date = toDate(value);
   if (!date) return '—';
 
   return new Intl.DateTimeFormat(locale, {
-    day: '2-digit',
+    day: 'numeric',
     month: 'short',
     year: 'numeric',
+  }).format(date);
+}
+
+/** A date and time as the app writes them: "9 Dec 2026, 18:03" (24-hour), in the viewer's timezone. */
+export function formatDateTime(value: DateInput, locale = 'en-GB'): string {
+  const date = toDate(value);
+  if (!date) return '—';
+
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
   }).format(date);
 }
 
@@ -165,7 +181,7 @@ export function formatBusinessDate(value: string, locale = 'en-GB'): string {
   }
 
   return new Intl.DateTimeFormat(locale, {
-    day: '2-digit',
+    day: 'numeric',
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',

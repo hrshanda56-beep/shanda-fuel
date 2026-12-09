@@ -1,3 +1,5 @@
+import { phoneError } from '../../platform/validation/phone';
+
 /** The checks behind the "Add supplier" guide. Pure, so they are tested alone. Keys are element ids. */
 
 export type Errors = Record<string, string>;
@@ -10,14 +12,15 @@ export function checkSupplierName(code: string, legalName: string): Errors {
   return errors;
 }
 
-export function checkSupplierContact(email: string): Errors {
+export function checkSupplierContact(email: string, phone = ''): Errors {
+  const errors: Errors = {};
+  const problem = phoneError(phone);
+  if (problem) errors['supplier-contact-phone'] = problem;
   const value = email.trim();
   if (value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-    return {
-      'supplier-contact-email': 'Enter a valid email address, for example name@company.com.',
-    };
+    errors['supplier-contact-email'] = 'Enter a valid email address, for example name@company.com.';
   }
-  return {};
+  return errors;
 }
 
 export function checkSupplierCredit(creditDays: string, creditLimit: string): Errors {
