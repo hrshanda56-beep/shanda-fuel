@@ -557,6 +557,11 @@ export function SupplierWorkspace({
           initialRole={transportersOnly ? 'TRANSPORT' : ''}
           fixedRole={transportersOnly}
           companyName={currentLegalEntityName ?? 'the selected company'}
+          existing={allRows.map((row) => ({
+            supplierId: row.supplierId,
+            name: row.legalName,
+            code: row.code,
+          }))}
           busy={creating}
           error={createError}
           onCancel={() => setCreateOpen(false)}

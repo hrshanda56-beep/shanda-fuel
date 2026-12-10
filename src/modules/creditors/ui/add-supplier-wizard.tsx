@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { ErrorState, Field, FieldError } from '@/design-system/primitives';
 import {
@@ -18,6 +19,11 @@ import {
   checkSupplierName,
 } from '../new-supplier-checks';
 import { formatMoney } from '@/design-system/formatters';
+import {
+  DUPLICATE_SUPPLIER_NAME_MESSAGE,
+  findDuplicateSupplierName,
+  type ExistingSupplier,
+} from '../supplier-duplicates';
 
 type SupplierStep = 'does' | 'who' | 'code' | 'reg' | 'contact' | 'credit' | 'review';
 
@@ -69,12 +75,15 @@ export function AddSupplierWizard({
   companyName,
   initialRole = '',
   fixedRole = false,
+  existing = [],
   busy,
   error,
   onCancel,
   onSubmit,
 }: {
   companyName: string;
+  /** Every supplier already in this business, so a second one with the same name or code is blocked. */
+  existing?: readonly ExistingSupplier[];
   /** The answer the first question starts on. None until a choice is made. */
   initialRole?: SupplierRole | '';
   /** The role is already decided (Transporters page): the first question is skipped. */
@@ -103,6 +112,19 @@ export function AddSupplierWizard({
     onCancel,
   });
   const { step, errors } = wizard;
+  // The duplicate-name message carries a link to the supplier who already has the name.
+  const duplicateName = findDuplicateSupplierName(form.legalName, existing);
+  const nameError =
+    duplicateName && errors['supplier-legal-name'] === DUPLICATE_SUPPLIER_NAME_MESSAGE ? (
+      <>
+        {DUPLICATE_SUPPLIER_NAME_MESSAGE}{' '}
+        <Link href={`/suppliers/${encodeURIComponent(duplicateName.supplierId)}`}>
+          View {duplicateName.name}
+        </Link>
+      </>
+    ) : (
+      errors['supplier-legal-name']
+    );
   const set = (patch: Partial<NewSupplierValue>) =>
     setForm((current) => ({ ...current, ...patch }));
 
@@ -115,7 +137,11 @@ export function AddSupplierWizard({
       );
     }
     if (step === 'who') {
-      const found = checkSupplierName(form.code || 'x', form.legalName);
+      const found = checkSupplierName(form.code || 'x', form.legalName, [], undefined);
+      const taken = findDuplicateSupplierName(form.legalName, existing);
+      if (taken && !found['supplier-legal-name']) {
+        found['supplier-legal-name'] = DUPLICATE_SUPPLIER_NAME_MESSAGE;
+      }
       return wizard.advance(
         found['supplier-legal-name'] ? { 'supplier-legal-name': found['supplier-legal-name'] } : {},
         'code',
@@ -123,7 +149,7 @@ export function AddSupplierWizard({
       );
     }
     if (step === 'code') {
-      const found = checkSupplierName(form.code, form.legalName || 'x');
+      const found = checkSupplierName(form.code, form.legalName || 'x', existing);
       return wizard.advance(
         found['supplier-code'] ? { 'supplier-code': found['supplier-code'] } : {},
         'reg',
@@ -187,12 +213,7 @@ export function AddSupplierWizard({
       ) : null}
       {step === 'who' ? (
         <WizardStep wizard={wizard} title="Who is the supplier?">
-          <Field
-            id="supplier-legal-name"
-            label="Legal name"
-            error={errors['supplier-legal-name']}
-            required
-          >
+          <Field id="supplier-legal-name" label="Legal name" error={nameError} required>
             <input
               id="supplier-legal-name"
               value={form.legalName}

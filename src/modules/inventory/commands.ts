@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { refineMaxMoney } from '../../platform/validation/money-limit';
 import { AppError } from '../../platform/errors';
 import { deriveBusinessDate } from '../../platform/domain/business-time';
 import { DECIMAL_POLICIES, ExactDecimal, litres } from '../../platform/domain/primitives';
@@ -259,7 +260,7 @@ const currencyCode = z
   .string()
   .trim()
   .regex(/^[A-Za-z]{3}$/);
-const costAmount = z.string().regex(/^\d+(?:\.\d{1,4})?$/);
+const costAmount = refineMaxMoney(z.string().regex(/^\d+(?:\.\d{1,4})?$/), '1500.00', 0);
 const openingInventoryCostPayload = authorityPayload.extend({
   tankId: uuid,
   amount: costAmount.optional(),

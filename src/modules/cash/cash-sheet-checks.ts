@@ -4,10 +4,13 @@
  */
 
 import { formatMoney } from '../../design-system/formatters';
+import { MAX_MONEY_INPUT_DEFAULT } from '../../platform/validation/limits';
+import { moneyLimitMessage } from '../../platform/validation/money-limit';
 import { rangeMessage } from '../../platform/validation/numeric-range';
 
 export type Errors = Record<string, string>;
 
+const MAX_DEFAULT_SCALED = BigInt(MAX_MONEY_INPUT_DEFAULT) * 10_000n;
 const AMOUNT = /^\d+(?:\.\d{1,4})?$/;
 
 /** An amount in ten-thousandths, or null when it is not a plain non-negative number. */
@@ -32,6 +35,8 @@ function checkAmount(id: string, value: string, max?: string): Errors {
       ? 'Enter a number of 0.01 or more, for example 1500 or 1500.50.'
       : rangeMessage({ min: 0.01, max: Number(cleanAmount(max ?? '0')), example: '500' });
   if (!value.trim() || have === null || have <= 0n) return { [id]: range };
+  // With no cash-available limit, an amount above 1,000,000 is still refused.
+  if (limit === null && have > MAX_DEFAULT_SCALED) return { [id]: moneyLimitMessage('1500.50') };
   if (limit !== null && have > limit) {
     return { [id]: `That is more than the ${formatMoney(cleanAmount(max ?? ''))} available.` };
   }

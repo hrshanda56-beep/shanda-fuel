@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { checkPoLitres } from './po-litres-check';
 import type { PermissionCode } from '../../platform/security/permissions';
 
 export const PURCHASING_PERMISSION_CODES = [
@@ -14,10 +15,11 @@ const litres = z
   .string()
   .min(1)
   .max(24)
-  .regex(
-    /^\d{1,12}(?:\.\d{1,3})?$/,
-    'Litres must be a number below one trillion with at most 3 decimals',
-  );
+  // 1 to 100,000 litres with at most 3 decimals: the same check, and words, as the order screen.
+  .superRefine((value, ctx) => {
+    const problem = checkPoLitres(value);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  });
 const price = z
   .string()
   .min(1)

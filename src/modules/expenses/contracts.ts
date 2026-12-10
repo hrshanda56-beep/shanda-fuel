@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import type { PermissionCode } from '../../platform/security/permissions';
+import { moneyLimitMessage } from '../../platform/validation/money-limit';
+import { exceedsMaximum } from '../../platform/validation/amount-check';
+import { MAX_MONEY_INPUT_DEFAULT } from '../../platform/validation/limits';
+import { EXPENSE_TOO_LARGE_MESSAGE, isOverExpenseMaximum } from './amount-limit';
 import {
   EXPENSE_CATEGORY_CLASSIFICATIONS,
   EXPENSE_ENTRY_PAYMENT_METHODS,
@@ -27,6 +31,15 @@ const decimal = z
   .min(1)
   .max(30)
   .regex(/^\d+(?:\.\d{1,4})?$/, 'An exact decimal string with at most 4 decimals is required');
+/** One expense is 0.01 to 1,000,000.00; the wizard shows the same words (amount-limit.ts). */
+const expenseAmount = decimal.refine((value) => !isOverExpenseMaximum(value), {
+  message: EXPENSE_TOO_LARGE_MESSAGE,
+});
+/** Any other money amount in expenses: over the default maximum is refused. */
+const moneyAmount = (example: string, min?: number) =>
+  decimal.refine((value) => !exceedsMaximum(value, MAX_MONEY_INPUT_DEFAULT), {
+    message: moneyLimitMessage(example, min),
+  });
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A YYYY-MM-DD date is required');
 const version = z.number().int().nonnegative();
 const reason = z.string().trim().min(1).max(500);
@@ -45,10 +58,10 @@ export const setExpensePolicySchema = z.object({
   commandType: z.literal('SetExpensePolicy'),
   tenantId: uuid,
   legalEntityId: uuid,
-  stepUpThreshold: decimal.nullable(),
-  secondApprovalThreshold: decimal.nullable(),
+  stepUpThreshold: moneyAmount('500.00', 0).nullable(),
+  secondApprovalThreshold: moneyAmount('500.00', 0).nullable(),
   /** Omit to keep the current limit; null removes it, so a supervisor can approve nothing. */
-  supervisorApprovalLimit: decimal.nullable().optional(),
+  supervisorApprovalLimit: moneyAmount('500.00', 0).nullable().optional(),
   /** Omit when creating the first policy; required when changing an existing one. */
   expectedVersion: version.optional(),
 });
@@ -63,7 +76,7 @@ export const submitExpenseSchema = stationBase
     description: z.string().trim().min(1).max(500),
     payee: z.string().trim().max(160).optional(),
     reference: z.string().trim().max(120).optional(),
-    amount: decimal,
+    amount: expenseAmount,
     /** Optional: how it was paid. Station cash is taken off the cash available for collection. */
     paymentMethod: z.enum(EXPENSE_ENTRY_PAYMENT_METHODS).optional(),
     /** Required when paymentMethod is OTHER: what it was. */
@@ -85,7 +98,7 @@ export const correctExpenseFactsSchema = stationBase
     expenseId: uuid,
     expectedVersion: version,
     expectedVersionId: uuid,
-    amount: decimal,
+    amount: expenseAmount,
     description: z.string().trim().min(1).max(500),
     payee: z.string().trim().max(160).optional(),
     reference: z.string().trim().max(120).optional(),
@@ -139,7 +152,7 @@ export const recordExpensePaymentSchema = stationBase
     recurringPeriodId: uuid.optional(),
     expectedVersion: version,
     paymentDate: date,
-    amount: decimal,
+    amount: moneyAmount('250.00'),
     settlementSource: z.enum(SETTLEMENT_SOURCES),
     cashMovementId: uuid.optional(),
     externalReference: z.string().trim().min(1).max(160).optional(),
@@ -160,7 +173,7 @@ export const createRecurringCostTemplateSchema = stationBase.extend({
   commandType: z.literal('CreateRecurringCostTemplate'),
   categoryId: uuid,
   name: z.string().trim().min(1).max(160),
-  amount: decimal,
+  amount: moneyAmount('1500.00'),
   startDate: date,
   endDate: date.optional(),
 });
@@ -188,7 +201,7 @@ export const adjustRecurringCostRecognitionSchema = stationBase.extend({
   commandType: z.literal('AdjustRecurringCostRecognition'),
   periodId: uuid,
   recognitionDate: date,
-  amount: decimal,
+  amount: moneyAmount('250.00'),
   reason,
 });
 

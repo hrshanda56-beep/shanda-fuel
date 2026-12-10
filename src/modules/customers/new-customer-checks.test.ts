@@ -47,8 +47,19 @@ describe('new customer checks', () => {
     expect(checkCustomerTerms('CREDIT', '1000000', '')).toEqual({});
     expect(checkCustomerTerms('CREDIT', '1000000.01', '')['add-customer-limit']).toBe(range);
     expect(checkCustomerTerms('CREDIT', '0.5', '')['add-customer-limit']).toBe(range);
-    expect(checkCustomerTerms('CREDIT', '10.123', '')['add-customer-limit']).toBe(range);
     expect(checkCustomerTerms('CREDIT', '99999999', '')['add-customer-limit']).toBe(range);
+    expect(checkCustomerTerms('CREDIT', '0', '')['add-customer-limit']).toBe(range);
+    expect(checkCustomerTerms('CREDIT', '-5', '')['add-customer-limit']).toBe(range);
+  });
+
+  it('says which of the three credit limit problems it is (empty, range, decimals)', () => {
+    const empty = 'Enter the credit limit, for example 1000.';
+    const decimals = 'Enter an amount with at most 2 decimals, for example 1000.00.';
+    expect(checkCustomerTerms('CREDIT', '', '')['add-customer-limit']).toBe(empty);
+    expect(checkCustomerTerms('CREDIT', 'abc', '')['add-customer-limit']).toBe(empty);
+    expect(checkCustomerTerms('CREDIT', '1000.555', '')['add-customer-limit']).toBe(decimals);
+    expect(checkCustomerTerms('CREDIT', '10.123', '')['add-customer-limit']).toBe(decimals);
+    expect(checkCustomerTerms('CREDIT', '1000.55', '')).toEqual({});
   });
 
   it('states the days-to-pay range from the real limits', () => {

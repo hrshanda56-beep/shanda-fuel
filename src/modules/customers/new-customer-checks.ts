@@ -1,3 +1,6 @@
+import { checkAmountText, type AmountSpec } from '../../platform/validation/amount-check';
+import { moneyLimitMessage } from '../../platform/validation/money-limit';
+import { MAX_MONEY_INPUT_DEFAULT } from '../../platform/validation/limits';
 import { checkNumericText, type NumericRule } from '../../platform/validation/numeric-range';
 import { phoneError } from '../../platform/validation/phone';
 import {
@@ -16,6 +19,22 @@ export const CREDIT_LIMIT_RULE: NumericRule = {
   decimals: CREDIT_LIMIT_DECIMALS,
   example: '1000',
 };
+/** The credit limit, checked in the order every amount is (empty, too small, decimals, too large). */
+export const CREDIT_LIMIT_SPEC: AmountSpec = {
+  min: CREDIT_LIMIT_MIN,
+  max: CREDIT_LIMIT_MAX,
+  decimals: CREDIT_LIMIT_DECIMALS,
+  empty: 'Enter the credit limit, for example 1000.',
+  range: 'Enter a number between 1 and 1,000,000, for example 1000.',
+  tooManyDecimals: 'Enter an amount with at most 2 decimals, for example 1000.00.',
+};
+
+/** Null when the credit limit is acceptable; otherwise the one message to show. No commas. */
+export function checkCreditLimit(text: string): string | null {
+  if (text.includes(',')) return CREDIT_LIMIT_SPEC.empty;
+  return checkAmountText(text, CREDIT_LIMIT_SPEC);
+}
+
 export const CREDIT_DAYS_RULE: NumericRule = {
   min: CREDIT_DAYS_MIN,
   max: CREDIT_DAYS_MAX,
@@ -68,9 +87,11 @@ export function checkCustomerTerms(kind: CustomerKind | '', limit: string, days:
   if (kind === 'STAFF' && !POSITIVE_MONEY.test(limit.trim())) {
     errors['add-customer-limit'] =
       'Enter the monthly limit in US dollars, for example 60 or 60.50.';
+  } else if (kind === 'STAFF' && Number(limit.trim()) > MAX_MONEY_INPUT_DEFAULT) {
+    errors['add-customer-limit'] = moneyLimitMessage('60');
   }
   if (kind === 'CREDIT') {
-    const problem = checkNumericText(limit, CREDIT_LIMIT_RULE);
+    const problem = checkCreditLimit(limit);
     if (problem) errors['add-customer-limit'] = problem;
   }
   if (kind === 'CREDIT' && days.trim()) {

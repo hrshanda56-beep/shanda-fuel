@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { limitIssueMessage } from '../../platform/validation/money-limit';
 import { AppError } from '../../platform/errors';
 import {
   executeExpenseCommand,
@@ -182,12 +183,16 @@ export async function executeExpenseCommandFromRequest(
   );
   const parsed = EXPENSE_COMMAND_SCHEMAS[commandType].safeParse(body);
   if (!parsed.success) {
-    throw new AppError('VALIDATION_FAILED', 'The expense command is invalid', {
-      issues: parsed.error.issues.map((issue) => ({
-        path: issue.path.join('.'),
-        message: issue.message,
-      })),
-    });
+    throw new AppError(
+      'VALIDATION_FAILED',
+      limitIssueMessage(parsed.error.issues) ?? 'The expense command is invalid',
+      {
+        issues: parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      },
+    );
   }
   // Each schema has been validated for this exact command type above.
   const input = parsed.data as never as ExpenseCommandInput<ExpenseCommandType> & {

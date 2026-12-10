@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { refineMaxMoney } from '../../platform/validation/money-limit';
 import { AppError } from '../../platform/errors';
 import { ownerMayApproveOwn } from '../../platform/security/separation-of-duties';
 import { fuelDeliveries } from '../../platform/db/schema/a4';
@@ -77,8 +78,8 @@ const driverConfirmationPayload = authorityPayload.extend({
 const lossClaimPayload = authorityPayload.extend({
   liableParty: z.enum(LOSS_LIABLE_PARTIES),
   status: z.enum(LOSS_RECOVERY_STATUSES),
-  expectedAmount: z.string().trim().nullish(),
-  recoveredAmount: z.string().trim().nullish(),
+  expectedAmount: refineMaxMoney(z.string().trim(), '250.00', 0).nullish(),
+  recoveredAmount: refineMaxMoney(z.string().trim(), '250.00', 0).nullish(),
   settlementMethod: z.enum(LOSS_SETTLEMENT_METHODS).nullish(),
   currency: z.string().trim().length(3).nullish(),
   note: z.string().trim().max(500).nullish(),

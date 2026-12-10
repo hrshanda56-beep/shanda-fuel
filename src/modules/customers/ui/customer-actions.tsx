@@ -9,7 +9,9 @@ import { formatTileMoney } from '@/modules/reporting/format';
 import { StepUpDialog } from '@/modules/setup/ui/step-up-dialog';
 import type { CustomerAccount, CustomerSummary } from './types';
 import { checkNumericText } from '@/platform/validation/numeric-range';
-import { CREDIT_LIMIT_RULE } from '../new-customer-checks';
+import { checkCreditLimit } from '../new-customer-checks';
+import { checkPaymentAmount } from '../payment-checks';
+import { checkMoneyMaximum } from '@/platform/validation/money-limit';
 
 export type ActionStation = { id: string; name: string; code: string };
 export type ActionProduct = {
@@ -210,9 +212,10 @@ export function CustomerActions({
     const who = customer.displayName;
 
     if (sheet === 'payment' && creditAccount) {
-      const value = parsePositive(amount, 2);
+      const amountProblem = checkPaymentAmount(amount);
+      const value = amountProblem ? null : parsePositive(amount, 2);
       const found: Record<string, string> = {};
-      if (!value) found['action-amount'] = 'Enter the amount received, for example 250.00.';
+      if (amountProblem) found['action-amount'] = amountProblem;
       if (!stationId) found['action-station'] = 'Choose the station where the money was received.';
       if (Object.keys(found).length > 0 || !value) return invalid(found);
       await send(
@@ -238,6 +241,8 @@ export function CustomerActions({
         if (!value) {
           return invalid({ 'action-amount': 'Enter the amount paid in, for example 500.00.' });
         }
+        const tooMuch = checkMoneyMaximum(value, '500.00');
+        if (tooMuch) return invalid({ 'action-amount': tooMuch });
         await send(
           {
             commandType: 'RecordPrepaidTopUp',
@@ -282,7 +287,7 @@ export function CustomerActions({
       if (!newKind) return invalid({ 'action-kind': 'Choose the kind of account to open.' });
       let limit: string | null = null;
       if (newKind === 'CREDIT') {
-        const problem = checkNumericText(creditLimit, CREDIT_LIMIT_RULE);
+        const problem = checkCreditLimit(creditLimit);
         if (problem) return invalid({ 'action-limit': problem });
         limit = creditLimit.trim();
       }

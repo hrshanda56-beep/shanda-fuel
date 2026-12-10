@@ -18,6 +18,9 @@ import { assertProductBelongsToTenant } from '../inventory/persistence';
 import { nozzleInUseSql } from '../inventory/equipment-usage';
 import { checkMeterWorkingSinceDate } from './meter-working-since';
 import { createProductPayload, setProductKindPayload } from './product-contract';
+import { exceedsMaximum } from '../../platform/validation/amount-check';
+import { MAX_MONEY_INPUT_DEFAULT } from '../../platform/validation/limits';
+import { moneyLimitMessage, refineMaxMoney } from '../../platform/validation/money-limit';
 
 /**
  * Milestone A owner self-service setup commands. These are the only setup
@@ -108,7 +111,10 @@ const draftPricePayload = authority.extend({
   unitPrice: z
     .string()
     .trim()
-    .regex(/^\d+(?:\.\d{1,6})?$/, 'A decimal price is required'),
+    .regex(/^\d+(?:\.\d{1,6})?$/, 'A decimal price is required')
+    .refine((value) => !exceedsMaximum(value, MAX_MONEY_INPUT_DEFAULT), {
+      message: moneyLimitMessage('1.45'),
+    }),
   currency: z
     .string()
     .trim()
@@ -153,7 +159,7 @@ const setAlertSettingsPayload = authority.extend({
   dueSoonDays: z.number().int().min(1).max(60),
   posSettlementLagDays: z.number().int().min(0).max(30),
   reportGraceDays: z.number().int().min(0).max(14),
-  cashShortageMinimum: z.string().regex(/^\d+(?:\.\d{1,4})?$/),
+  cashShortageMinimum: refineMaxMoney(z.string().regex(/^\d+(?:\.\d{1,4})?$/), '5.00', 0),
 });
 
 const recordBankBalancePayload = authority.extend({
@@ -162,7 +168,10 @@ const recordBankBalancePayload = authority.extend({
   balance: z
     .string()
     .trim()
-    .regex(/^-?\d+(?:\.\d{1,4})?$/, 'A balance such as 1250.50 is required'),
+    .regex(/^-?\d+(?:\.\d{1,4})?$/, 'A balance such as 1250.50 is required')
+    .refine((value) => !exceedsMaximum(value, MAX_MONEY_INPUT_DEFAULT), {
+      message: moneyLimitMessage('1250.50', 0),
+    }),
   asOfDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   note: z.string().trim().max(500).optional(),
 });

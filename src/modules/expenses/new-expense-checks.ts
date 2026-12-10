@@ -1,10 +1,12 @@
 /** The checks behind the "Enter an expense" and "Add a regular cost" guides. Pure, so they are tested alone. Keys are element ids. */
-import { parseAmount } from './ui/expense-format';
+import { checkMoneyMaximum } from '../../platform/validation/money-limit';
+import { checkExpenseAmount, EXPENSE_AMOUNT_RANGE } from './amount-limit';
+import { parseAmount, todayInBusinessTime } from './ui/expense-format';
 
 export type Errors = Record<string, string>;
 
-/** An amount is 0.01 or more with at most two decimals; the server sets no upper limit. */
-const AMOUNT_RANGE = 'Enter a number of 0.01 or more, with at most 2 decimals, for example 25.50.';
+const AMOUNT_RANGE = EXPENSE_AMOUNT_RANGE;
+export const FUTURE_EXPENSE_MESSAGE = 'The expense date cannot be in the future.';
 
 /** True when the chosen kind of expense is the catch-all, so the person must say what it is. */
 export function isOtherKind(name: string): boolean {
@@ -26,10 +28,14 @@ export function checkExpenseMoney(
   date: string,
   stationId: string,
   needsStation: boolean,
+  today: string = todayInBusinessTime(),
 ): Errors {
   const errors: Errors = {};
-  if (!parseAmount(amount)) errors['expense-amount'] = AMOUNT_RANGE;
+  const amountProblem = checkExpenseAmount(amount);
+  if (amountProblem) errors['expense-amount'] = amountProblem;
+  else if (!parseAmount(amount)) errors['expense-amount'] = AMOUNT_RANGE;
   if (!date) errors['expense-date'] = 'Choose the date the money was spent.';
+  else if (date > today) errors['expense-date'] = FUTURE_EXPENSE_MESSAGE;
   if (needsStation && !stationId)
     errors['expense-station'] = 'Choose the station that spent the money.';
   return errors;
@@ -68,6 +74,10 @@ export function checkRegularWhat(
 export function checkRegularMoney(amount: string, start: string, end: string): Errors {
   const errors: Errors = {};
   if (!parseAmount(amount)) errors['regular-amount'] = AMOUNT_RANGE;
+  else {
+    const tooMuch = checkMoneyMaximum(amount, '1500.00');
+    if (tooMuch) errors['regular-amount'] = tooMuch;
+  }
   if (!start) errors['regular-start'] = 'Choose the date it starts.';
   else if (end && end < start) errors['regular-end'] = 'It cannot stop before it starts.';
   return errors;

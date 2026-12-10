@@ -27,17 +27,21 @@ import {
 import { setPurchasingPolicyInTransaction } from './purchasing-persistence';
 import { INVOICE_LINE_TYPES } from './purchasing-policy';
 import { EXPENSE_PAYMENT_METHODS } from '../expenses/domain';
+import { refineMaxMoney } from '../../platform/validation/money-limit';
 
 const uuid = z.string().uuid();
 const decimal = z
   .string()
   .min(1)
   .regex(/^\d+(?:\.\d+)?$/, 'An exact decimal string is required');
+/** Money with the default maximum (1,000,000); the same words as every other money input. */
+const money = (example: string, min?: number) => refineMaxMoney(decimal, example, min);
 const base = z.object({ tenantId: uuid, legalEntityId: uuid });
 
-const creditLimitText = z
-  .string()
-  .regex(/^\d+(?:\.\d{1,4})?$/, 'An amount with at most four decimals is required');
+const creditLimitText = refineMaxMoney(
+  z.string().regex(/^\d+(?:\.\d{1,4})?$/, 'An amount with at most four decimals is required'),
+  '5000',
+);
 
 const supplierDetailFields = {
   contactName: z.string().trim().max(200).nullable().optional(),
@@ -93,10 +97,10 @@ const invoiceLineSchema = z.object({
   lineType: z.enum(INVOICE_LINE_TYPES).optional(),
   description: z.string().trim().min(1).max(300),
   quantity: decimal,
-  unitPrice: decimal,
-  amount: decimal.optional(),
+  unitPrice: money('1.45'),
+  amount: money('250.00').optional(),
   vatRate: percent.optional(),
-  vatAmount: decimal.optional(),
+  vatAmount: money('37.50', 0).optional(),
   /** Attaches the line to one of the document's delivery links (same delivery/allocation). */
   deliveryId: uuid.optional(),
   allocationId: uuid.optional(),
@@ -116,9 +120,9 @@ const submitDocumentSchema = base.extend({
   /** Days after the invoice date that payment falls due; the due date is worked out from it. */
   creditPeriodDays: z.number().int().min(0).max(365).optional(),
   /** Payable total (net plus VAT). Must equal the sum of the lines exactly. */
-  amount: decimal,
-  netAmount: decimal.optional(),
-  vatAmount: decimal.optional(),
+  amount: money('250.00'),
+  netAmount: money('250.00').optional(),
+  vatAmount: money('37.50', 0).optional(),
   lines: z.array(invoiceLineSchema).max(200).optional(),
   deliveryReferences: z
     .array(
@@ -129,7 +133,7 @@ const submitDocumentSchema = base.extend({
         /** FUEL for the supplier's invoice, TRANSPORT for the transporter's own bill. */
         kind: z.enum(['FUEL', 'TRANSPORT']).optional(),
         invoicedQuantityLitres: decimal.optional(),
-        invoicedAmount: decimal.optional(),
+        invoicedAmount: money('250.00').optional(),
       }),
     )
     .max(100)
@@ -162,7 +166,7 @@ const submitPaymentSchema = base.extend({
   commandType: z.literal('SubmitSupplierPayment'),
   supplierId: uuid,
   paymentDate: z.string(),
-  amount: decimal,
+  amount: money('250.00'),
   reference: z.string().trim().min(1).max(120),
   paymentMethod: z.enum(EXPENSE_PAYMENT_METHODS).optional(),
   bankAccountId: uuid.optional(),
@@ -179,7 +183,7 @@ const allocatePaymentSchema = base.extend({
   paymentId: uuid,
   expectedVersion: z.number().int().nonnegative(),
   allocations: z
-    .array(z.object({ documentId: uuid, amount: decimal }))
+    .array(z.object({ documentId: uuid, amount: money('250.00') }))
     .min(1)
     .max(100),
 });
@@ -202,7 +206,7 @@ const setPurchasingPolicySchema = base.extend({
   quantityToleranceLitres: nullableDecimal,
   quantityTolerancePercent: nullableDecimal,
   priceTolerancePercent: nullableDecimal,
-  amountTolerance: nullableDecimal,
+  amountTolerance: refineMaxMoney(decimal, '25.00', 0).nullish(),
   overReceiptToleranceLitres: nullableDecimal,
   overReceiptTolerancePercent: nullableDecimal,
   toleranceAction: z.enum(['FLAG', 'REQUIRE_APPROVAL']).nullish(),

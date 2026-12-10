@@ -286,7 +286,17 @@ export function ExpenseWizard({
           title="When was it spent?"
           hint="Change the day if it was earlier."
         >
-          <Field id="expense-date" label="Date" error={errors['expense-date']} required>
+          <Field
+            id="expense-date"
+            label="Date"
+            hint={
+              form.date && formatFriendlyDate(form.date) !== '—'
+                ? `That is ${formatFriendlyDate(form.date)}.`
+                : undefined
+            }
+            error={errors['expense-date']}
+            required
+          >
             <input
               id="expense-date"
               type="date"

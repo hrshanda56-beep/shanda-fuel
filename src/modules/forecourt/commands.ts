@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { refineMaxMoney } from '../../platform/validation/money-limit';
 import { AppError } from '../../platform/errors';
 import { meterSegments } from '../../platform/db/schema/a3';
 import { ExactDecimal, litres, money, unitPrice } from '../../platform/domain/primitives';
@@ -3262,7 +3263,7 @@ const declarationPayload = z
       'BENEFIT_INTERNAL',
       'OTHER',
     ]),
-    amount: z.string(),
+    amount: refineMaxMoney(z.string(), '250.00', 0),
     reason: z.string().optional(),
   })
   .strict();

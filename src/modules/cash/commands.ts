@@ -18,6 +18,8 @@ import {
   submitCashHandoverInTransaction,
 } from './persistence';
 
+import { refineMaxMoney } from '../../platform/validation/money-limit';
+
 const uuid = z.string().uuid();
 const decimalString = z
   .string()
@@ -81,7 +83,7 @@ const confirmDepositSchema = commandContext.extend({
   commandType: z.literal('ConfirmBankDeposit'),
   depositId: uuid,
   expectedVersion: z.number().int().nonnegative(),
-  confirmedAmount: decimalString,
+  confirmedAmount: refineMaxMoney(decimalString, '1500.50'),
   bankReference: z.string().trim().min(1).max(120),
   /** The date the bank gives for the deposit. Not in the future. */
   bankDate: z
@@ -97,7 +99,7 @@ const submitHandoverSchema = commandContext.extend({
   fromLocationId: uuid,
   toLocationId: uuid,
   expectedAmount: decimalString,
-  countedAmount: decimalString,
+  countedAmount: refineMaxMoney(decimalString, '1500.50'),
   reason: z.string().trim().max(500).optional(),
 });
 
