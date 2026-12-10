@@ -734,7 +734,7 @@ export async function saveReleaseNoteDraftInTransaction(
   if (current.status !== 'DRAFT') {
     throw new AppError(
       'INVARIANT_VIOLATION',
-      'Only a draft can be edited; void it and start again',
+      'This release note is no longer a draft, or it was removed, so it cannot be changed. Go back to the list to see where it is.',
     );
   }
   assertVersion(current.version, input.expectedVersion, 'The draft');

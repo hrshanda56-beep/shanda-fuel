@@ -21,7 +21,10 @@ html {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   text-size-adjust: 100%;
-  font-feature-settings: 'cv11', 'ss01';
+  /* Inter: l with a tail (cv05) so l, I and 1 differ in codes and amounts; round quotes (ss03). */
+  font-feature-settings: 'cv05', 'ss03';
+  font-variant-numeric: tabular-nums;
+  font-optical-sizing: auto;
 }
 
 body {

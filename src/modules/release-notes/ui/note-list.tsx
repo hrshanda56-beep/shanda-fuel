@@ -8,6 +8,21 @@ import type { ReleaseNoteListRow } from '../queries';
 import styles from './release-notes.module.css';
 import { noteStatusView } from './status';
 
+/**
+ * Drafts first (the list arrives newest first, and the sort keeps that order), then issued notes
+ * with the highest RN number first, then everything else in the order it arrived.
+ */
+function byDraftsThenNumber(a: ReleaseNoteListRow, b: ReleaseNoteListRow): number {
+  const rank = (row: ReleaseNoteListRow) =>
+    row.status === 'DRAFT' ? 0 : row.status === 'ISSUED' ? 1 : 2;
+  const apart = rank(a) - rank(b);
+  if (apart !== 0) return apart;
+  if (a.status === 'ISSUED' && b.status === 'ISSUED') {
+    return (b.docNumber ?? '').localeCompare(a.docNumber ?? '', undefined, { numeric: true });
+  }
+  return 0;
+}
+
 type Filter = 'ALL' | 'DRAFT' | 'NEEDS_SORD' | 'ISSUED' | 'VOIDED';
 
 export function NoteList({
@@ -21,15 +36,17 @@ export function NoteList({
   const [search, setSearch] = useState('');
   const shown = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return rows.filter(
-      (row) =>
-        (filter === 'ALL' ||
-          (filter === 'NEEDS_SORD' ? row.missingSOrdCount > 0 : row.status === filter)) &&
-        (!needle ||
-          [row.docNumber, row.releaseOrderRef, row.depotName, row.truckReg, row.driverName]
-            .filter(Boolean)
-            .some((value) => value!.toLowerCase().includes(needle))),
-    );
+    return rows
+      .filter(
+        (row) =>
+          (filter === 'ALL' ||
+            (filter === 'NEEDS_SORD' ? row.missingSOrdCount > 0 : row.status === filter)) &&
+          (!needle ||
+            [row.docNumber, row.releaseOrderRef, row.depotName, row.truckReg, row.driverName]
+              .filter(Boolean)
+              .some((value) => value!.toLowerCase().includes(needle))),
+      )
+      .sort(byDraftsThenNumber);
   }, [rows, filter, search]);
   const waiting = rows.filter((row) => row.missingSOrdCount > 0).length;
 
@@ -72,7 +89,7 @@ export function NoteList({
           {waiting === 1
             ? '1 draft is waiting for its S-ORD number.'
             : `${waiting} drafts are waiting for their S-ORD numbers.`}{' '}
-          Open a draft and choose Edit to add it. A note cannot be issued without one.
+          Open a draft and choose Add S-ORD numbers. A note cannot be issued without one.
         </p>
       ) : null}
       <Card>

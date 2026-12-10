@@ -736,18 +736,24 @@
     border-radius: var(--radius-xl);
     background: var(--figure-bg);
     color: #14201e;
+    /* A soft top highlight and a low shadow lift the card off the page. */
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 55%),
+      0 1px 2px rgb(19 19 18 / 4%),
+      0 6px 16px rgb(19 19 18 / 5%);
   }
 
+  /* Softer, more muted fills: champagne, sage-mint and moss rather than primaries. */
   .today-figure:nth-child(1) {
-    --figure-bg: #ecd57a;
+    --figure-bg: #eddfae;
   }
 
   .today-figure:nth-child(2) {
-    --figure-bg: #b5e6d0;
+    --figure-bg: #cbe6d8;
   }
 
   .today-figure:nth-child(3) {
-    --figure-bg: #c3d9b8;
+    --figure-bg: #d3e0c8;
   }
 
   .today-figure:nth-child(4) {
@@ -766,6 +772,7 @@
 
   .today-figure-value {
     font-size: var(--font-size-4xl, 2.25rem);
+    letter-spacing: -0.025em;
   }
 }
 
@@ -1247,18 +1254,24 @@ button.today-period {
     border-radius: var(--radius-xl);
     background: var(--figure-bg);
     color: #14201e;
+    /* A soft top highlight and a low shadow lift the card off the page. */
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 55%),
+      0 1px 2px rgb(19 19 18 / 4%),
+      0 6px 16px rgb(19 19 18 / 5%);
   }
 
+  /* Softer, more muted fills: champagne, sage-mint and moss rather than primaries. */
   .today-figure:nth-child(1) {
-    --figure-bg: #ecd57a;
+    --figure-bg: #eddfae;
   }
 
   .today-figure:nth-child(2) {
-    --figure-bg: #b5e6d0;
+    --figure-bg: #cbe6d8;
   }
 
   .today-figure:nth-child(3) {
-    --figure-bg: #c3d9b8;
+    --figure-bg: #d3e0c8;
   }
 
   .today-figure:nth-child(4) {

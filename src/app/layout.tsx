@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { ClerkProvider } from '@clerk/nextjs';
+import { Inter } from 'next/font/google';
 
 // Design-system foundation first, then app-level styles. Order matters.
 import '@/design-system/styles/tokens.css';
@@ -23,6 +24,17 @@ import { shellInitScript } from '@/design-system/shell-preferences';
 import { themeInitScript } from '@/design-system/theme';
 import { ClerkAvailabilityProvider } from '@/platform/auth/auth-mode';
 import { isLocalDevBypassEnabled } from '@/platform/auth/dev-bypass';
+
+// One typeface on every device. next/font downloads Inter at build time and
+// serves it from our own origin (CSP font-src 'self'), so there is no request
+// to Google from the browser and no layout shift. tokens.css puts it first in
+// --font-sans, with the system stack as the fallback while it loads.
+const inter = Inter({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-inter',
+  axes: ['opsz'],
+});
 
 export const metadata: Metadata = {
   title: {
@@ -55,7 +67,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     // The init scripts may set data-theme / data-sidebar before hydration.
     // data-scroll-behavior: in-page anchors scroll smoothly; route changes jump.
-    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={inter.variable}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript + shellInitScript }} />
       </head>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { Fragment, useState } from 'react';
 import { Checkbox, Select } from '@/design-system/forms';
 import { InfoTip } from '@/design-system/info-tip';
@@ -45,6 +46,7 @@ import {
 
 const QUANTITY = /^\d+(\.\d{1,3})?$/;
 const NEW_VALUE = '__new__';
+const LIST_PATH = '/release-notes';
 
 type NoteStep =
   | 'depot'
@@ -112,6 +114,7 @@ export function NoteEditor({
   onSaved: (documentId: string) => void;
   onCancel: () => void;
 }) {
+  const router = useRouter();
   const command = useReleaseNoteCommand(tenantId);
   const depots = register.depots.filter((d) => d.status === 'ACTIVE');
   const trucks = register.trucks.filter((t) => t.status === 'ACTIVE');
@@ -1082,9 +1085,10 @@ export function NoteEditor({
                   </WizardSummaryRow>
                   <WizardSummaryRow
                     label={lines.length > 1 ? `S-ORD number ${at + 1}` : 'S-ORD number'}
+                    changeLabel={item.sOrdNumber.trim() ? 'Change' : 'Add'}
                     onChange={() => wizard.change('sord', at)}
                   >
-                    {item.sOrdNumber.trim() || 'Not added yet'}
+                    {item.sOrdNumber.trim() || 'Not added yet. You can save the draft without it.'}
                   </WizardSummaryRow>
                 </Fragment>
               ))}
@@ -1152,7 +1156,15 @@ export function NoteEditor({
               </WizardQuiet>
             ) : null}
             {command.error ? (
-              <ErrorState title="That did not go through" message={command.error} />
+              <ErrorState
+                title="That did not go through"
+                message={command.error}
+                action={
+                  <Button type="button" variant="secondary" onClick={() => router.push(LIST_PATH)}>
+                    Back to the list
+                  </Button>
+                }
+              />
             ) : null}
             <WizardActions
               wizard={wizard}

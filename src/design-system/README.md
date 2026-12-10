@@ -60,10 +60,11 @@ names are aliases kept so existing module CSS renders; do not use them in new co
 - **Colour:** neutral greys carry the interface. The Shanda Fuel green (`#0d6b58`) is the
   accent: primary actions, focus, selection, links, and "informational" status. Use it
   sparingly; a screen should read as mostly neutral.
-- **Type:** the native system UI stack (SF Pro, Segoe UI Variable, Roboto): no web-font
-  download or layout shift. `--font-size-2xs` … `--font-size-4xl`. Controls and tables use `md` (14px),
+- **Type:** Inter, self-hosted through `next/font` (no third-party request, no layout shift),
+  with the native system stack as the fallback. Figures are tabular everywhere
+  (`font-variant-numeric` on `html`), so amounts and litres line up. `--font-size-2xs` … `--font-size-4xl`. Controls and tables use `md` (14px),
   reading text `base` (15px). Weights stop at semibold (600) for headings; avoid bold
-  walls. Numbers use `.numeric` (tabular figures).
+  walls. Amounts and litres need no class; `.numeric` stays for places that reset the font.
 - **Space:** 4px scale `--space-1` … `--space-20`. Page rhythm uses `--page-gutter`,
   `--page-block`, `--section-gap`, `--grid-gap` (fluid).
 - **Radius:** `xs 4 · sm 6 · md 8 (controls) · lg 12 (cards) · xl 16 (dialogs) · full`.
