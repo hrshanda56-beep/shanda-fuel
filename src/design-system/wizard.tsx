@@ -188,6 +188,8 @@ function autoContinue(target: HTMLElement, root: HTMLElement | null, lastKey: nu
   if (!isSelect && !isRadio) return;
   if (isSelect && !target.value) return;
   if (Date.now() - lastKey < 600) return;
+  // Leave enough time for an explicit Continue click to win while React commits the next screen.
+  // This still feels immediate, while avoiding a second advance on slower pages.
   window.setTimeout(() => {
     // A select can be changed immediately before the caller presses Continue. In that case the
     // scheduled auto-advance must not run against the next question after React reuses the same
@@ -207,8 +209,6 @@ function autoContinue(target: HTMLElement, root: HTMLElement | null, lastKey: nu
     const button = root.querySelector<HTMLButtonElement>(`.${styles.actions} button`);
     if (!button || button.disabled || !FORWARD_LABEL.test(button.textContent?.trim() ?? '')) return;
     button.click();
-  // Leave enough time for an explicit Continue click to win while React commits the next screen.
-  // This still feels immediate, while avoiding a second advance on slower pages.
   }, 500);
 }
 
