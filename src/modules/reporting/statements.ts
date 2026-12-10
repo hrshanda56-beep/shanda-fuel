@@ -4,6 +4,7 @@
  * Nothing here is a ledger balance: these are management statements, unaudited.
  * Pure; no UI or database code.
  */
+import { formatLitresSpelled } from '../../design-system/formatters';
 import type { ManagementReport } from './contracts';
 import { addExact, exact, ratioPercentage, subtractExact, sumExact } from './domain';
 import { operatingProfit } from './operating-profit';
@@ -532,7 +533,7 @@ export function buildFinancialPosition(report: ManagementReport): FinancialPosit
       note: !extra?.receivedNotInvoiced
         ? 'Not available.'
         : extra.receivedNotInvoiced.value === null
-          ? `${extra.receivedNotInvoiced.unpricedLitres} litres were received with no cost recorded yet.`
+          ? `${formatLitresSpelled(extra.receivedNotInvoiced.unpricedLitres)} were received with no cost recorded yet.`
           : undefined,
     },
     {

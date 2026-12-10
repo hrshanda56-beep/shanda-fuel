@@ -5,6 +5,7 @@ import {
   formatDateTimeInTimeZone,
   formatDecimal,
   formatLitres,
+  formatLitresSpelled,
   formatMoney,
   formatUnitPriceText,
   formatUsd,
@@ -26,7 +27,7 @@ describe('presentation formatters', () => {
     expect(formatUsd('10562.6349')).toBe('$10,562.63');
     expect(formatUsd('-0.0049')).toBe('$0.00');
     expect(formatUsd('-12.3456')).toBe('($12.35)');
-    expect(formatLitres('1050.375')).toBe('1,050.38L');
+    expect(formatLitres('1050.375')).toBe('1,050.375 L');
     expect(formatPercentage('4.25')).toBe('4.25%');
   });
 
@@ -106,9 +107,9 @@ describe('presentation formatters', () => {
 describe('formatQuantity', () => {
   it('writes litres as L and kilograms as kg, with litres as the default', async () => {
     const { formatQuantity, quantityUnitShort } = await import('./formatters');
-    expect(formatQuantity('1250')).toBe('1,250L');
-    expect(formatQuantity('1250', 'LITRES')).toBe('1,250L');
-    expect(formatQuantity('480.5', 'KILOGRAMS')).toBe('480.5kg');
+    expect(formatQuantity('1250')).toBe('1,250 L');
+    expect(formatQuantity('1250', 'LITRES')).toBe('1,250 L');
+    expect(formatQuantity('480.5', 'KILOGRAMS')).toBe('480.5 kg');
     expect(formatQuantity('abc', 'KILOGRAMS')).toBe('—');
     expect(quantityUnitShort('KILOGRAMS')).toBe('kg');
     expect(quantityUnitShort(undefined)).toBe('L');

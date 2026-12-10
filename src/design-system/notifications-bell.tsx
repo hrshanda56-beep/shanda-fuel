@@ -182,7 +182,7 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
                         disabled={loadingPage}
                         onClick={() => goToPage(page + 1)}
                       >
-                        More Items
+                        More items
                       </button>
                     ) : null}
                   </div>

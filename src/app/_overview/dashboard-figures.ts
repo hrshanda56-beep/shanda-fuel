@@ -238,7 +238,7 @@ export function signedMoney(value: string): string {
   return tone === 'short' ? `(${amount})` : `+${amount}`;
 }
 
-/** "(12L)" short / "+4kg" over / "0L" none. A mix of litre and kilogram fuels has no single figure. */
+/** "(12 L)" short / "+4 kg" over / "0 L" none. A mix of litre and kilogram fuels has no single figure. */
 export function signedLitres(value: string, unit?: CombinedUnit): string {
   if (unit === 'MIXED') return 'Mixed units';
   const tone = varianceTone(value);

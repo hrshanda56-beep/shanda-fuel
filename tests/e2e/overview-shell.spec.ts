@@ -155,7 +155,7 @@ test('key figures show the approved totals', async ({ page }) => {
     '$2,484.12',
   );
   await expect(figures.locator('.today-figure', { hasText: 'Litres sold' })).toContainText(
-    '1,284L',
+    '1,284 L',
   );
   await expect(figures.locator('.today-figure', { hasText: 'Account sales' })).toContainText(
     '$100.00',
@@ -246,13 +246,13 @@ test('the sales chart is also available as a keyboard-operable table', async ({ 
   await expect(rows).toHaveCount(7);
   // Oldest day: no approved report, said in words rather than shown as 0.
   await expect(rows.first()).toContainText('No approved report');
-  await expect(rows.first()).not.toContainText('0L');
+  await expect(rows.first()).not.toContainText('0 L');
   // Yesterday: exact totals per configured product.
-  await expect(rows.nth(5)).toContainText('1,284L');
-  await expect(rows.nth(5)).toContainText('578L');
-  await expect(rows.nth(5)).toContainText('706L');
+  await expect(rows.nth(5)).toContainText('1,284 L');
+  await expect(rows.nth(5)).toContainText('578 L');
+  await expect(rows.nth(5)).toContainText('706 L');
   // Today: a product without an approved row is unavailable, not zero.
-  await expect(rows.nth(6)).toContainText('10L');
+  await expect(rows.nth(6)).toContainText('10 L');
   await expect(rows.nth(6).locator('td').last()).toContainText('No approved figure');
 
   const results = await new AxeBuilder({ page }).include('.today-chart-table').analyze();
@@ -386,11 +386,11 @@ test('notifications can move through more items', async ({ page }) => {
 
   await page.getByRole('button', { name: /^Notifications/ }).click();
   await expect(page.getByRole('link', { name: 'First notification' })).toBeVisible();
-  await page.getByRole('button', { name: 'More Items', exact: true }).click();
+  await page.getByRole('button', { name: 'More items', exact: true }).click();
 
   await expect(page.getByRole('link', { name: 'Seventh notification' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Previous Items', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'More Items', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'More items', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Previous Items', exact: true }).click();
   await expect(page.getByRole('link', { name: 'First notification' })).toBeVisible();

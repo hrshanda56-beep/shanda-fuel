@@ -4,7 +4,7 @@ import { formatReportLitres, formatTileLitres, formatTileMoney } from './format'
 describe('formatReportLitres', () => {
   it('distinguishes unavailable measurements from measured zero', () => {
     expect(formatReportLitres(null)).toBe('Unavailable');
-    expect(formatReportLitres('0.000')).toBe('0L');
+    expect(formatReportLitres('0.000')).toBe('0 L');
   });
 });
 
@@ -36,14 +36,14 @@ describe('formatTileMoney', () => {
 
 describe('formatTileLitres', () => {
   it('rounds exact decimals to whole litres with separators', () => {
-    expect(formatTileLitres('1284.499')).toBe('1,284L');
-    expect(formatTileLitres('1284.5')).toBe('1,285L');
-    expect(formatTileLitres('0.000')).toBe('0L');
+    expect(formatTileLitres('1284.499')).toBe('1,284 L');
+    expect(formatTileLitres('1284.5')).toBe('1,285 L');
+    expect(formatTileLitres('0.000')).toBe('0 L');
   });
 
   it('keeps the sign for negative variances', () => {
-    expect(formatTileLitres('-12.6')).toBe('(13L)');
-    expect(formatTileLitres('-0.2')).toBe('0L');
+    expect(formatTileLitres('-12.6')).toBe('(13 L)');
+    expect(formatTileLitres('-0.2')).toBe('0 L');
   });
 
   it('never turns a missing value into zero', () => {

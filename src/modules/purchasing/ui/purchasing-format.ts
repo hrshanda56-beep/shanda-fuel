@@ -74,7 +74,7 @@ export function litresText(
 ): string {
   if (value === null || value === undefined || !/^-?\d+(?:\.\d+)?$/.test(value.trim())) return '—';
   const trimmed = new Decimal(value.trim()).toFixed().replace(/(\.\d*?)0+$/, '$1');
-  return formatDecimal(trimmed.replace(/\.$/, ''), unit === 'KILOGRAMS' ? 'kg' : 'L');
+  return formatDecimal(trimmed.replace(/\.$/, ''), unit === 'KILOGRAMS' ? ' kg' : ' L');
 }
 
 /** A per-litre price, e.g. "USD 1.45 per litre". Keeps up to four decimals, at least two. */

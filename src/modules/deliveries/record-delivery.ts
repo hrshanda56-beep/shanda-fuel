@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { formatLitresSpelled } from '../../design-system/formatters';
 
 export type CompartmentRow = {
   number: number;
@@ -46,12 +47,12 @@ export function shortageOrExcess(
     ? {
         kind: 'SHORT',
         litres,
-        text: `Shortage of ${litres} ${unitWord(unit)} against the delivery note.`,
+        text: `Shortage of ${formatLitresSpelled(litres, unit)} against the delivery note.`,
       }
     : {
         kind: 'OVER',
         litres,
-        text: `Excess of ${litres} ${unitWord(unit)} against the delivery note.`,
+        text: `Excess of ${formatLitresSpelled(litres, unit)} against the delivery note.`,
       };
 }
 

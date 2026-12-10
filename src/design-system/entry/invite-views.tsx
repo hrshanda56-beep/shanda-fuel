@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
 
 import { Button, Field } from '../primitives';
@@ -16,7 +17,7 @@ export function InviteUnavailable() {
         <p>Ask your manager to send a new invitation.</p>
       </header>
       <p className="entry-secondary">
-        <a href="/login">Already have an account? Sign in</a>
+        <Link href="/login">Already have an account? Sign in</Link>
       </p>
     </section>
   );

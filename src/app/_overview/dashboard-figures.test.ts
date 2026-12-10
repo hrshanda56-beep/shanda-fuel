@@ -206,8 +206,8 @@ describe('signed display', () => {
     expect(signedMoney('-30.85')).toBe('($30.85)');
     expect(signedMoney('2')).toBe('+$2.00');
     expect(signedMoney('0.00')).toBe('$0.00');
-    expect(signedLitres('-12.4')).toBe('(12L)');
-    expect(signedLitres('1284.5')).toBe('+1,285L');
+    expect(signedLitres('-12.4')).toBe('(12 L)');
+    expect(signedLitres('1284.5')).toBe('+1,285 L');
   });
 
   it('thins axis labels evenly', () => {

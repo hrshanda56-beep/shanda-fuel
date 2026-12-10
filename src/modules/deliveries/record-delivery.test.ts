@@ -51,3 +51,17 @@ describe('compartmentSumProblem', () => {
     expect(compartmentSumProblem([row(1, '5000', '')], '5000', '4983')).toMatch(/Compartment 1/);
   });
 });
+
+describe('the excess message groups thousands (round 2)', () => {
+  it('says Excess of 59,000 litres, not 59000', () => {
+    expect(shortageOrExcess('1000', '60000', 'LITRES')?.text).toBe(
+      'Excess of 59,000 litres against the delivery note.',
+    );
+    expect(shortageOrExcess('60000', '1000', 'LITRES')?.text).toBe(
+      'Shortage of 59,000 litres against the delivery note.',
+    );
+    expect(shortageOrExcess('1000', '1250.5', 'LITRES')?.text).toBe(
+      'Excess of 250.5 litres against the delivery note.',
+    );
+  });
+});

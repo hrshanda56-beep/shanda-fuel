@@ -2,6 +2,7 @@ import { formatBusinessDate } from '@/design-system/formatters';
 import { formatStationDateTime } from '@/platform/time/station-time';
 
 import type { AuditItem } from '../audit-view';
+import { upperFileTypeFirstWord } from './file-type-words';
 
 /**
  * The grey line under an Activity log entry: area, who, and when. The time is always shown on
@@ -44,7 +45,7 @@ export function friendlyAction(what: string): string {
   if (known) return known;
   const save = /^save\s+(.+)$/i.exec(what.trim());
   if (save) return `Saved ${save[1]}`;
-  return what;
+  return upperFileTypeFirstWord(what);
 }
 
 /** Turns any plain YYYY-MM-DD in a line of text into the app's date ("8 Nov 2026"). */

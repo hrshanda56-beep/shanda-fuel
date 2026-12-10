@@ -77,12 +77,23 @@ export function formatUsd(value: string): string {
   return cents.isNegative() && !cents.isZero() ? `(${text})` : text;
 }
 
+/**
+ * Litres as a person reads them: thousands separators, a space, then a capital L ("8,470 L").
+ * Trailing zeros are dropped and at most 3 decimals are shown ("1,250.5 L").
+ */
 export function formatLitres(value: string): string {
   if (!DECIMAL_PATTERN.test(value.trim())) return '—';
-  const fixed = new Decimal(value.trim()).toDecimalPlaces(2).toFixed(2);
+  const fixed = new Decimal(value.trim()).toDecimalPlaces(3).toFixed(3);
   const trimmed = fixed.replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1');
   const [whole = '', fraction] = trimmed.split('.');
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction ? `.${fraction}` : ''}L`;
+  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction ? `.${fraction}` : ''} L`;
+}
+
+/** Litres spelled out in a sentence, with the same separators: "59,000 litres" (or "kilograms"). */
+export function formatLitresSpelled(value: string, unit?: 'LITRES' | 'KILOGRAMS'): string {
+  const short = formatLitres(value);
+  if (short === '—') return short;
+  return `${short.slice(0, -2)} ${unit === 'KILOGRAMS' ? 'kilograms' : 'litres'}`;
 }
 
 export type QuantityUnit = 'LITRES' | 'KILOGRAMS';
@@ -92,11 +103,11 @@ export function quantityUnitShort(unit: QuantityUnit | undefined): string {
   return unit === 'KILOGRAMS' ? 'kg' : 'L';
 }
 
-/** A quantity of fuel in its own unit: "1,250L" or "480kg". Litres is the default. */
+/** A quantity of fuel in its own unit: "1,250 L" or "480 kg". Litres is the default. */
 export function formatQuantity(value: string, unit?: QuantityUnit): string {
   if (unit !== 'KILOGRAMS') return formatLitres(value);
   const formatted = formatLitres(value);
-  return formatted === '—' ? formatted : `${formatted.slice(0, -1)}kg`;
+  return formatted === '—' ? formatted : `${formatted.slice(0, -2)} kg`;
 }
 
 /** The unit as a word for a table cell: "Litres", "Kilograms" or "Mixed units". */

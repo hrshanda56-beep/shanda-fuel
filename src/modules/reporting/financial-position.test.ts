@@ -169,6 +169,6 @@ describe('buildFinancialPosition', () => {
       }),
     );
     expect(p.net).toBeNull();
-    expect(find(p, 'Fuel received, not yet invoiced')?.note).toContain('500.000 litres');
+    expect(find(p, 'Fuel received, not yet invoiced')?.note).toContain('500 litres');
   });
 });
