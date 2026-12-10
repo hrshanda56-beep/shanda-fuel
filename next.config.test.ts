@@ -64,14 +64,14 @@ describe('Next security headers', () => {
   it('allows only same-origin PDF previews to be framed by the app', async () => {
     const rules = await routeHeaders();
     const releaseNoteRule = rules.find((rule) => rule.source === '/api/release-notes/pdf');
-    const salesPdfRule = rules.find(
-      (rule) => rule.source === '/api/sales-documents/:file(pdf|preview)',
+    const pdfPreviewRule = rules.find(
+      (rule) => rule.source === '/api/:module(sales-documents|release-notes)/:file(pdf|preview)',
     );
     expect(releaseNoteRule?.headers).toEqual([
       { key: 'Content-Security-Policy', value: expect.stringContaining("frame-ancestors 'self'") },
       { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
     ]);
     expect(releaseNoteRule?.headers?.[0]?.value).toContain("object-src 'self'");
-    expect(salesPdfRule?.headers?.[0]?.value).toContain("object-src 'self'");
+    expect(pdfPreviewRule?.headers?.[0]?.value).toContain("object-src 'self'");
   });
 });
