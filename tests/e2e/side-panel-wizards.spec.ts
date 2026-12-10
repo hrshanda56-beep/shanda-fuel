@@ -10,6 +10,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 async function open(page: Page, which: string) {
   await page.goto(`/dev-preview/panel-wizards?w=${which}`);
+  // Typing or clicking before the page has hydrated is lost when React takes over the boxes, so wait
+  // until a button on the page is owned by React.
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll('main button')).some((button) =>
+      Object.keys(button).some((key) => key.startsWith('__reactProps')),
+    ),
+  );
 }
 
 const next = (scope: Page | Locator) => scope.getByRole('button', { name: 'Continue' });
@@ -73,6 +80,12 @@ test.describe('Guides that replaced side panels', () => {
 
   test('staff fuel benefit: who, the usual or own limit, check', async ({ page }) => {
     await open(page, 'staff-benefit');
+    // The wizard puts the cursor in the staff box a moment after the screen appears, and the box
+    // opens its list when focused, which covers Continue. Wait for that, then click away as a
+    // person would.
+    await expect(page.getByRole('combobox')).toBeFocused();
+    await page.getByRole('heading', { name: 'Which staff member?' }).click();
+    await expect(page.getByRole('option').first()).toBeHidden();
     await next(page).click();
     await expect(page.getByText('Choose a staff member.')).toBeVisible();
     await page.getByRole('combobox').click();

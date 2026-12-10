@@ -1,3 +1,4 @@
+import { checkPoLitres, PO_LITRES_RANGE } from '../po-litres-check';
 import { combineQuantityUnits } from '../../../design-system/formatters';
 import Decimal from 'decimal.js';
 import type { StatusTone } from '@/design-system/primitives';
@@ -73,7 +74,7 @@ export function litresText(
 ): string {
   if (value === null || value === undefined || !/^-?\d+(?:\.\d+)?$/.test(value.trim())) return '—';
   const trimmed = new Decimal(value.trim()).toFixed().replace(/(\.\d*?)0+$/, '$1');
-  return formatDecimal(trimmed.replace(/\.$/, ''), unit === 'KILOGRAMS' ? 'kg' : 'L');
+  return formatDecimal(trimmed.replace(/\.$/, ''), unit === 'KILOGRAMS' ? ' kg' : ' L');
 }
 
 /** A per-litre price, e.g. "USD 1.45 per litre". Keeps up to four decimals, at least two. */
@@ -292,17 +293,13 @@ export function checkOrderLines(
     const word = kg ? 'kilograms' : 'litres';
     const one = kg ? 'kilogram' : 'litre';
     const litres = line.litres.trim().replace(/,/g, '');
-    if (!EXACT_NUMBER.test(litres) || new Decimal(litres).lte(0)) {
-      return { ok: false, message: `${label}Enter how many ${word} you are ordering, e.g. 10000.` };
-    }
-    if ((litres.split('.')[1]?.length ?? 0) > 3) {
+    // The allowed range is the one the server enforces: 1 to 100,000, up to 3 decimals.
+    const litresProblem = EXACT_NUMBER.test(litres) ? checkPoLitres(litres) : PO_LITRES_RANGE;
+    if (litresProblem) {
       return {
         ok: false,
-        message: `${label}${kg ? 'Kilograms' : 'Litres'} can have at most 3 decimal places.`,
+        message: `${label}${litresProblem.replace(/^Enter litres/, `Enter ${word}`)}`,
       };
-    }
-    if (new Decimal(litres).gte('1000000000000')) {
-      return { ok: false, message: `${label}That is too many ${word}. Check the number.` };
     }
     const price = line.price.trim().replace(/,/g, '');
     if (price !== '' && EXACT_NUMBER.test(price) && new Decimal(price).gte('1000000000')) {

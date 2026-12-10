@@ -11,13 +11,17 @@ import {
   WizardSummaryRow,
   useWizard,
 } from '@/design-system/wizard';
+import Link from 'next/link';
 import {
   checkCustomerName,
+  checkCustomerPhone,
   checkCustomerTerms,
+  findDuplicateCustomer,
   kindNeedsTerms,
   type CustomerKind,
+  type ExistingCustomer,
 } from '../new-customer-checks';
-import { isDuplicateCustomerName } from './customer-reference';
+import { duplicateCustomerMessage } from '../limits';
 import { formatMoney } from '@/design-system/formatters';
 
 type CustomerStep = 'kind' | 'who' | 'phone' | 'terms' | 'days' | 'review';
@@ -43,7 +47,7 @@ export function AddCustomerWizard({
   canOpenAccount,
   initialKind,
   initial,
-  existingNames,
+  existing,
   busy,
   error,
   onCancel,
@@ -53,7 +57,8 @@ export function AddCustomerWizard({
   initialKind: CustomerKind | '';
   /** What was typed before the dialog was hidden (for the identity check); opens on the check screen. */
   initial: NewCustomerValue | null;
-  existingNames: readonly string[];
+  /** Customers already on the list, so a second one with the same name is blocked before saving. */
+  existing: readonly ExistingCustomer[];
   busy: boolean;
   /** A problem from saving, shown on the check screen. */
   error: string | null;
@@ -82,13 +87,24 @@ export function AddCustomerWizard({
   });
   const { step, errors } = wizard;
   const staff = kind === 'STAFF';
+  // The duplicate-name message carries a link to the customer who already has the name.
+  const duplicate = findDuplicateCustomer(name, existing);
+  const nameError =
+    duplicate && errors['add-customer-name'] === duplicateCustomerMessage(duplicate.name) ? (
+      <>
+        A customer called {`"${duplicate.name}"`} already exists. Use a different name or{' '}
+        <Link href={duplicate.href}>open the existing account</Link>.
+      </>
+    ) : (
+      errors['add-customer-name']
+    );
 
   function next() {
     if (step === 'kind') {
       return wizard.advance({}, 'who', 'review');
     }
     if (step === 'who') {
-      const found = checkCustomerName(kind, name, staffName);
+      const found = checkCustomerName(kind, name, staffName, existing);
       // A kind changed from the check screen may now need terms that were never given.
       const needsTerms =
         kindNeedsTerms(kind) && Object.keys(checkCustomerTerms(kind, limit, days)).length > 0;
@@ -97,7 +113,7 @@ export function AddCustomerWizard({
     if (step === 'phone') {
       const needsTerms =
         kindNeedsTerms(kind) && Object.keys(checkCustomerTerms(kind, limit, days)).length > 0;
-      return wizard.advance({}, needsTerms ? 'terms' : 'review', 'review');
+      return wizard.advance(checkCustomerPhone(phone), needsTerms ? 'terms' : 'review', 'review');
     }
     if (step === 'terms') {
       const found = checkCustomerTerms(kind, limit, days);
@@ -166,15 +182,7 @@ export function AddCustomerWizard({
               />
             </Field>
           ) : (
-            <Field
-              id="add-customer-name"
-              label="Customer name"
-              error={errors['add-customer-name']}
-              required
-              hint={
-                isDuplicateCustomerName(name, existingNames) ? 'Already on your list.' : undefined
-              }
-            >
+            <Field id="add-customer-name" label="Customer name" error={nameError} required>
               <input
                 id="add-customer-name"
                 maxLength={200}
@@ -190,7 +198,12 @@ export function AddCustomerWizard({
       ) : null}
       {step === 'phone' ? (
         <WizardStep wizard={wizard} title="What is their phone number?" hint="Optional.">
-          <Field id="add-customer-phone" label="Phone number" optional>
+          <Field
+            id="add-customer-phone"
+            label="Phone number"
+            error={errors['add-customer-phone']}
+            optional
+          >
             <input
               id="add-customer-phone"
               type="tel"

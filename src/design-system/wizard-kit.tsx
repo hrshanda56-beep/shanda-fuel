@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Checkbox } from './forms';
-import { Button } from './primitives';
+import { Button, FieldError } from './primitives';
 import {
   WizardChoice,
   WizardChoices,
@@ -42,29 +42,35 @@ export function WizardOptions<V extends string>({
   options,
   value,
   onPick,
+  error,
 }: {
   label: string;
   name: string;
   options: readonly WizardOption<V>[];
   value: V | null;
   onPick: (value: V) => void;
+  /** What is wrong with the choice, shown under the list in the same way as under any box. */
+  error?: ReactNode;
 }) {
   return (
-    <WizardChoices label={label}>
-      {options.map((option) => (
-        <WizardChoice
-          key={option.value}
-          id={`${name}-${option.value}`}
-          name={name}
-          checked={value === option.value}
-          onPick={() => onPick(option.value)}
-          detail={option.detail}
-          actions={option.actions}
-        >
-          {option.label}
-        </WizardChoice>
-      ))}
-    </WizardChoices>
+    <>
+      <WizardChoices label={label}>
+        {options.map((option) => (
+          <WizardChoice
+            key={option.value}
+            id={`${name}-${option.value}`}
+            name={name}
+            checked={value === option.value}
+            onPick={() => onPick(option.value)}
+            detail={option.detail}
+            actions={option.actions}
+          >
+            {option.label}
+          </WizardChoice>
+        ))}
+      </WizardChoices>
+      <FieldError id={error ? `${name}-error` : undefined} error={error} />
+    </>
   );
 }
 

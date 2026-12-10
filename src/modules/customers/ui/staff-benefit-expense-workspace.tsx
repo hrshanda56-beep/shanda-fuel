@@ -9,7 +9,7 @@ import { Pagination, usePagination } from '@/design-system/pagination';
 import { Button, Card, EmptyState, ErrorState, Field } from '@/design-system/primitives';
 import { formatTileMoney } from '@/modules/reporting/format';
 import type { StaffBenefitMonth } from '../staff-benefit-expense-read';
-import { formatMoney } from '@/design-system/formatters';
+import { formatMoney, formatQuantity } from '@/design-system/formatters';
 
 export type StaffBenefitExpenseView = Omit<StaffBenefitMonth, 'reference'>;
 
@@ -145,7 +145,7 @@ export function StaffBenefitExpenseWorkspace({
                       {row.cost.lines.map((line) => (
                         <tr key={line.productId}>
                           <th scope="row">{line.productName}</th>
-                          <td>{`${line.litres} ${line.unit === 'KILOGRAMS' ? 'kg' : 'L'}`}</td>
+                          <td>{formatQuantity(line.litres, line.unit)}</td>
                           <td>{line.costPerLitre}</td>
                           <td>{line.cost}</td>
                           <td>{formatTileMoney(line.soldValue)}</td>

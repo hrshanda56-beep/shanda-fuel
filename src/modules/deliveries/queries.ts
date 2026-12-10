@@ -60,7 +60,28 @@ export type DeliveryTank = Readonly<{
   productName: string;
   /** Litres or kilograms, as set for the fuel. */
   unit: 'LITRES' | 'KILOGRAMS';
+  /** What this tank holds. */
+  capacityLitres: string;
+  /** What its cost pool holds, as the Inventory page shows it (tanks of one fuel can share a pool). */
+  poolCapacityLitres: string;
+  /** What the books say is in the pool now, or null when it cannot be read. */
+  booksLitres: string | null;
 }>;
+
+/**
+ * The tank's own capacity, its pool's capacity, and what the books hold for the pool now: the same
+ * figures the Inventory page shows (tanks of one fuel that share a cost pool are one stock, DEC-058).
+ */
+const tankRoomColumns = sql`
+  t.capacity_litres::text as capacity,
+  (select coalesce(sum(pt.capacity_litres), 0)::text from app.tanks pt
+    where pt.tenant_id = t.tenant_id and pt.station_id = t.station_id
+      and pt.cost_pool_tank_id = t.cost_pool_tank_id and pt.status <> 'RETIRED') as pool_capacity,
+  (select coalesce(sum(m.quantity_litres), 0)::text from app.inventory_movements m
+    join app.tanks mt on mt.tenant_id = m.tenant_id and mt.station_id = m.station_id and mt.id = m.tank_id
+    where m.tenant_id = t.tenant_id and m.station_id = t.station_id
+      and mt.cost_pool_tank_id = t.cost_pool_tank_id) as books
+`;
 
 /** One line of the loss report: who or what keeps arriving short. */
 export type LossReportRow = Readonly<{
@@ -145,8 +166,12 @@ export async function queryDeliveryList(input: {
         product_id: string;
         product_name: string;
         unit: string;
+        capacity: string;
+        pool_capacity: string;
+        books: string | null;
       }>(sql`
-        select t.id, t.code, t.product_id, p.name as product_name, p.unit as unit
+        select t.id, t.code, t.product_id, p.name as product_name, p.unit as unit,
+          ${tankRoomColumns}
         from app.tanks t
         join app.products p on p.tenant_id = t.tenant_id and p.id = t.product_id
         where t.tenant_id = ${context.tenantId} and t.station_id = ${context.stationId}
@@ -214,6 +239,9 @@ export async function queryDeliveryList(input: {
           productId: row.product_id,
           productName: row.product_name,
           unit: unitOf(row.unit),
+          capacityLitres: row.capacity,
+          poolCapacityLitres: row.pool_capacity,
+          booksLitres: row.books,
         })),
         deliveries: rows.map((row) => ({
           id: row.id,
@@ -409,8 +437,12 @@ export async function queryDeliveryDetail(input: {
         product_id: string;
         product_name: string;
         unit: string;
+        capacity: string;
+        pool_capacity: string;
+        books: string | null;
       }>(sql`
-        select t.id, t.code, t.product_id, p.name as product_name, p.unit as unit
+        select t.id, t.code, t.product_id, p.name as product_name, p.unit as unit,
+          ${tankRoomColumns}
         from app.tanks t
         join app.products p on p.tenant_id = t.tenant_id and p.id = t.product_id
         where t.tenant_id = ${context.tenantId} and t.station_id = ${context.stationId}
@@ -533,6 +565,9 @@ export async function queryDeliveryDetail(input: {
           productId: row.product_id,
           productName: row.product_name,
           unit: unitOf(row.unit),
+          capacityLitres: row.capacity,
+          poolCapacityLitres: row.pool_capacity,
+          booksLitres: row.books,
         })),
         delivery: {
           id: delivery.id,

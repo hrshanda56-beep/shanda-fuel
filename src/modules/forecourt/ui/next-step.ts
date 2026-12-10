@@ -85,7 +85,7 @@ export type NextStep = Readonly<{
         /** Asked before running; omitted for routine, clearly named actions. */
         confirm?: string;
         /** Ask for a reason (and send it as this field) before running. */
-        askReason?: { field: string; question: string };
+        askReason?: { field: string; question: string; confirmLabel?: string };
         /** Runs first, and only this action is shown: opening the day is part of starting its first shift. */
         before?: PrecedingCommand;
         /** Runs last; a reason, if asked for, goes with this command. Used to end the day with the last shift. */
@@ -195,6 +195,7 @@ function closeShiftAndDayAction(
       : {
           askReason: {
             field: 'reasonWithoutReconciliation',
+            confirmLabel: 'Confirm and close the day',
             question:
               'No figures are approved yet. Why is the day being closed now? The reason is kept in the activity log.',
           },
@@ -592,6 +593,7 @@ export function nextStep(
       : {
           askReason: {
             field: 'reasonWithoutReconciliation',
+            confirmLabel: 'Confirm and close the day',
             question:
               'No figures are approved yet. Why is the day being closed now? The reason is kept in the activity log.',
           },

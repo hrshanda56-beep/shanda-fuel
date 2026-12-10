@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkInviteEmail,
+  checkInviteMethod,
   checkInviteName,
   checkInviteScope,
   checkInviteStaffNumber,
@@ -8,6 +9,12 @@ import {
 } from './staff-invite-checks';
 
 describe('staff invite checks', () => {
+  it('asks for a sign-in choice when none is made', () => {
+    expect(checkInviteMethod('')).toEqual({ 'inv-method': 'Pick one to continue.' });
+    expect(checkInviteMethod('MANUAL')).toEqual({});
+    expect(checkInviteMethod('EMAIL')).toEqual({});
+  });
+
   it('needs a name', () => {
     expect(checkInviteName('  ')).toHaveProperty('inv-name');
     expect(checkInviteName('Tendai')).toEqual({});

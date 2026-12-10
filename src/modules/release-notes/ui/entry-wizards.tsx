@@ -1,5 +1,6 @@
 'use client';
 
+import { phoneError } from '@/platform/validation/phone';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Button, ErrorState, Field } from '@/design-system/primitives';
 import { Select } from '@/design-system/forms';
@@ -243,8 +244,10 @@ export function DriverWizard({
         );
       case 'id':
         return wizard.advance({}, 'phone', 'review');
-      case 'phone':
-        return wizard.advance({}, after('phone'), 'review');
+      case 'phone': {
+        const problem = phoneError(phone);
+        return wizard.advance(problem ? { 'dw-phone': problem } : {}, after('phone'), 'review');
+      }
       case 'status':
         return wizard.advance({}, 'review', 'review');
       case 'review':
@@ -292,7 +295,7 @@ export function DriverWizard({
         ) : null}
         {step === 'phone' ? (
           <WizardStep wizard={wizard} title="What is their phone number?">
-            <Field id="dw-phone" label="Phone" optional>
+            <Field id="dw-phone" label="Phone" error={errors['dw-phone']} optional>
               <input
                 id="dw-phone"
                 value={phone}
@@ -631,8 +634,10 @@ export function SignerWizard({
         );
       case 'title':
         return wizard.advance({}, 'contact', 'review');
-      case 'contact':
-        return wizard.advance({}, 'login', 'review');
+      case 'contact': {
+        const problem = phoneError(contact);
+        return wizard.advance(problem ? { 'sw-contact': problem } : {}, 'login', 'review');
+      }
       case 'login':
         return wizard.advance({}, 'signature', 'review');
       case 'signature':
@@ -694,7 +699,7 @@ export function SignerWizard({
             title="What number can they be reached on?"
             hint="Printed under their signature as the authorised signatory contact."
           >
-            <Field id="sw-contact" label="Phone number" optional>
+            <Field id="sw-contact" label="Phone number" error={errors['sw-contact']} optional>
               <input
                 id="sw-contact"
                 type="tel"

@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+import { checkNumericText } from '../../platform/validation/numeric-range';
+import { isValidPhone, PHONE_MESSAGE } from '../../platform/validation/phone';
+import { CREDIT_DAYS_RULE, checkCreditLimit } from './new-customer-checks';
+import { MAX_MONEY_INPUT_DEFAULT } from '../../platform/validation/limits';
+import { moneyLimitMessage, refineMaxMoney } from '../../platform/validation/money-limit';
+import { checkPaymentAmount } from './payment-checks';
+
 const uuid = z.string().uuid();
 const decimalText = z
   .string()
@@ -17,6 +24,11 @@ const statementPeriod = z
   .string()
   .trim()
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'A statement period must use YYYY-MM');
+
+/** Contact details: the phone number, when given, must pass the shared phone rule. */
+const contactMetadata = z
+  .record(z.string(), z.string().trim().max(200))
+  .refine((value) => isValidPhone(value.phone), { message: PHONE_MESSAGE, path: ['phone'] });
 
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
 
@@ -57,7 +69,13 @@ export const overrideCustomerCreditLimitSchema = z.object({
   tenantId: uuid,
   accountId: uuid,
   expectedVersion: z.number().int().nonnegative(),
-  newLimit: decimalText.refine((value) => /[1-9]/.test(value), 'A credit limit must be above zero'),
+  newLimit: decimalText
+    .refine((value) => /[1-9]/.test(value), 'A credit limit must be above zero')
+    .superRefine((value, ctx) => {
+      // The same words as the credit limit on a new customer.
+      const problem = checkCreditLimit(value);
+      if (problem) ctx.addIssue({ code: 'custom', message: problem });
+    }),
   approvedByMembershipId: uuid,
   reason: z.string().trim().min(1, 'Say why the limit is being changed').max(500),
 });
@@ -80,7 +98,7 @@ export const createCustomerSchema = z.object({
   tenantId: uuid,
   accountReference: z.string().trim().min(1).max(80),
   displayName: z.string().trim().min(1).max(200),
-  contactMetadata: z.record(z.string(), z.string().trim().max(200)).optional(),
+  contactMetadata: contactMetadata.optional(),
   /** The one legal entity this customer's credit is with (ADR-017). */
   legalEntityId: uuid.optional(),
 });
@@ -96,7 +114,7 @@ export const updateCustomerSchema = customerLifecycleCommandBase
     commandType: z.literal('UpdateCustomer'),
     accountReference: z.string().trim().min(1).max(80).optional(),
     displayName: z.string().trim().min(1).max(200).optional(),
-    contactMetadata: z.record(z.string(), z.string().trim().max(200)).optional(),
+    contactMetadata: contactMetadata.optional(),
   })
   .superRefine((input, refinement) => {
     if (
@@ -208,6 +226,25 @@ function refineCustomerAccount(input: CustomerAccountRuleInput, refinement: z.Re
       message: 'Credit accounts require a positive credit limit',
     });
   }
+  // A credit account's limit is a real, bounded amount. A staff benefit's monthly limit has its own
+  // rules and is not changed here.
+  if (input.accountType === 'CREDIT' && input.creditLimit && !input.staffBenefit) {
+    const problem = checkCreditLimit(input.creditLimit);
+    if (problem) refinement.addIssue({ code: 'custom', path: ['creditLimit'], message: problem });
+  }
+  if (input.accountType === 'CREDIT' && input.creditLimit && input.staffBenefit) {
+    if (Number(input.creditLimit) > MAX_MONEY_INPUT_DEFAULT) {
+      refinement.addIssue({
+        code: 'custom',
+        path: ['creditLimit'],
+        message: moneyLimitMessage('60'),
+      });
+    }
+  }
+  if (input.creditDays !== undefined && input.accountType === 'CREDIT') {
+    const problem = checkNumericText(String(input.creditDays), CREDIT_DAYS_RULE);
+    if (problem) refinement.addIssue({ code: 'custom', path: ['creditDays'], message: problem });
+  }
   if (input.accountType !== 'CREDIT' && input.creditLimit) {
     refinement.addIssue({
       code: 'custom',
@@ -254,7 +291,7 @@ export const createCustomerWithAccountSchema = z
     tenantId: uuid,
     accountReference: z.string().trim().min(1).max(80),
     displayName: z.string().trim().min(1).max(200),
-    contactMetadata: z.record(z.string(), z.string().trim().max(200)).optional(),
+    contactMetadata: contactMetadata.optional(),
     legalEntityId: uuid.optional(),
     ...customerAccountFields,
   })
@@ -327,7 +364,14 @@ export const recordCustomerPaymentSchema = z.object({
   accountId: uuid,
   /** The station where the cash was received (ADR-017). */
   receivingStationId: uuid,
-  amount: z.object({ amount: decimalText, currency }),
+  amount: z.object({
+    // Between 0.01 and 1,000,000.00 with two decimals: the same check the dialog runs.
+    amount: z.string().superRefine((value, ctx) => {
+      const problem = checkPaymentAmount(value);
+      if (problem) ctx.addIssue({ code: 'custom', message: problem });
+    }),
+    currency,
+  }),
   source: customerSourceSchema,
   occurredAt: instant,
   businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -343,7 +387,7 @@ export const recordPrepaidTopUpSchema = z
     stationId: uuid.optional(),
     accountId: uuid,
     accountType: z.enum(['PREPAID_VALUE', 'PREPAID_LITRES']),
-    amount: z.object({ amount: decimalText, currency }).optional(),
+    amount: z.object({ amount: refineMaxMoney(decimalText, '500.00'), currency }).optional(),
     productId: uuid.optional(),
     litres: decimalText.optional(),
     source: customerSourceSchema,

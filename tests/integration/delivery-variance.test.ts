@@ -78,17 +78,17 @@ describe('delivery loss: explain it and follow it up (PostgreSQL)', { timeout: 1
     await postOpeningPosition(client, ctx, 'var-short-opening', '1000.000', '1000.0000');
     const supplierId = await newSupplier(ctx, 'short');
 
-    const bare = await record(ctx, 'var-short-a', supplierId, '10000', '9888');
+    const bare = await record(ctx, 'var-short-a', supplierId, '8000', '7888');
     expect(bare.response.status, JSON.stringify(bare.body)).toBe(400);
     expect(JSON.stringify(bare.body)).toContain('Say why');
 
-    const other = await record(ctx, 'var-short-b', supplierId, '10000', '9888', {
+    const other = await record(ctx, 'var-short-b', supplierId, '8000', '7888', {
       varianceCause: 'OTHER',
     });
     expect(other.response.status).toBe(400);
     expect(JSON.stringify(other.body)).toContain('few words');
 
-    const ok = await record(ctx, 'var-short-c', supplierId, '10000', '9888', {
+    const ok = await record(ctx, 'var-short-c', supplierId, '8000', '7888', {
       varianceCause: 'THEFT_SUSPECTED',
       varianceNote: 'Seal was loose',
       loadTemperatureC: '31.5',
@@ -102,7 +102,7 @@ describe('delivery loss: explain it and follow it up (PostgreSQL)', { timeout: 1
       variance_cause: 'THEFT_SUSPECTED',
       variance_note: 'Seal was loose',
       temp: '31.5',
-      received: '9888.000',
+      received: '7888.000',
     });
   });
 

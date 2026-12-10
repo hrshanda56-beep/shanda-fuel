@@ -2,6 +2,12 @@
 
 export type Errors = Record<string, string>;
 
+/** How they sign in starts with nothing chosen, so a choice must be made. */
+export const PICK_ONE_MESSAGE = 'Pick one to continue.';
+export function checkInviteMethod(method: string): Errors {
+  return method ? {} : { 'inv-method': PICK_ONE_MESSAGE };
+}
+
 export function checkInviteName(name: string): Errors {
   return name.trim() ? {} : { 'inv-name': "Enter the person's name." };
 }

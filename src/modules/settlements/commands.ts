@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { refineMaxMoney } from '../../platform/validation/money-limit';
 import { AppError } from '../../platform/errors';
 import {
   executeSettlementCommand,
@@ -19,6 +20,8 @@ import {
 } from './persistence';
 
 const decimalString = z.string().regex(/^\d+(?:\.\d+)?$/, 'Expected a decimal string');
+/** A money amount with the default maximum of 1,000,000. */
+const moneyString = (example: string, min?: number) => refineMaxMoney(decimalString, example, min);
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
 const metadata = z.record(z.string(), z.unknown()).default({});
 
@@ -46,7 +49,7 @@ const configureAccountSchema = z.object({
   legalEntityId: z.string().uuid().nullable().optional(),
   /** What the provider charges: a percentage of each settlement (0 to 100) and/or a fixed fee. */
   feePercent: decimalString.nullable().optional(),
-  feeFixed: decimalString.nullable().optional(),
+  feeFixed: moneyString('250.00', 0).nullable().optional(),
   metadata,
 });
 
@@ -71,10 +74,10 @@ const recordSettlementSchema = z.object({
   transactionDate: dateString,
   settlementDate: dateString,
   currency: z.string().regex(/^[A-Z]{3}$/),
-  grossAmount: decimalString,
-  providerFeeAmount: decimalString.nullable().optional(),
-  providerDeductionAmount: decimalString.nullable().optional(),
-  reportedNetAmount: decimalString.nullable().optional(),
+  grossAmount: moneyString('250.00'),
+  providerFeeAmount: moneyString('250.00', 0).nullable().optional(),
+  providerDeductionAmount: moneyString('250.00', 0).nullable().optional(),
+  reportedNetAmount: moneyString('250.00', 0).nullable().optional(),
   sourceType: z.enum(['MANUAL', 'PROVIDER_IMPORT']),
   sourceKey: z.string().trim().min(1).max(240),
   sourceMetadata: metadata,
@@ -86,7 +89,7 @@ const allocateSchema = z.object({
   stationId: z.string().uuid(),
   settlementId: z.string().uuid(),
   reconciliationPaymentId: z.string().uuid(),
-  amount: decimalString,
+  amount: moneyString('250.00'),
   allocationKey: z.string().trim().min(1).max(240),
   expectedVersion: z.number().int().nonnegative(),
 });

@@ -157,6 +157,7 @@ export function BankBalancePanel({
         onClose={() => !busy && setEditing(null)}
         title={editing ? `Balance for ${editing.name}` : 'Bank balance'}
         presentation="page"
+        discardGuard
         backLabel="Payments"
         size="sm"
         dismissible={!busy}

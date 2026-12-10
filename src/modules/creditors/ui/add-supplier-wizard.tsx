@@ -1,7 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
-import { ErrorState, Field } from '@/design-system/primitives';
+import { ErrorState, Field, FieldError } from '@/design-system/primitives';
 import {
   WizardActions,
   WizardChoice,
@@ -18,6 +19,11 @@ import {
   checkSupplierName,
 } from '../new-supplier-checks';
 import { formatMoney } from '@/design-system/formatters';
+import {
+  DUPLICATE_SUPPLIER_NAME_MESSAGE,
+  findDuplicateSupplierName,
+  type ExistingSupplier,
+} from '../supplier-duplicates';
 
 type SupplierStep = 'does' | 'who' | 'code' | 'reg' | 'contact' | 'credit' | 'review';
 
@@ -46,6 +52,9 @@ const SEQUENCE: readonly SupplierStep[] = [
   'review',
 ];
 
+/** The same steps without the first question, for a flow that already knows what the company does. */
+const SEQUENCE_FIXED_ROLE = SEQUENCE.filter((step) => step !== 'does');
+
 export const ROLE_CHOICES: readonly { value: SupplierRole; label: string; detail: string }[] = [
   { value: 'FUEL', label: 'Supplies fuel', detail: 'Sells you fuel.' },
   {
@@ -64,22 +73,28 @@ export function roleFlags(role: SupplierRole) {
 /** Add a supplier one question at a time, ending in a check screen. */
 export function AddSupplierWizard({
   companyName,
-  initialRole = 'FUEL',
+  initialRole = '',
+  fixedRole = false,
+  existing = [],
   busy,
   error,
   onCancel,
   onSubmit,
 }: {
   companyName: string;
-  /** The answer the first question starts on. */
-  initialRole?: SupplierRole;
+  /** Every supplier already in this business, so a second one with the same name or code is blocked. */
+  existing?: readonly ExistingSupplier[];
+  /** The answer the first question starts on. None until a choice is made. */
+  initialRole?: SupplierRole | '';
+  /** The role is already decided (Transporters page): the first question is skipped. */
+  fixedRole?: boolean;
   busy: boolean;
   /** A problem from saving, shown on the check screen. */
   error: string | null;
   onCancel: () => void;
   onSubmit: (value: NewSupplierValue) => void;
 }) {
-  const [form, setForm] = useState<NewSupplierValue>({
+  const [form, setForm] = useState<Omit<NewSupplierValue, 'role'> & { role: SupplierRole | '' }>({
     role: initialRole,
     code: '',
     legalName: '',
@@ -90,15 +105,43 @@ export function AddSupplierWizard({
     creditDays: '',
     creditLimit: '',
   });
-  const wizard = useWizard<SupplierStep>({ start: 'does', sequence: SEQUENCE, onCancel });
+  const sequence = fixedRole && initialRole ? SEQUENCE_FIXED_ROLE : SEQUENCE;
+  const wizard = useWizard<SupplierStep>({
+    start: sequence[0] ?? 'does',
+    sequence,
+    onCancel,
+  });
   const { step, errors } = wizard;
+  // The duplicate-name message carries a link to the supplier who already has the name.
+  const duplicateName = findDuplicateSupplierName(form.legalName, existing);
+  const nameError =
+    duplicateName && errors['supplier-legal-name'] === DUPLICATE_SUPPLIER_NAME_MESSAGE ? (
+      <>
+        {DUPLICATE_SUPPLIER_NAME_MESSAGE}{' '}
+        <Link href={`/suppliers/${encodeURIComponent(duplicateName.supplierId)}`}>
+          View {duplicateName.name}
+        </Link>
+      </>
+    ) : (
+      errors['supplier-legal-name']
+    );
   const set = (patch: Partial<NewSupplierValue>) =>
     setForm((current) => ({ ...current, ...patch }));
 
   function next() {
-    if (step === 'does') return wizard.advance({}, 'who', 'review');
+    if (step === 'does') {
+      return wizard.advance(
+        form.role ? {} : { 'supplier-role': 'Choose what this company does for you.' },
+        'who',
+        'review',
+      );
+    }
     if (step === 'who') {
-      const found = checkSupplierName(form.code || 'x', form.legalName);
+      const found = checkSupplierName(form.code || 'x', form.legalName, [], undefined);
+      const taken = findDuplicateSupplierName(form.legalName, existing);
+      if (taken && !found['supplier-legal-name']) {
+        found['supplier-legal-name'] = DUPLICATE_SUPPLIER_NAME_MESSAGE;
+      }
       return wizard.advance(
         found['supplier-legal-name'] ? { 'supplier-legal-name': found['supplier-legal-name'] } : {},
         'code',
@@ -106,7 +149,7 @@ export function AddSupplierWizard({
       );
     }
     if (step === 'code') {
-      const found = checkSupplierName(form.code, form.legalName || 'x');
+      const found = checkSupplierName(form.code, form.legalName || 'x', existing);
       return wizard.advance(
         found['supplier-code'] ? { 'supplier-code': found['supplier-code'] } : {},
         'reg',
@@ -115,12 +158,17 @@ export function AddSupplierWizard({
     }
     if (step === 'reg') return wizard.advance({}, 'contact', 'review');
     if (step === 'contact') {
-      return wizard.advance(checkSupplierContact(form.contactEmail), 'credit', 'review');
+      return wizard.advance(
+        checkSupplierContact(form.contactEmail, form.contactPhone),
+        'credit',
+        'review',
+      );
     }
     if (step === 'credit') {
       return wizard.advance(checkSupplierCredit(form.creditDays, form.creditLimit), 'review');
     }
-    onSubmit(form);
+    if (!form.role) return wizard.change('does');
+    onSubmit({ ...form, role: form.role });
   }
 
   const contact = [form.contactName, form.contactPhone, form.contactEmail]
@@ -159,17 +207,13 @@ export function AddSupplierWizard({
               </WizardChoice>
             ))}
           </WizardChoices>
+          <FieldError id="supplier-role-error" error={errors['supplier-role']} />
           <WizardActions wizard={wizard} onContinue={next} />
         </WizardStep>
       ) : null}
       {step === 'who' ? (
         <WizardStep wizard={wizard} title="Who is the supplier?">
-          <Field
-            id="supplier-legal-name"
-            label="Legal name"
-            error={errors['supplier-legal-name']}
-            required
-          >
+          <Field id="supplier-legal-name" label="Legal name" error={nameError} required>
             <input
               id="supplier-legal-name"
               value={form.legalName}
@@ -230,7 +274,12 @@ export function AddSupplierWizard({
               onChange={(event) => set({ contactName: event.target.value })}
             />
           </Field>
-          <Field id="supplier-contact-phone" label="Phone number" optional>
+          <Field
+            id="supplier-contact-phone"
+            label="Phone number"
+            error={errors['supplier-contact-phone']}
+            optional
+          >
             <input
               id="supplier-contact-phone"
               type="tel"

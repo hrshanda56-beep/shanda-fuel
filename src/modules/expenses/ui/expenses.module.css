@@ -26,7 +26,22 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-5);
-  align-items: stretch;
+  /* Each card is only as tall as what is in it; a short card is not stretched to match a tall one. */
+  align-items: start;
+}
+
+/* The three actions in one row at the top right of the page; on a phone they wrap under the title. */
+.pageActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 47.99rem) {
+  .pageActions {
+    justify-content: flex-start;
+  }
 }
 
 /* The nothing-yet message sits snugly in its card rather than filling a tall block. */

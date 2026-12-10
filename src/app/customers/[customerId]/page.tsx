@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { ContextRequiredState } from '@/design-system/primitives';
 import { getCustomerAccountsFromRequest } from '@/modules/customers/queries';
@@ -23,7 +24,7 @@ export default async function Page({
         if (!current) return null;
         return getCustomerAccountsFromRequest(request, {
           tenantId: current.organisationId,
-          customerId: id,
+          customerId: lookupId(id),
         });
       }}
       render={(data, resolution) =>

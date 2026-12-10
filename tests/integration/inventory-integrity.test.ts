@@ -164,29 +164,19 @@ describe('inventory integrity (PostgreSQL)', { timeout: 120_000 }, () => {
     expect(Number(position!.varianceLitres)).toBe(-100);
   });
 
-  it('refuses a delivery that would not fit in the tank, and says how much the tank holds', async () => {
+  it('refuses a delivery that would not fit in the tank when it is recorded, and says how much room there is', async () => {
     const ctx = await createQa1ScenarioContext(client, 'inv-overfill');
     await postOpeningPosition(client, ctx, 'inv-overfill-opening', '1000.000', '1000.0000');
     const supplierId = await createSupplier(ctx, 'inv-overfill-supplier');
-    // The tank holds 10,000 L and already has 1,000 L, so 9,500 L more cannot fit.
-    const delivery = await createDelivery(ctx, 'inv-overfill', {
-      quantityLitres: '9500.000',
-      deliveredAt: hoursAfterOpening(2),
-      supplierId,
-    });
-    const confirmed = await inventory(
-      ctx,
-      {
-        commandType: 'ConfirmDelivery',
-        tenantId: ctx.tenantId,
-        stationId: ctx.stationId,
-        deliveryId: delivery.deliveryId,
-      },
-      'inv-overfill-confirm',
-    );
-    expect(confirmed.response.status, JSON.stringify(confirmed.body)).toBeGreaterThanOrEqual(400);
-    expect(JSON.stringify(confirmed.body)).toContain('more fuel in the tank than it can hold');
-    expect(JSON.stringify(confirmed.body)).toContain('10000');
+    // The tank holds 10,000 L and already has 1,000 L, so 9,500 L more cannot fit. The room check
+    // runs when the delivery is recorded (QA item 8), so it never reaches the confirm step.
+    await expect(
+      createDelivery(ctx, 'inv-overfill', {
+        quantityLitres: '9500.000',
+        deliveredAt: hoursAfterOpening(2),
+        supplierId,
+      }),
+    ).rejects.toThrow('only has room for 9,000 L');
   });
 
   it('names the note number when it is already recorded, and checks dips attached to a delivery', async () => {

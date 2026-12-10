@@ -213,7 +213,7 @@ test.describe('shared quality (F4-07)', () => {
   });
 });
 
-/** F1-05: phones hide the header search, so the More drawer carries a search entry. */
+/** F1-05: phones keep a search icon in the header, and the More drawer carries a search entry too. */
 test.describe('phone search entry in the More drawer (F1-05)', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -221,7 +221,8 @@ test.describe('phone search entry in the More drawer (F1-05)', () => {
     await mockDashboard(page);
     await page.goto(TODAY);
     await expect(page.getByRole('heading', { name: 'Key figures' })).toBeVisible();
-    await expect(page.locator('.shell-header .global-search')).toBeHidden();
+    // The search icon stays in the header on phones, just left of the bell.
+    await expect(page.locator('.shell-header .global-search')).toBeVisible();
     await page.getByRole('button', { name: /^More/ }).tap();
     const drawer = page.getByRole('dialog', { name: 'More' });
     const entry = drawer.getByRole('button', { name: 'Search pages' });

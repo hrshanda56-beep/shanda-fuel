@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { loadWorkItems } from '../../_overview/work-items';
+import { ALL_STATIONS_SCOPE, loadWorkItems } from '../../_overview/work-items';
 import { countSuspendedCustomers } from '../../_overview/today-overview-model';
 import { resolveCurrentContext } from '../../../modules/context/server';
 import { getCustomerAccountsFromRequest } from '../../../modules/customers/queries';
@@ -30,7 +30,7 @@ export const GET = withRequestObservability(async (request: Request) => {
       loadWorkItems(request, input, resolution.available),
       getCustomerAccountsFromRequest(request, { tenantId: input.tenantId }).catch(() => null),
     ]);
-    const items = [...work.items];
+    const items = work.items.map((item) => ({ ...item }));
     const suspended = customers ? countSuspendedCustomers(customers.customers) : 0;
     if (suspended > 0) {
       items.unshift({
@@ -39,12 +39,22 @@ export const GET = withRequestObservability(async (request: Request) => {
         detail: 'They cannot start new account transactions.',
         href: `/customers?${new URLSearchParams({ tenantId: input.tenantId })}`,
         needsAction: true,
+        plainTitle:
+          suspended === 1 ? '1 customer is suspended' : `${suspended} customers are suspended`,
+        // Customers belong to the company, not to one station.
+        scope: ALL_STATIONS_SCOPE,
       });
     }
 
     const start = (input.page - 1) * PAGE_SIZE;
     const pageItems = items.slice(start, start + PAGE_SIZE);
-    const visibleItems = pageItems.map(({ needsAction: _needsAction, ...row }) => row);
+    // Every line says whose it is, so figures for one station are never taken for the company's.
+    const visibleItems = pageItems.map(
+      ({ needsAction: _needsAction, plainTitle, scope, title: _title, ...row }) => ({
+        ...row,
+        title: `${plainTitle} · ${scope}`,
+      }),
+    );
     return NextResponse.json(
       {
         items: visibleItems,

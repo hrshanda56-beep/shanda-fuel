@@ -44,7 +44,8 @@ for (const width of [390, 824, 1024, 1440]) {
       },
       readFileSync(join(tmpdir(), 'shanda-settings-menu.html'), 'utf8'),
     );
-    if (width <= 768) {
+    // Below 1024px the Settings sections are a dropdown; from 1024px they are a side list.
+    if (width < 1024) {
       await expect(page.locator('.sectionTrigger')).toBeVisible();
       await page.locator('.sectionTrigger').click();
       await expect(page.getByRole('navigation', { name: 'Choose Settings section' })).toBeVisible();
@@ -61,7 +62,8 @@ for (const width of [390, 824, 1024, 1440]) {
       ).toBe('column');
     }
     const staff = page.locator('.staffTableRow');
-    if (width <= 768) {
+    // Below 1100px each person is a stacked card; from 1100px it is a table.
+    if (width < 1100) {
       await expect(page.locator('.staffHead')).toBeHidden();
       expect(
         (await staff.evaluate((el) => getComputedStyle(el).gridTemplateColumns)).split(' '),

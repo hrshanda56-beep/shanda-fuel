@@ -36,6 +36,7 @@ export function ReadinessView({
   staff,
   onOpenStation,
   onOpenStaff,
+  onViewStations,
 }: {
   overview: Extract<SetupOverview, { status: 'ready' }>;
   /** Who can be invited from the loop; absent when the person cannot manage staff. */
@@ -44,6 +45,8 @@ export function ReadinessView({
   onChanged?: () => void;
   /** Opens a finished station's own page. */
   onOpenStation?: (stationId: string) => void;
+  /** Goes to the Stations tab. */
+  onViewStations?: () => void;
   /** Takes the person to Staff, to assign someone to a station. */
   onOpenStaff?: () => void;
 }) {
@@ -112,16 +115,33 @@ export function ReadinessView({
         ) : null}
       </SectionCard>
 
-      <StationCards
-        stations={stations}
-        readiness={overview.stations}
-        canSeeReadiness
-        onOpen={(stationId) => {
-          const found = overview.stations.find((station) => station.stationId === stationId);
-          if (found && found.missing.length > 0) setMode({ kind: 'station', stationId });
-          else onOpenStation?.(stationId);
-        }}
-      />
+      {incomplete.length === 0 ? (
+        // Everything is ready: say so once. The full station list is on the Stations tab.
+        <SectionCard id="readiness-ready" title="Every station has what it needs.">
+          <p>
+            {overview.stations.length} of {overview.stations.length}{' '}
+            {overview.stations.length === 1 ? 'station' : 'stations'} ready.
+          </p>
+          {onViewStations ? (
+            <Button variant="secondary" onClick={onViewStations}>
+              View stations
+            </Button>
+          ) : null}
+        </SectionCard>
+      ) : (
+        <StationCards
+          stations={stations.filter((station) =>
+            incomplete.some((item) => item.stationId === station.id),
+          )}
+          readiness={incomplete}
+          canSeeReadiness
+          onOpen={(stationId) => {
+            const found = overview.stations.find((station) => station.stationId === stationId);
+            if (found && found.missing.length > 0) setMode({ kind: 'station', stationId });
+            else onOpenStation?.(stationId);
+          }}
+        />
+      )}
 
       {mode.kind === 'pick' ? (
         <Modal
@@ -168,8 +188,10 @@ export function ReadinessPanel({
   staff,
   onOpenStation,
   onOpenStaff,
+  onViewStations,
 }: {
   staff?: NonNullable<SettingsView['staff']>;
+  onViewStations?: () => void;
   onOpenStation?: (stationId: string) => void;
   onOpenStaff?: () => void;
 }) {
@@ -194,6 +216,7 @@ export function ReadinessPanel({
       onChanged={refresh}
       onOpenStation={onOpenStation}
       onOpenStaff={onOpenStaff}
+      onViewStations={onViewStations}
     />
   );
 }

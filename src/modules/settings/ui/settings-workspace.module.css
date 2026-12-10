@@ -511,12 +511,13 @@
 .staffCell {
   min-width: 0;
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
-/* Phone: each row becomes a small stack, with no sideways scroll. */
+/* Phone: the search and invite controls take the full width. */
 @media (max-width: 48rem) {
   .staffSearch {
+    min-width: 0;
     max-width: none;
   }
 
@@ -525,53 +526,40 @@
     margin-left: 0;
   }
 
-  .staffHead {
-    display: none;
-  }
-
-  .staffTableRow {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
-
-  .staffCell {
-    display: flex;
-    gap: var(--space-2);
-  }
-
-  .staffCell::before {
-    content: attr(data-label);
-    min-width: 4.5rem;
-    color: var(--text-muted, var(--text-secondary));
+  .staffFilters {
+    border-radius: var(--radius-lg);
   }
 }
 
-@media (max-width: 48rem) {
+/*
+ * Below 1100px each person is a stacked card (no table), so no column is ever cut off and
+ * nothing scrolls sideways. At 1100px and above it is a table. The email sits on its own line
+ * and only breaks inside a word when a single word is wider than the line.
+ */
+@media (max-width: 1099px) {
   .staffHead {
     display: none;
   }
+
+  .staffTable {
+    overflow-x: visible;
+  }
+
   .staffTableRow {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
   }
+
   .staffCell {
     display: grid;
     grid-template-columns: 5rem minmax(0, 1fr);
     gap: var(--space-2);
+    overflow-wrap: break-word;
   }
+
   .staffCell::before {
     content: attr(data-label);
     color: var(--text-secondary);
-  }
-  .staffInviteButton {
-    margin-left: 0;
-  }
-  .staffSearch {
-    min-width: 0;
-    max-width: 100%;
-  }
-  .staffFilters {
-    border-radius: var(--radius-lg);
   }
 }
 
@@ -634,7 +622,7 @@
   font-size: var(--font-size-md);
 }
 
-@media (max-width: 48rem) {
+@media (max-width: 1023px) {
   .sectionMenu {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -643,6 +631,9 @@
   }
   .subnav {
     display: none;
+  }
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -722,7 +713,7 @@
   color: var(--accent-text);
 }
 
-@media (max-width: 48rem) {
+@media (max-width: 1023px) {
   .sectionMenu {
     display: block;
   }

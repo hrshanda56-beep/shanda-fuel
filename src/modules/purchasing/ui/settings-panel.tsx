@@ -419,6 +419,7 @@ function PolicyDialog({
             : 'Choose “Same as the company” to follow the company setting.'
         }
         presentation="page"
+        discardGuard
         backLabel="Purchase order settings"
         size="sm"
         dismissible={!busy}

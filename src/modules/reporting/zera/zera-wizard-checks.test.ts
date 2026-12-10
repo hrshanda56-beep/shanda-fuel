@@ -189,3 +189,20 @@ describe('month name and due date', () => {
     );
   });
 });
+
+import { isZeraReturnLate, zeraDeadline } from './zera-wizard-checks';
+
+describe('ZERA deadline', () => {
+  it('is the 3rd of the month after, rolling over the year', () => {
+    expect(zeraDeadline('2026-10')).toBe('2026-11-03');
+    expect(zeraDeadline('2026-12')).toBe('2027-01-03');
+    expect(zeraDeadline('nonsense')).toBeNull();
+  });
+
+  it('is late only after the 3rd, never on or before it', () => {
+    expect(isZeraReturnLate('2026-10', '2026-11-03')).toBe(false);
+    expect(isZeraReturnLate('2026-10', '2026-11-04')).toBe(true);
+    expect(isZeraReturnLate('2026-11', '2026-12-02')).toBe(false);
+    expect(isZeraReturnLate('2026-12', '2027-01-04')).toBe(true);
+  });
+});

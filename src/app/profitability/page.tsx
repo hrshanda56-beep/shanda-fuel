@@ -4,6 +4,7 @@ import { isAccessRefusal } from '@/platform/errors';
 import { getManagementReportFromRequest } from '@/modules/reporting/queries';
 import { parseReportFilters, resolveReportFilters } from '@/modules/reporting/filters';
 import { businessToday } from '@/modules/reporting/period';
+import { reportScopeLabel } from '@/modules/reporting/scope-label';
 import { ProfitWorkspace } from '@/modules/profitability/ui/profit-workspace';
 
 export const metadata = { title: 'Profits' };
@@ -39,7 +40,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
         const tenantId = current.organisationId;
         const filters = parseReportFilters(params);
         const range = resolveReportFilters(filters, businessToday());
-        const base = { tenantId, current, report: null, error: null, badRange: false };
+        const stations =
+          resolution.available.organisations
+            .find((organisation) => organisation.id === tenantId)
+            ?.legalEntities.flatMap((entity) => entity.stations) ?? [];
+        // The figures follow the report's own station filter, not the station chosen at the top.
+        const scopeLabel = reportScopeLabel(filters.stationIds, stations);
+        const base = { tenantId, current, report: null, error: null, badRange: false, scopeLabel };
         if (!range) return { ...base, badRange: true };
         try {
           const report = await getManagementReportFromRequest(request, {

@@ -71,7 +71,9 @@ describe('purchasing command contracts', () => {
     });
     expect(create.safeParse(line('99999999999999999', '1')).success).toBe(false);
     expect(create.safeParse(line('1', '99999999999999999')).success).toBe(false);
-    expect(create.safeParse(line('999999999999.999', '999999999.12345678')).success).toBe(true);
+    // Litres now stop at 100,000 (round 2); the price still fits the database column.
+    expect(create.safeParse(line('999999999999.999', '1')).success).toBe(false);
+    expect(create.safeParse(line('100000', '999999999.12345678')).success).toBe(true);
   });
 
   it('requires a reason to cancel and close', () => {

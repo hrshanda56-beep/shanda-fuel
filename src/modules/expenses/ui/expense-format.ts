@@ -270,7 +270,7 @@ export function friendlyError(message: string | null | undefined, fallback: stri
       'An expense cannot be approved by the person who entered it. Ask another approver.',
     ],
     [/exceeds the outstanding/i, 'That is more than what is still owed on this expense.'],
-    [/future/i, 'The date cannot be in the future.'],
+    [/future/i, 'The expense date cannot be in the future.'],
     [/category with this code already exists/i, 'A category with that name already exists.'],
     [
       /active expense with this reference/i,

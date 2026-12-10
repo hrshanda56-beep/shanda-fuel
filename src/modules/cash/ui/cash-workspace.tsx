@@ -791,12 +791,18 @@ export function CashWorkspace({
                 key={action.key}
                 variant="secondary"
                 aria-haspopup="dialog"
+                // The full and short wordings are two looks for one name; say it once.
+                aria-label={action.label}
                 onClick={() =>
                   action.key === 'deposit' ? openDepositSheet() : openSheet(action.key)
                 }
               >
-                <span className="cash-action-full">{action.label}</span>
-                <span className="cash-action-short">{action.shortLabel}</span>
+                <span className="cash-action-full" aria-hidden="true">
+                  {action.label}
+                </span>
+                <span className="cash-action-short" aria-hidden="true">
+                  {action.shortLabel}
+                </span>
               </Button>
             ))}
           {showHandover ? (
@@ -815,6 +821,7 @@ export function CashWorkspace({
           backLabel="Cash & banking"
           size="md"
           dismissible={!busy}
+          discardGuard
         >
           {error ? (
             <ErrorState

@@ -1,4 +1,5 @@
 'use client';
+import { phoneError } from '@/platform/validation/phone';
 import { FALLBACK_TIME_ZONE } from '@/platform/time/station-time';
 import { useContextFetch } from '@/modules/context/client-context';
 
@@ -568,6 +569,11 @@ export function SupplierDetailWorkspace({
     event.preventDefault();
     if (!contactForm) return;
     const days = contactForm.days.trim();
+    const phoneProblem = phoneError(contactForm.phone);
+    if (phoneProblem) {
+      setActionError(phoneProblem);
+      return;
+    }
     if (days && !/^\d{1,3}$/.test(days)) {
       setActionError('Enter the usual credit period as a whole number of days, for example 30.');
       return;

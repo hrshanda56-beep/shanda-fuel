@@ -10,7 +10,7 @@ import { SectionCard } from '@/design-system/section-card';
 
 import type { AuditItem } from '../audit-view';
 import styles from './audit-panel.module.css';
-import { auditMetaLine } from './audit-row-text';
+import { auditMetaLine, datesInText, friendlyAction, friendlySubject } from './audit-row-text';
 
 type Page = { items: AuditItem[]; next: string | null };
 
@@ -164,13 +164,15 @@ export function AuditPanel({
                 </span>
                 <div className={styles.body}>
                   <span className={styles.title}>
-                    {what}
+                    {friendlyAction(what)}
                     {item.subject ? (
-                      <span className={styles.subject}> · {item.subject}</span>
+                      <span className={styles.subject}> · {friendlySubject(item.subject)}</span>
                     ) : null}
                   </span>
                   <p className={styles.meta}>{auditMetaLine(item, areaName, timezone)}</p>
-                  {item.reason ? <p className={styles.meta}>Reason: {item.reason}</p> : null}
+                  {item.reason ? (
+                    <p className={styles.meta}>Reason: {datesInText(item.reason)}</p>
+                  ) : null}
                 </div>
                 {item.changes.length > 0 ? (
                   <Button
@@ -194,12 +196,14 @@ export function AuditPanel({
                         <dt>{change.field}</dt>
                         <dd>
                           {item.created ? (
-                            (change.after ?? 'Empty')
+                            datesInText(change.after ?? 'Empty')
                           ) : (
                             <>
-                              <span className={styles.before}>{change.before ?? 'Empty'}</span>
+                              <span className={styles.before}>
+                                {datesInText(change.before ?? 'Empty')}
+                              </span>
                               {' → '}
-                              <strong>{change.after ?? 'Empty'}</strong>
+                              <strong>{datesInText(change.after ?? 'Empty')}</strong>
                             </>
                           )}
                         </dd>

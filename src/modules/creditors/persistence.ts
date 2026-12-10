@@ -15,6 +15,13 @@ import {
 } from './domain';
 import type { SupplierCommandContext, SupplierTransaction } from './application';
 import { resolveCreditTerms } from './credit-terms';
+import {
+  DUPLICATE_SUPPLIER_NAME_MESSAGE,
+  duplicateSupplierCodeMessage,
+  findDuplicateSupplierCode,
+  findDuplicateSupplierName,
+  plainSupplierText,
+} from './supplier-duplicates';
 import { assertHeaderMatchesLines, type InvoiceLineInput } from './purchasing-policy';
 import {
   assertDeliveryUsable,
@@ -111,6 +118,39 @@ function assertSupplierDoesSomething(providesFuel: boolean, providesTransport: b
   }
 }
 
+/**
+ * A second supplier with the same name or code in the same business is refused. Both are compared
+ * ignoring case, leading and trailing spaces and repeated spaces. `ignoreSupplierId` leaves out the
+ * supplier being edited. Done here, in application code: no database constraint is involved.
+ */
+export async function assertSupplierNameAndCodeFree(
+  transaction: SupplierTransaction,
+  context: SupplierCommandContext,
+  legalName: string,
+  code: string,
+  ignoreSupplierId?: string,
+) {
+  const rows = await transaction.execute<{ id: string; code: string; legal_name: string }>(sql`
+    select id, code, legal_name from app.suppliers
+    where tenant_id = ${context.tenantId}
+      and (${ignoreSupplierId ?? null}::uuid is null or id <> ${ignoreSupplierId ?? null}::uuid)
+      and (
+        lower(regexp_replace(btrim(legal_name), '\s+', ' ', 'g')) = ${plainSupplierText(legalName)}
+        or lower(regexp_replace(btrim(code), '\s+', ' ', 'g')) = ${plainSupplierText(code)}
+      )
+  `);
+  const existing = rows.map((row) => ({
+    supplierId: row.id,
+    name: row.legal_name,
+    code: row.code,
+  }));
+  if (findDuplicateSupplierName(legalName, existing, ignoreSupplierId)) {
+    throw new AppError('CONFLICT', DUPLICATE_SUPPLIER_NAME_MESSAGE);
+  }
+  const sameCode = findDuplicateSupplierCode(code, existing, ignoreSupplierId);
+  if (sameCode) throw new AppError('CONFLICT', duplicateSupplierCodeMessage(sameCode.name));
+}
+
 export async function createSupplierInTransaction(
   transaction: SupplierTransaction,
   context: SupplierCommandContext,
@@ -133,6 +173,7 @@ export async function createSupplierInTransaction(
   const providesFuel = input.providesFuel ?? true;
   const providesTransport = input.providesTransport ?? false;
   assertSupplierDoesSomething(providesFuel, providesTransport);
+  await assertSupplierNameAndCodeFree(transaction, context, input.legalName, input.code);
   const id = randomUUID();
   await transaction.execute(sql`
     insert into app.suppliers (

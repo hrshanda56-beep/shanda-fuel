@@ -155,7 +155,7 @@ test('key figures show the approved totals', async ({ page }) => {
     '$2,484.12',
   );
   await expect(figures.locator('.today-figure', { hasText: 'Litres sold' })).toContainText(
-    '1,284L',
+    '1,284 L',
   );
   await expect(figures.locator('.today-figure', { hasText: 'Account sales' })).toContainText(
     '$100.00',
@@ -246,13 +246,13 @@ test('the sales chart is also available as a keyboard-operable table', async ({ 
   await expect(rows).toHaveCount(7);
   // Oldest day: no approved report, said in words rather than shown as 0.
   await expect(rows.first()).toContainText('No approved report');
-  await expect(rows.first()).not.toContainText('0L');
+  await expect(rows.first()).not.toContainText('0 L');
   // Yesterday: exact totals per configured product.
-  await expect(rows.nth(5)).toContainText('1,284L');
-  await expect(rows.nth(5)).toContainText('578L');
-  await expect(rows.nth(5)).toContainText('706L');
+  await expect(rows.nth(5)).toContainText('1,284 L');
+  await expect(rows.nth(5)).toContainText('578 L');
+  await expect(rows.nth(5)).toContainText('706 L');
   // Today: a product without an approved row is unavailable, not zero.
-  await expect(rows.nth(6)).toContainText('10L');
+  await expect(rows.nth(6)).toContainText('10 L');
   await expect(rows.nth(6).locator('td').last()).toContainText('No approved figure');
 
   const results = await new AxeBuilder({ page }).include('.today-chart-table').analyze();
@@ -276,11 +276,11 @@ test('the phone dock gives More the same tap target as the other tabs', async ({
   }
 });
 
-test('a loss stays readable on its pastel card in dark mode', async ({ page }) => {
+test('a loss stays readable on its dark tinted card in dark mode', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await mockToday(page, {
     daily: [dailyRow()],
-    // The third card is profit for people who may see it; a loss is shown in dark red.
+    // The third card is profit for people who may see it; a loss is shown in the critical text colour.
     finance: [
       { id: 'profit', label: 'Profit', value: '-30.85', href: '/profitability', basis: 'period' },
     ],
@@ -290,7 +290,7 @@ test('a loss stays readable on its pastel card in dark mode', async ({ page }) =
     await page.goto(TODAY);
     const value = page.locator('.today-figure[data-tone="short"] .today-figure-value');
     await expect(value).toHaveText('($30.85)');
-    await expect(value).toHaveCSS('color', 'rgb(143, 29, 29)');
+    await expect(value).toHaveCSS('color', 'rgb(255, 199, 192)');
   }
 });
 
@@ -386,11 +386,11 @@ test('notifications can move through more items', async ({ page }) => {
 
   await page.getByRole('button', { name: /^Notifications/ }).click();
   await expect(page.getByRole('link', { name: 'First notification' })).toBeVisible();
-  await page.getByRole('button', { name: 'More Items', exact: true }).click();
+  await page.getByRole('button', { name: 'More items', exact: true }).click();
 
   await expect(page.getByRole('link', { name: 'Seventh notification' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Previous Items', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'More Items', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'More items', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Previous Items', exact: true }).click();
   await expect(page.getByRole('link', { name: 'First notification' })).toBeVisible();

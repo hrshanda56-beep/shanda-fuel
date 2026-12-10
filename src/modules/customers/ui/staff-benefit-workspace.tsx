@@ -264,6 +264,7 @@ export function StaffBenefitWorkspace({
           onClose={() => !busy && !stepUp && setOpen(false)}
           title="Add a staff member"
           presentation="page"
+          discardGuard
           backLabel="Staff fuel benefit"
           size="sm"
           dismissible={!busy && !stepUp}

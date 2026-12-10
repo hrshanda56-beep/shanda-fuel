@@ -29,6 +29,7 @@ import { DailyProfitWorkspace } from '@/modules/owner/ui/daily-profit-workspace'
 import { FinancialPositionWorkspace } from '@/modules/owner/ui/financial-position-workspace';
 import { CashDonut } from '@/modules/cash/ui/cash-visuals';
 import { TabSwitcher } from '@/design-system/tabs';
+import { ScopeChip } from '@/design-system/scope-chip';
 import { profitStatementHref } from './profit-links';
 
 export type ProfitInitial = Readonly<{
@@ -41,6 +42,8 @@ export type ProfitInitial = Readonly<{
   restricted?: boolean;
   /** True when a custom range was chosen but is incomplete or back to front. */
   badRange: boolean;
+  /** Which stations the figures cover: "All stations" or the filtered station names. */
+  scopeLabel?: string;
 }>;
 
 function isNegative(value: string | null): boolean {
@@ -268,6 +271,7 @@ export function ProfitWorkspace({ initial }: { initial: ProfitInitial }) {
 
   return (
     <div className="profit-workspace">
+      {initial.scopeLabel ? <ScopeChip label={initial.scopeLabel} /> : null}
       <div className="profit-top">
         <p className="profit-period">
           {report ? <strong>{REPORT_PERIOD_LABELS[filters.period]}</strong> : null}

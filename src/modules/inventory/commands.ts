@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { refineMaxMoney } from '../../platform/validation/money-limit';
 import { AppError } from '../../platform/errors';
 import { deriveBusinessDate } from '../../platform/domain/business-time';
 import { DECIMAL_POLICIES, ExactDecimal, litres } from '../../platform/domain/primitives';
@@ -18,6 +19,15 @@ import { inventoryCostStreamState } from '../../platform/db/schema/a12';
 import { litresForReading, normaliseCalibrationChart } from './calibration';
 import { assertLandedCostPairMatchesLitres, buildLandedCost } from './landed-cost';
 import { assertWaterTestAllowsConfirmation } from '../deliveries/persistence';
+import {
+  FUTURE_DELIVERY_MESSAGE,
+  capacityMessage,
+  dipOrderProblem,
+  freeSpace,
+  isFutureDelivery,
+  roomMessage,
+  type TankLimits,
+} from '../deliveries/delivery-limits';
 import {
   VARIANCE_CAUSES,
   type VarianceCause,
@@ -250,7 +260,7 @@ const currencyCode = z
   .string()
   .trim()
   .regex(/^[A-Za-z]{3}$/);
-const costAmount = z.string().regex(/^\d+(?:\.\d{1,4})?$/);
+const costAmount = refineMaxMoney(z.string().regex(/^\d+(?:\.\d{1,4})?$/), '1500.00', 0);
 const openingInventoryCostPayload = authorityPayload.extend({
   tankId: uuid,
   amount: costAmount.optional(),
@@ -1234,6 +1244,62 @@ async function assertDeliveryDipEvidence(
   }
 }
 
+/**
+ * A delivery must fit the tank it goes into: no single quantity above the tank's capacity, and what
+ * was received no more than the room the books say is left (the same figures the Inventory page
+ * shows). The room is not checked when an existing delivery is being changed, because the books
+ * already hold it.
+ */
+async function assertDeliveryFits(
+  transaction: InventoryTransaction,
+  context: InventoryCommandContext,
+  tank: { id: string; code: string; capacityLitres: string | number },
+  quantities: { noteLitres?: string; actualLitres: string; checkRoom: boolean },
+): Promise<void> {
+  const rows = await transaction.execute<{
+    pool_capacity: string;
+    books: string;
+    unit: string | null;
+  }>(sql`
+    select
+      (select coalesce(sum(pt.capacity_litres), 0)::text from app.tanks pt
+        where pt.tenant_id = t.tenant_id and pt.station_id = t.station_id
+          and pt.cost_pool_tank_id = t.cost_pool_tank_id and pt.status <> 'RETIRED') as pool_capacity,
+      (select coalesce(sum(m.quantity_litres), 0)::text from app.inventory_movements m
+        join app.tanks mt on mt.tenant_id = m.tenant_id and mt.station_id = m.station_id and mt.id = m.tank_id
+        where m.tenant_id = t.tenant_id and m.station_id = t.station_id
+          and mt.cost_pool_tank_id = t.cost_pool_tank_id) as books,
+      (select p.unit from app.products p where p.tenant_id = t.tenant_id and p.id = t.product_id) as unit
+    from app.tanks t
+    where t.tenant_id = ${context.tenantId} and t.station_id = ${context.stationId} and t.id = ${tank.id}
+  `);
+  const row = rows[0];
+  const limits: TankLimits = {
+    code: tank.code,
+    unit: row?.unit === 'KILOGRAMS' ? 'KILOGRAMS' : 'LITRES',
+    capacity: String(tank.capacityLitres),
+    ...(row ? { poolCapacity: row.pool_capacity, books: row.books } : {}),
+  };
+  const capacity = litres(String(tank.capacityLitres)).value;
+  for (const quantity of [quantities.noteLitres, quantities.actualLitres]) {
+    if (quantity !== undefined && litres(quantity).value.gt(capacity)) {
+      throw new AppError('VALIDATION_FAILED', capacityMessage(limits));
+    }
+  }
+  if (quantities.checkRoom) {
+    const free = freeSpace(limits);
+    if (free !== null && litres(quantities.actualLitres).value.gt(free)) {
+      throw new AppError('VALIDATION_FAILED', roomMessage(limits, free));
+    }
+  }
+}
+
+function assertNotInFuture(deliveredAt: string): void {
+  if (isFutureDelivery(deliveredAt)) {
+    throw new AppError('VALIDATION_FAILED', FUTURE_DELIVERY_MESSAGE);
+  }
+}
+
 async function insertDeliveryRow(
   transaction: InventoryTransaction,
   values: typeof fuelDeliveries.$inferInsert,
@@ -1328,6 +1394,7 @@ async function insertDelivery(
   preDeliveryDipId: string | null;
   postDeliveryDipId: string | null;
 }> {
+  assertNotInFuture(payload.deliveredAt);
   await assertProductBelongsToTenant(transaction, context.tenantId, payload.productId);
   await assertActiveSupplier(transaction, context.tenantId, payload.supplierId);
   validateDeliveryAllocations(
@@ -1352,6 +1419,11 @@ async function insertDelivery(
       );
     if (tank.status === 'RETIRED')
       throw new AppError('CONFLICT', 'Retired tanks cannot receive deliveries');
+    await assertDeliveryFits(transaction, context, tank, {
+      ...(sortedAllocations.length === 1 ? { noteLitres: payload.noteQuantityLitres } : {}),
+      actualLitres: allocation.quantityLitres,
+      checkRoom: true,
+    });
   }
   if ((payload.preDeliveryDip || payload.postDeliveryDip) && sortedAllocations.length !== 1) {
     throw new AppError(
@@ -1374,6 +1446,10 @@ async function insertDelivery(
     payload.postDeliveryDip && dipTankId
       ? await insertTankDipInTransaction(transaction, context, dipTankId, payload.postDeliveryDip)
       : null;
+  if (preDeliveryDip && postDeliveryDip) {
+    const order = dipOrderProblem(preDeliveryDip.physicalLitres, postDeliveryDip.physicalLitres);
+    if (order) throw new AppError('VALIDATION_FAILED', order);
+  }
   assertLandedCostPairMatchesLitres({
     unitLandedCost: payload.unitLandedCost,
     totalLandedCost: payload.totalLandedCost,
@@ -1549,6 +1625,12 @@ export async function updateDeliveryFromRequest(request: Request, input: unknown
       if (tank.status === 'RETIRED') {
         throw new AppError('CONFLICT', 'Retired tanks cannot receive deliveries');
       }
+      assertNotInFuture(payload.deliveredAt);
+      await assertDeliveryFits(transaction, context, tank, {
+        noteLitres: payload.noteQuantityLitres,
+        actualLitres: payload.actualQuantityLitres,
+        checkRoom: false,
+      });
       if (
         payload.tankId !== allocation.tankId &&
         (delivery.preDeliveryDipId !== null || delivery.postDeliveryDipId !== null)

@@ -1,5 +1,12 @@
 'use client';
 
+import {
+  NO_SEARCH_RESULTS,
+  SEARCH_DEBOUNCE_MS,
+  searchTerm,
+  type SearchHit,
+  type SearchResults,
+} from '../modules/search/contracts';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -554,6 +561,7 @@ export function AppShell({
 
         <SearchPalette
           open={searchOpen}
+          scope={workContext}
           onClose={() => setSearchOpen(false)}
           items={sections.flatMap((section) => section.items)}
           onWip={openWip}
@@ -1182,14 +1190,20 @@ export function Breadcrumbs({ items }: { items: readonly ShellBreadcrumb[] }) {
   );
 }
 
+type RecordGroup = 'customers' | 'suppliers';
+type RecordEntry = { group: RecordGroup; hit: SearchHit };
+
 function SearchPalette({
   open,
+  scope,
   onClose,
   items,
   onWip,
   returnFocus,
 }: {
   open: boolean;
+  /** The company the person is working in; records are only searched inside it. */
+  scope: { tenantId?: string; legalEntityId?: string; stationId?: string };
   onClose: () => void;
   items: readonly ResolvedNavigationItem[];
   onWip: (request: WipRequest) => void;
@@ -1206,12 +1220,64 @@ function SearchPalette({
       item.state !== 'restricted' &&
       item.searchLabel.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const safeIndex = Math.min(activeIndex, Math.max(results.length - 1, 0));
+
+  // Customers and suppliers: searched once at least two letters are typed, after a short pause.
+  const [found, setFound] = useState<SearchResults>(NO_SEARCH_RESULTS);
+  const term = searchTerm(query);
+  const { tenantId, legalEntityId, stationId } = scope;
+  useEffect(() => {
+    if (!open || !term || !tenantId) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      const params = new URLSearchParams({ tenantId, q: term });
+      if (legalEntityId) params.set('legalEntityId', legalEntityId);
+      try {
+        const response = await fetch(`/api/search?${params}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        setFound(response.ok ? ((await response.json()) as SearchResults) : NO_SEARCH_RESULTS);
+      } catch {
+        if (!controller.signal.aborted) setFound(NO_SEARCH_RESULTS);
+      }
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [open, term, tenantId, legalEntityId]);
+  const shownRecords: SearchResults = term ? found : NO_SEARCH_RESULTS;
+  const records: RecordEntry[] = [
+    ...shownRecords.customers.map((hit) => ({ group: 'customers' as const, hit })),
+    ...shownRecords.suppliers.map((hit) => ({ group: 'suppliers' as const, hit })),
+  ];
+  const total = results.length + records.length;
+  const safeIndex = Math.min(activeIndex, Math.max(total - 1, 0));
 
   const close = () => {
     setQuery('');
     setActiveIndex(0);
+    setFound(NO_SEARCH_RESULTS);
     onClose();
+  };
+
+  const recordHref = (entry: RecordEntry) => {
+    const base = entry.group === 'customers' ? '/customers' : '/suppliers';
+    const params = new URLSearchParams();
+    if (tenantId) params.set('tenantId', tenantId);
+    if (legalEntityId) params.set('legalEntityId', legalEntityId);
+    if (stationId) params.set('stationId', stationId);
+    return `${base}/${encodeURIComponent(entry.hit.id)}?${params}`;
+  };
+
+  const chooseAt = (index: number) => {
+    const page = results[index];
+    if (page) return choose(page);
+    const entry = records[index - results.length];
+    if (entry) {
+      close();
+      router.push(recordHref(entry));
+    }
   };
 
   const choose = (item: ResolvedNavigationItem) => {
@@ -1240,7 +1306,7 @@ function SearchPalette({
           aria-label="Search pages"
           aria-expanded="true"
           aria-controls={listId}
-          aria-activedescendant={results[safeIndex] ? `${listId}-${safeIndex}` : undefined}
+          aria-activedescendant={total > 0 ? `${listId}-${safeIndex}` : undefined}
           aria-autocomplete="list"
           placeholder="Search pages…"
           value={query}
@@ -1251,17 +1317,22 @@ function SearchPalette({
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown') {
               event.preventDefault();
-              setActiveIndex((index) => Math.min(index + 1, results.length - 1));
+              setActiveIndex((index) => Math.min(index + 1, total - 1));
             } else if (event.key === 'ArrowUp') {
               event.preventDefault();
               setActiveIndex((index) => Math.max(index - 1, 0));
-            } else if (event.key === 'Enter' && results[safeIndex]) {
+            } else if (event.key === 'Enter' && total > 0) {
               event.preventDefault();
-              choose(results[safeIndex]!);
+              chooseAt(safeIndex);
             }
           }}
         />
-        <ul id={listId} role="listbox" aria-label="Pages" className="search-palette-results">
+        {results.length > 0 ? (
+          <p className="search-palette-heading" id={`${listId}-pages`}>
+            Pages
+          </p>
+        ) : null}
+        <ul id={listId} role="listbox" aria-label="Results" className="search-palette-results">
           {results.map((item, index) => (
             <li
               key={item.key}
@@ -1280,9 +1351,45 @@ function SearchPalette({
             </li>
           ))}
         </ul>
-        {results.length === 0 ? (
+        {(['customers', 'suppliers'] as const).map((group) => {
+          const entries = records.filter((entry) => entry.group === group);
+          if (entries.length === 0) return null;
+          const heading = group === 'customers' ? 'Customers' : 'Suppliers';
+          return (
+            <div key={group} className="search-palette-group">
+              <p className="search-palette-heading" id={`${listId}-${group}`}>
+                {heading}
+              </p>
+              <ul
+                role="listbox"
+                aria-labelledby={`${listId}-${group}`}
+                className="search-palette-results"
+              >
+                {entries.map((entry) => {
+                  const index = results.length + records.indexOf(entry);
+                  return (
+                    <li
+                      key={entry.hit.id}
+                      id={`${listId}-${index}`}
+                      role="option"
+                      aria-selected={index === safeIndex}
+                      className="search-palette-option"
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => chooseAt(index)}
+                    >
+                      <Icon name={group === 'customers' ? 'users' : 'tag'} size="md" />
+                      <span>{entry.hit.name}</span>
+                      <span className="search-palette-meta">{entry.hit.code}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+        {total === 0 ? (
           <p className="search-palette-empty" role="status">
-            No pages match “{query}”.
+            No results for “{query}”.
           </p>
         ) : null}
       </div>

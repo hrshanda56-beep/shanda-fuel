@@ -1,5 +1,6 @@
 'use client';
 
+import { phoneError } from '@/platform/validation/phone';
 import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
 
@@ -28,7 +29,8 @@ export function SalesForm() {
     if (companyName.trim().length < 2) return setError('Enter your company name.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()))
       return setError('Enter a valid email address.');
-    if (phone.trim() && phone.trim().length < 5) return setError('Enter a valid phone number.');
+    const phoneProblem = phoneError(phone);
+    if (phoneProblem) return setError(phoneProblem);
     if (!stationCount) return setError('Tell us roughly how many stations you have.');
     if (submitting.current) return;
     submitting.current = true;

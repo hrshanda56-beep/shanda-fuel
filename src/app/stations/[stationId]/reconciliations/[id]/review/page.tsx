@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import { AuthorizedAppShell as AppShell } from '@/design-system/authorized-app-shell';
 import { stationReconciliationsPath } from '@/app/stations/navigation';
 import { DailyOperationsContextRequired } from '@/modules/forecourt/ui/daily-operations-workspace';
@@ -25,10 +26,10 @@ export default async function ReconciliationReviewPage({
     search.tenantId && search.businessDayId && search.shiftId
       ? {
           tenantId: search.tenantId,
-          stationId,
+          stationId: lookupId(stationId),
           businessDayId: search.businessDayId,
           shiftId: search.shiftId,
-          reconciliationId: id,
+          reconciliationId: lookupId(id),
         }
       : undefined;
   return (

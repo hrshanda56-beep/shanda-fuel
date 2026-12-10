@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import { AppError } from '../../platform/errors';
+import { FALLBACK_TIME_ZONE } from '../../platform/time/station-time';
 import { ExactDecimal, money, type Money } from '../../platform/domain/primitives';
 
 /**
@@ -188,10 +189,10 @@ export function validateExpenseSubmission(
   amount: Money;
 } {
   assertBusinessDate(input.expenseDate, 'expenseDate');
-  // One day of slack covers stations ahead of UTC; later dates cannot be recognized yet.
-  const latest = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  if (input.expenseDate > latest) {
-    throw new AppError('VALIDATION_FAILED', 'An expense cannot be dated in the future');
+  // "Future" is later than today in the business time zone (the same day the screens call today).
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: FALLBACK_TIME_ZONE }).format(now);
+  if (input.expenseDate > today) {
+    throw new AppError('VALIDATION_FAILED', 'The expense date cannot be in the future.');
   }
   const description = input.description.trim();
   if (!description) throw new AppError('VALIDATION_FAILED', 'A description is required');

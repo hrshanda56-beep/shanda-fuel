@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import { ServerDataPage } from '@/modules/context/server-page';
 import { ContextRequiredState } from '@/design-system/primitives';
 import { dailyReportQuery, getDailyReportFromRequest } from '@/modules/forecourt/daily-report';
@@ -38,7 +39,7 @@ export default async function OperationsDailyReportPage({
           dailyReportQuery.parse({
             tenantId: current.organisationId,
             stationId: current.stationId,
-            reconciliationId: id,
+            reconciliationId: lookupId(id),
           }),
         );
       }}

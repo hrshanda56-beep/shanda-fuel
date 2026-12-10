@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Dropdown } from '../../../design-system/dropdown';
+import { ScopeChip } from '../../../design-system/scope-chip';
 import type { ManagementReport } from '../contracts';
 import { applyReportFilters, parseReportFilters } from '../filters';
 import { REPORT_PERIODS, REPORT_PERIOD_LABELS, businessToday, resolvePeriod } from '../period';
@@ -20,9 +21,12 @@ type State =
 export function QuickLook({
   tenantId,
   initialData,
+  scopeLabel,
 }: {
   tenantId: string;
   initialData?: ManagementReport | null;
+  /** Which stations the figures cover: "All stations" or the filtered station names. */
+  scopeLabel?: string;
 }) {
   const searchParams = useSearchParams();
   const stationIds = useMemo(() => parseReportFilters(searchParams).stationIds, [searchParams]);
@@ -90,6 +94,7 @@ export function QuickLook({
           onValueChange={(value) => setPeriod(value as ReportPeriod)}
         />
       </div>
+      {scopeLabel ? <ScopeChip label={scopeLabel} /> : null}
       {state.status === 'error' ? (
         <p className="rail-note">Figures are unavailable right now.</p>
       ) : (

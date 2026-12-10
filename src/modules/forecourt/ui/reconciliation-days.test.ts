@@ -8,15 +8,15 @@ describe('the days the Reconciliations page can show', () => {
     { id: 'd6', date: '2026-12-06' },
   ];
 
-  it('lists days waiting for review first, even when they are older than the recent days', () => {
+  it('lists days strictly by date, newest first, even a waiting day older than the recent ones', () => {
     const choices = reconciliationDayChoices({
       businessDays: recent,
       waitingDays: [{ id: 'jan15', date: '2026-01-15', waiting: 1 }],
       selected: recent[0],
     });
-    expect(choices.map((c) => c.value)).toEqual(['jan15', 'd7', 'd6']);
-    expect(choices[0]!.label).toBe('15 Jan 2026 · 1 waiting for review');
-    expect(choices[1]!.label).toBe('07 Dec 2026');
+    expect(choices.map((c) => c.value)).toEqual(['d7', 'd6', 'jan15']);
+    expect(choices[2]!.label).toBe('15 Jan 2026 · 1 waiting for review');
+    expect(choices[0]!.label).toBe('7 Dec 2026');
   });
 
   it('lists a day once, with its waiting note', () => {
@@ -25,8 +25,8 @@ describe('the days the Reconciliations page can show', () => {
       waitingDays: [{ id: 'd6', date: '2026-12-06', waiting: 2 }],
       selected: recent[0],
     });
-    expect(choices.map((c) => c.value)).toEqual(['d6', 'd7']);
-    expect(choices[0]!.label).toBe('06 Dec 2026 · 2 waiting for review');
+    expect(choices.map((c) => c.value)).toEqual(['d7', 'd6']);
+    expect(choices[1]!.label).toBe('6 Dec 2026 · 2 waiting for review');
   });
 
   it('always includes the day on screen', () => {

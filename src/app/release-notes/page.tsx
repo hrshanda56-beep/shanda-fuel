@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { ContextRequiredState, LoadingState } from '@/design-system/primitives';
 import { businessToday } from '@/modules/reporting/period';
@@ -19,7 +20,6 @@ export const dynamic = 'force-dynamic';
 
 const first = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function Page({ searchParams }: { searchParams: Promise<PageSearch> }) {
   const search = await searchParams;
@@ -32,7 +32,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
       : first(search.tab) === 'authority'
         ? 'authority'
         : 'notes';
-  const openId = [viewId, editId].find((id) => id && UUID.test(id));
+  // A link id that is not shaped like an id reads as an id that does not exist: the same not-found.
+  const rawOpenId = [viewId, editId].find((id) => id);
+  const openId = rawOpenId ? lookupId(rawOpenId) : undefined;
 
   return (
     <ServerDataPage
@@ -45,9 +47,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
         const scope = { tenantId: current.organisationId, legalEntityId: current.legalEntityId };
         const capabilities = await getReleaseNoteCapabilitiesFromRequest(request, scope);
         const requestedMode =
-          editId && openId === editId
+          editId && rawOpenId === editId
             ? 'edit'
-            : viewId && openId === viewId
+            : viewId && rawOpenId === viewId
               ? 'view'
               : wantsNew
                 ? 'new'

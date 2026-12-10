@@ -1,5 +1,6 @@
 /** Step order and checks for the ZERA return wizard. Pure, so they are tested alone. */
 
+import { PHONE_MESSAGE, isValidPhone } from '../../../platform/validation/phone';
 import type { StationZeraDetails } from './zera-licence';
 import type { ZeraReturn } from './zera-return';
 
@@ -72,10 +73,8 @@ export function checkLicenceNumber(value: string): Errors {
 export function checkContact(name: string, phone: string, email: string): Errors {
   const errors: Errors = {};
   if (!name.trim()) errors.contactName = 'Enter the name of the person ZERA should contact.';
-  const digits = phone.replace(/\D/g, '');
-  if (digits.length < 7 || digits.length > 15 || !/^[+\d\s()-]+$/.test(phone.trim())) {
-    errors.contactPhone = 'Enter a phone number, for example +263 77 123 4567.';
-  }
+  // The phone number is required here, and what is typed follows the one phone rule.
+  if (!phone.trim() || !isValidPhone(phone)) errors.contactPhone = PHONE_MESSAGE;
   if (!EMAIL.test(email.trim()) || email.trim().length > 254) {
     errors.contactEmail = 'Enter an email address, for example name@company.com.';
   }
@@ -209,4 +208,22 @@ export function zeraCsv(answers: readonly { label: string; value: string }[]): s
   return ['Question,Answer', ...answers.map((a) => `${quote(a.label)},${quote(a.value)}`)].join(
     '\r\n',
   );
+}
+
+/** The last day ZERA wants a return for `month` ("2026-10"): the 3rd of the month after, as "2026-11-03". */
+export function zeraDeadline(month: string): string | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const index = Number(match[2]);
+  if (index < 1 || index > 12) return null;
+  const nextYear = index === 12 ? year + 1 : year;
+  const nextMonth = index === 12 ? 1 : index + 1;
+  return `${nextYear}-${String(nextMonth).padStart(2, '0')}-03`;
+}
+
+/** True when `today` ("YYYY-MM-DD") is after that deadline. Says nothing about whether it was filed. */
+export function isZeraReturnLate(month: string, today: string): boolean {
+  const deadline = zeraDeadline(month);
+  return deadline !== null && today > deadline;
 }

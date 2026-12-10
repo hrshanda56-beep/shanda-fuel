@@ -304,6 +304,7 @@ export function DeliveriesList({
         presentation="page"
         backLabel="Deliveries"
         size="lg"
+        discardGuard
       >
         <RecordDelivery
           framed={false}

@@ -206,14 +206,25 @@ describe('signed display', () => {
     expect(signedMoney('-30.85')).toBe('($30.85)');
     expect(signedMoney('2')).toBe('+$2.00');
     expect(signedMoney('0.00')).toBe('$0.00');
-    expect(signedLitres('-12.4')).toBe('(12L)');
-    expect(signedLitres('1284.5')).toBe('+1,285L');
+    expect(signedLitres('-12.4')).toBe('(12 L)');
+    expect(signedLitres('1284.5')).toBe('+1,285 L');
   });
 
   it('thins axis labels evenly', () => {
     const labels = Array.from({ length: 30 }, (_, i) => String(i));
     expect(axisLabels(labels)).toEqual(['0', '6', '12', '17', '23', '29']);
     expect(axisLabels(['a', 'b'])).toEqual(['a', 'b']);
+    // The 7-day view shows every one of its seven days.
+    expect(axisLabels(['1', '2', '3', '4', '5', '6', '7'], 7)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+    ]);
+    expect(axisLabels(['1', '2', '3', '4', '5', '6', '7'])).toHaveLength(6);
   });
 });
 

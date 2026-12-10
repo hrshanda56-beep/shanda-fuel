@@ -184,7 +184,7 @@ export function DailyTankDips({
             : overCapacity
               ? `That is more than the tank can hold${
                   Number.isFinite(capacity) && capacity > 0
-                    ? ` (${capacity.toLocaleString('en-US')}L)`
+                    ? ` (${capacity.toLocaleString('en-US')} L)`
                     : ''
                 }. Check the reading and try again.`
               : 'The dip could not be saved. Your reading is still here. Try again.',

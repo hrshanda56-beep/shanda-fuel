@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { ContextRequiredState, LoadingState } from '@/design-system/primitives';
 import { ManagementReportDashboard } from './ui/management-report-dashboard';
+import { reportScopeLabel } from './scope-label';
 import { QuickLook } from './ui/quick-look';
 import { RecentActivity } from './ui/reports-rail';
 import { ReportList } from './ui/report-list';
@@ -114,7 +115,7 @@ export function ServerReportsIndex({ search }: { search: PageSearch }) {
             }
           : null
       }
-      render={(result) =>
+      render={(result, resolution) =>
         result ? (
           <div className="reports-stack wide-workspace">
             <div className="reports-layout">
@@ -130,6 +131,11 @@ export function ServerReportsIndex({ search }: { search: PageSearch }) {
                       request={result.request}
                       tenantId={result.tenantId}
                       search={search}
+                      stations={
+                        resolution.available.organisations
+                          .find((organisation) => organisation.id === result.tenantId)
+                          ?.legalEntities.flatMap((entity) => entity.stations) ?? []
+                      }
                     />
                   </Suspense>
                   <Suspense fallback={<LoadingState label="Loading activity…" />}>
@@ -150,10 +156,12 @@ async function QuickFigures({
   request,
   tenantId,
   search,
+  stations,
 }: {
   request: Request;
   tenantId: string;
   search: PageSearch;
+  stations: readonly { id: string; name: string }[];
 }) {
   const filters = parseReportFilters(searchParams(search));
   const range = resolvePeriod('this-month', businessToday())!;
@@ -167,6 +175,7 @@ async function QuickFigures({
       key={JSON.stringify([tenantId, filters.stationIds])}
       tenantId={tenantId}
       initialData={report}
+      scopeLabel={reportScopeLabel(filters.stationIds, stations)}
     />
   );
 }

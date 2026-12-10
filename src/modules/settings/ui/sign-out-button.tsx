@@ -2,8 +2,26 @@
 
 import { useClerk } from '@clerk/nextjs';
 import { useState } from 'react';
+import { useClerkAvailable } from '@/platform/auth/auth-mode';
 
+/** Without a ClerkProvider (local sign-in, owner demo) Clerk's hooks throw, so never call them. */
 export function SignOutButton() {
+  const clerkAvailable = useClerkAvailable();
+  return clerkAvailable ? (
+    <ClerkSignOutButton />
+  ) : (
+    <button
+      className="button button-secondary"
+      type="button"
+      disabled
+      title="Sign out is not available in development mode"
+    >
+      Sign out
+    </button>
+  );
+}
+
+function ClerkSignOutButton() {
   const { signOut } = useClerk();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

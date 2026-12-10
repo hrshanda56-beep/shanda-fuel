@@ -111,7 +111,7 @@ export function ContextSelector({
       const requested = new URLSearchParams(search);
       if (requested.get('allStations') === 'true' || requested.get('allStations') === '1')
         return ['All stations'];
-      return [state.status === 'error' ? 'Refresh stations' : 'Choose station'];
+      return ['Choose station'];
     }
     return contextDisplay(display?.available, display?.current ?? null, fallback);
   }, [fallback, state, initialSnapshot, pathname, search]);
@@ -257,7 +257,7 @@ function ContextLoading() {
   return (
     <div className="context-selector-state" role="status" aria-live="polite">
       <span className="context-selector-spinner" aria-hidden="true" />
-      <p>Loading authorised work context…</p>
+      <p className="visually-hidden">Loading authorised work context</p>
     </div>
   );
 }

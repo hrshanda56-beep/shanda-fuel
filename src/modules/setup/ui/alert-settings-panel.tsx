@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Modal } from '@/design-system/modal';
-import { Button, ErrorState, LoadingState, SuccessState } from '@/design-system/primitives';
+import { Button, ErrorState, SkeletonBlock, SuccessState } from '@/design-system/primitives';
 import { CardRow, CardRows, SectionCard } from '@/design-system/section-card';
 
 import { cleanMinimum, daysLabel } from '../alert-settings-checks';
@@ -100,7 +100,7 @@ export function AlertSettingsPanel({
     }
   }
 
-  if (!loaded && !error) return <LoadingState label="Loading reminder settings" />;
+  if (!loaded && !error) return <ReminderSettingsSkeleton />;
   if (!loaded) {
     return (
       <ErrorState
@@ -171,6 +171,7 @@ export function AlertSettingsPanel({
         backLabel="Settings"
         size="sm"
         dismissible={!busy}
+        discardGuard
       >
         {open ? (
           <AlertSettingsWizard
@@ -188,5 +189,32 @@ export function AlertSettingsPanel({
         ) : null}
       </Modal>
     </SectionCard>
+  );
+}
+
+/**
+ * What the reminders tab looks like while it loads: one heading line, then three rows of a label
+ * and a box, in the same grey blocks the other tabs use. The words are for screen readers only.
+ */
+function ReminderSettingsSkeleton() {
+  return (
+    <div
+      className="state-loading-skeleton"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      data-testid="reminder-settings-skeleton"
+    >
+      <span className="visually-hidden">Loading reminder settings</span>
+      <span className="state-loading-skeleton-blocks" aria-hidden="true">
+        <SkeletonBlock width="min(14rem, 60%)" height="1.25rem" />
+        {[0, 1, 2].map((row) => (
+          <span key={row} className="state-loading-skeleton-blocks">
+            <SkeletonBlock width="min(9rem, 40%)" height="0.875rem" />
+            <SkeletonBlock height="2.5rem" />
+          </span>
+        ))}
+      </span>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useContextFetch } from '@/modules/context/client-context';
 
 import { usePathname } from 'next/navigation';
@@ -134,6 +135,8 @@ export function SettlementWorkspace({
     context: SettlementContext;
     settlements: ProviderSettlementSummaryRow[];
     unmatched: UnmatchedProviderPaymentRow[];
+    /** False when no payment provider account can be used at this station. */
+    hasProviderAccount?: boolean;
   };
 }) {
   const contextFetch = useContextFetch();
@@ -150,6 +153,8 @@ export function SettlementWorkspace({
   const [unmatched, setUnmatched] = useState<UnmatchedProviderPaymentRow[]>(
     initial?.unmatched ?? [],
   );
+  // Unknown counts as "yes", so the notice only appears when the server said there is none.
+  const [hasProviderAccount, setHasProviderAccount] = useState(initial?.hasProviderAccount ?? true);
   const [settlementId, setSettlementId] = useState(initial?.settlements[0]?.settlementId ?? '');
   const [paymentId, setPaymentId] = useState(initial?.unmatched[0]?.paymentId ?? '');
   const [amount, setAmount] = useState('');
@@ -207,9 +212,11 @@ export function SettlementWorkspace({
     (data: {
       settlements: ProviderSettlementSummaryRow[];
       unmatched: UnmatchedProviderPaymentRow[];
+      hasProviderAccount?: boolean;
     }) => {
       setSettlements(data.settlements);
       setUnmatched(data.unmatched);
+      if (data.hasProviderAccount !== undefined) setHasProviderAccount(data.hasProviderAccount);
       setSettlementId((current) =>
         data.settlements.some((row) => row.settlementId === current)
           ? current
@@ -274,12 +281,17 @@ export function SettlementWorkspace({
       const body = (await response.json().catch(() => null)) as {
         settlements: ProviderSettlementSummaryRow[];
         unmatched: UnmatchedProviderPaymentRow[];
+        hasProviderAccount?: boolean;
         message?: string;
         error?: string;
       } | null;
       if (!response.ok || !body)
         throw apiError(body?.message ?? 'Provider settlements could not be loaded', body?.error);
-      return { settlements: body.settlements, unmatched: body.unmatched };
+      return {
+        settlements: body.settlements,
+        unmatched: body.unmatched,
+        hasProviderAccount: body.hasProviderAccount,
+      };
     },
     [],
   );
@@ -584,6 +596,21 @@ export function SettlementWorkspace({
             <h2 id="settlement-actions-title">Match payments</h2>
           </div>
         </div>
+        {dataReady && unmatched.length > 0 && !hasProviderAccount ? (
+          <div className="state" role="status">
+            <div>
+              <p>
+                Payments are waiting, but no payment provider is set up for this station. Add a
+                provider and a provider account in Settings.
+              </p>
+            </div>
+            <div className="state-actions">
+              <Link className="button button-primary" href="/settings?tab=payments">
+                Go to payment settings
+              </Link>
+            </div>
+          </div>
+        ) : null}
         {dataReady ? (
           <div className="settlement-overview">
             <ul className="channel-cards" aria-label="Payments waiting to match">
@@ -717,6 +744,7 @@ export function SettlementWorkspace({
           onClose={() => setMatchOpen(false)}
           title="Match a payment"
           presentation="page"
+          discardGuard
           backLabel="Provider payouts"
           size="sm"
           dismissible={!working}

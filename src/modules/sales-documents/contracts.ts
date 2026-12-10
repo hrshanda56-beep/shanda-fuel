@@ -18,6 +18,7 @@ export const SALES_DOCUMENT_PERMISSION_CODES = [
   'sales_document.profile.manage',
 ] as const satisfies readonly PermissionCode[];
 
+import { refineMaxMoney } from '../../platform/validation/money-limit';
 const uuid = z.string().uuid();
 /** Exact decimal strings only: JSON numbers are rejected so no value passes through a float. */
 const decimal = (decimals: number) =>
@@ -73,7 +74,7 @@ export const lineInputSchema = z.object({
     (value) => Number(value) <= MAX_UNIT_PRICE,
     'Enter a price of 1,000,000 or less, with up to 4 decimals.',
   ),
-  discountAmount: money.default('0'),
+  discountAmount: refineMaxMoney(money, '50.00', 0).default('0'),
   taxRate: percent.default('0'),
 });
 export type SalesDocumentLineInput = z.infer<typeof lineInputSchema>;

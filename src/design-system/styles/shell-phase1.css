@@ -1861,3 +1861,119 @@ button.today-period {
   transform: translateY(-50%);
   box-shadow: var(--shadow-md);
 }
+
+/*
+ * Dark theme only: the Today figure cards are tinted, not bright. Each card's accent colour is
+ * mixed into the dark surface (14%) with a soft edge (28%); text uses the normal text colour and
+ * the icon keeps the full accent. Light theme is untouched. The two blocks mirror each other
+ * (explicit dark choice, and the system's dark preference when no choice was made).
+ */
+:root[data-theme='dark'] .today-figure:nth-child(1) {
+  --figure-accent: #ecd57a;
+}
+:root[data-theme='dark'] .today-figure:nth-child(2) {
+  --figure-accent: #b5e6d0;
+}
+:root[data-theme='dark'] .today-figure:nth-child(3) {
+  --figure-accent: #c3d9b8;
+}
+:root[data-theme='dark'] .today-figure:nth-child(4) {
+  --figure-accent: #d9d2bd;
+}
+
+:root[data-theme='dark'] .today-figure,
+:root[data-theme='dark'] .today-figure:first-child,
+:root[data-theme='dark'] .today-figure:nth-child(odd),
+:root[data-theme='dark'] .today-figure:nth-child(n + 3) {
+  border: 1px solid color-mix(in srgb, var(--figure-accent) 28%, transparent);
+  background: color-mix(in srgb, var(--figure-accent) 14%, var(--bg-surface));
+  color: var(--text-primary);
+}
+
+:root[data-theme='dark'] .today-figure dt,
+:root[data-theme='dark'] .today-figure-caption,
+:root[data-theme='dark'] .today-figure[data-state] .today-figure-value,
+:root[data-theme='dark'] .today-figure-value {
+  color: var(--text-primary);
+}
+
+:root[data-theme='dark'] .today-figure[data-tone='short'] .today-figure-value {
+  color: var(--tone-critical-text);
+}
+
+/* The coloured icon keeps its full accent colour. */
+:root[data-theme='dark'] .today-figure-icon {
+  color: var(--figure-accent);
+}
+
+:root[data-theme='dark'] .today-figure-line {
+  border-top-color: rgb(255 255 255 / 20%);
+}
+
+:root[data-theme='dark'] .today-figure .info-tip {
+  border-color: rgb(237 237 235 / 45%);
+  color: var(--text-primary);
+}
+
+:root[data-theme='dark'] .today-figure .info-tip:hover,
+:root[data-theme='dark'] .today-figure .info-tip[aria-expanded='true'] {
+  border-color: var(--text-primary);
+  background: rgb(237 237 235 / 12%);
+  color: var(--text-primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .today-figure:nth-child(1) {
+    --figure-accent: #ecd57a;
+  }
+  :root:not([data-theme='light']) .today-figure:nth-child(2) {
+    --figure-accent: #b5e6d0;
+  }
+  :root:not([data-theme='light']) .today-figure:nth-child(3) {
+    --figure-accent: #c3d9b8;
+  }
+  :root:not([data-theme='light']) .today-figure:nth-child(4) {
+    --figure-accent: #d9d2bd;
+  }
+
+  :root:not([data-theme='light']) .today-figure,
+  :root:not([data-theme='light']) .today-figure:first-child,
+  :root:not([data-theme='light']) .today-figure:nth-child(odd),
+  :root:not([data-theme='light']) .today-figure:nth-child(n + 3) {
+    border: 1px solid color-mix(in srgb, var(--figure-accent) 28%, transparent);
+    background: color-mix(in srgb, var(--figure-accent) 14%, var(--bg-surface));
+    color: var(--text-primary);
+  }
+
+  :root:not([data-theme='light']) .today-figure dt,
+  :root:not([data-theme='light']) .today-figure-caption,
+  :root:not([data-theme='light']) .today-figure[data-state] .today-figure-value,
+  :root:not([data-theme='light']) .today-figure-value {
+    color: var(--text-primary);
+  }
+
+  :root:not([data-theme='light']) .today-figure[data-tone='short'] .today-figure-value {
+    color: var(--tone-critical-text);
+  }
+
+  /* The coloured icon keeps its full accent colour. */
+  :root:not([data-theme='light']) .today-figure-icon {
+    color: var(--figure-accent);
+  }
+
+  :root:not([data-theme='light']) .today-figure-line {
+    border-top-color: rgb(255 255 255 / 20%);
+  }
+
+  :root:not([data-theme='light']) .today-figure .info-tip {
+    border-color: rgb(237 237 235 / 45%);
+    color: var(--text-primary);
+  }
+
+  :root:not([data-theme='light']) .today-figure .info-tip:hover,
+  :root:not([data-theme='light']) .today-figure .info-tip[aria-expanded='true'] {
+    border-color: var(--text-primary);
+    background: rgb(237 237 235 / 12%);
+    color: var(--text-primary);
+  }
+}

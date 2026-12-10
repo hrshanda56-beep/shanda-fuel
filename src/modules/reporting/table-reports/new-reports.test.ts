@@ -191,7 +191,7 @@ describe('station daily report rows', () => {
       dieselUnit: 'Litres',
       petrolLitres: '60.000',
       petrolUnit: 'Kilograms',
-      otherFuels: 'LPG 25kg',
+      otherFuels: 'LPG 25 kg',
     });
   });
 

@@ -1,7 +1,14 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Button, Card, ErrorState, Field, StatusBadge } from '@/design-system/primitives';
+import {
+  Button,
+  Card,
+  ErrorState,
+  Field,
+  FieldError,
+  StatusBadge,
+} from '@/design-system/primitives';
 import { Modal } from '@/design-system/modal';
 import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
 import { formatAmount, friendlyDate } from '../../sales-documents/format';
@@ -489,9 +496,7 @@ export function NoteDetail({
         <p className={styles.muted} style={{ marginBottom: 0 }}>
           The number takes its year from this date.
         </p>
-        {chosenDateProblem ? (
-          <ErrorState title="Check the date" message={chosenDateProblem} />
-        ) : null}
+        <FieldError id="rn-issue-date-error" error={chosenDateProblem ?? undefined} />
         {command.error && issuing ? (
           <ErrorState title="That did not go through" message={command.error} />
         ) : null}

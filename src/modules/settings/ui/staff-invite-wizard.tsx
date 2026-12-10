@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Select } from '@/design-system/forms';
 import { InfoTip } from '@/design-system/info-tip';
-import { Field } from '@/design-system/primitives';
+import { Field, FieldError } from '@/design-system/primitives';
 import {
   WizardActions,
   WizardChoice,
@@ -20,6 +20,7 @@ import type { SettingsView } from '../contracts';
 import { STAFF_ROLE_HINTS } from '../staff-role-labels';
 import {
   checkInviteEmail,
+  checkInviteMethod,
   checkInviteName,
   checkInviteScope,
   checkInviteStaffNumber,
@@ -67,7 +68,8 @@ export function StaffInviteWizard({
   onSubmit: (value: StaffInviteValue) => void;
 }) {
   const [name, setName] = useState('');
-  const [method, setMethod] = useState<'EMAIL' | 'MANUAL'>('MANUAL');
+  // Nothing is chosen until the person picks how they sign in.
+  const [method, setMethod] = useState<'EMAIL' | 'MANUAL' | ''>('');
   const [email, setEmail] = useState('');
   const [staffNumber, setStaffNumber] = useState('');
   const [role, setRole] = useState<RoleCode>(DEFAULT_INVITE_ROLE);
@@ -108,7 +110,9 @@ export function StaffInviteWizard({
 
   function next() {
     if (step === 'name') return wizard.advance(checkInviteName(name), 'method', 'review');
-    if (step === 'method') return wizard.advance({}, 'contact', 'review');
+    if (step === 'method') {
+      return wizard.advance(checkInviteMethod(method), 'contact', 'review');
+    }
     if (step === 'contact') return wizard.advance(contactCheck(), 'role', 'review');
     if (step === 'role') {
       // A role that needs stations always goes on to ask which ones.
@@ -120,7 +124,7 @@ export function StaffInviteWizard({
     const here = forStation !== undefined;
     onSubmit({
       name: name.trim(),
-      deliveryMethod: method,
+      deliveryMethod: method === 'EMAIL' ? 'EMAIL' : 'MANUAL',
       email: email.trim(),
       staffNumber: staffNumber.trim(),
       role,
@@ -173,9 +177,13 @@ export function StaffInviteWizard({
         >
           <WizardChoices label="How they sign in">
             <WizardChoice
+              id="inv-method"
               name="inv-method"
               checked={method === 'MANUAL'}
-              onPick={() => setMethod('MANUAL')}
+              onPick={() => {
+                setMethod('MANUAL');
+                wizard.setErrors({});
+              }}
               detail="You give them a number and a one-time code."
             >
               With a staff number
@@ -183,12 +191,16 @@ export function StaffInviteWizard({
             <WizardChoice
               name="inv-method"
               checked={method === 'EMAIL'}
-              onPick={() => setMethod('EMAIL')}
+              onPick={() => {
+                setMethod('EMAIL');
+                wizard.setErrors({});
+              }}
               detail="We email them a link."
             >
               With their email address
             </WizardChoice>
           </WizardChoices>
+          <FieldError id="inv-method-error" error={errors['inv-method']} />
           <WizardActions wizard={wizard} onContinue={next} />
         </WizardStep>
       ) : null}

@@ -126,3 +126,13 @@ describe('withScope', () => {
     expect(url.searchParams.has('stationId')).toBe(false);
   });
 });
+
+import { dayAgeNote } from './today-overview-model';
+
+describe('open day age note', () => {
+  it('says nothing for today, yesterday for one day, and a count after that', () => {
+    expect(dayAgeNote('2026-12-09', '2026-12-09')).toBe('');
+    expect(dayAgeNote('2026-12-08', '2026-12-09')).toBe('(yesterday)');
+    expect(dayAgeNote('2026-12-06', '2026-12-09')).toBe('(3 days ago)');
+  });
+});

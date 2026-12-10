@@ -3,12 +3,14 @@
 import { useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Select } from '@/design-system/forms';
+import { DiscardScope, useDiscardGuard } from '@/design-system/discard-guard';
 import { Modal } from '@/design-system/modal';
 import { Button, ErrorState, Field } from '@/design-system/primitives';
 import { StepUpDialog } from '@/modules/setup/ui/step-up-dialog';
 import { companyForNewCustomer } from '../company-choice';
 import { makeReference, STAFF_CUSTOMER_KIND } from './customer-reference';
 import { AddCustomerWizard, type NewCustomerValue } from './add-customer-wizard';
+import type { ExistingCustomer } from '../new-customer-checks';
 
 async function post(input: Record<string, unknown>, key: string): Promise<unknown> {
   const response = await fetch('/api/customers/commands', {
@@ -38,7 +40,7 @@ export function AddCustomer({
   companies = [],
   canAdd,
   canOpenAccount,
-  existingNames = [],
+  existing = [],
 }: {
   tenantId: string;
   /** The company chosen in the context selector; a customer's credit is with one company. */
@@ -47,10 +49,11 @@ export function AddCustomer({
   companies?: ReadonlyArray<{ id: string; name: string }>;
   canAdd: boolean;
   canOpenAccount: boolean;
-  /** Names already in use, so a second customer with the same name is noticed before saving. */
-  existingNames?: readonly string[];
+  /** Customers already on the list, so a second customer with the same name is noticed before saving. */
+  existing?: readonly ExistingCustomer[];
 }) {
   const router = useRouter();
+  const discard = useDiscardGuard();
   // The staff fuel benefit page links here with ?add=staff so the form opens ready for a staff member.
   const startsAsStaff = useSearchParams().get('add') === 'staff';
   const [open, setOpen] = useState(startsAsStaff);
@@ -215,24 +218,27 @@ export function AddCustomer({
       {done ? <p role="status">{done}</p> : null}
       <Modal
         open={open && stepUpRetry === null}
-        onClose={close}
+        onClose={discard.guard(close)}
         title="Add a customer"
         presentation="page"
         backLabel="Customers"
         size="sm"
         dismissible={!busy}
       >
-        <AddCustomerWizard
-          canOpenAccount={canOpenAccount}
-          initialKind={startsAsStaff && canOpenAccount ? 'STAFF' : ''}
-          initial={draft}
-          existingNames={existingNames}
-          busy={busy}
-          error={error}
-          onCancel={close}
-          onSubmit={submit}
-        />
+        <DiscardScope discard={discard}>
+          <AddCustomerWizard
+            canOpenAccount={canOpenAccount}
+            initialKind={startsAsStaff && canOpenAccount ? 'STAFF' : ''}
+            initial={draft}
+            existing={existing}
+            busy={busy}
+            error={error}
+            onCancel={discard.guard(close)}
+            onSubmit={submit}
+          />
+        </DiscardScope>
       </Modal>
+      {discard.dialog}
       <StepUpDialog
         open={stepUpRetry !== null}
         tenantId={tenantId}

@@ -182,6 +182,7 @@ function ProviderSection({ overview, reload, gate, onDenied, checking }: Section
         onClose={() => !busy && setOpen(false)}
         title="Add a payment provider"
         presentation="page"
+        discardGuard
         backLabel="Payments"
         size="sm"
         dismissible={!busy && !checking}
@@ -239,16 +240,24 @@ function AccountSection({ overview, reload, gate, onDenied, checking }: SectionP
       note="Electronic payments can only be settled at a station that has a provider account."
       action={
         overview.canManagePayments ? (
-          <Button
-            aria-haspopup="dialog"
-            disabled={!ready}
-            onClick={() => {
-              clear();
-              setOpen(true);
-            }}
-          >
-            Add provider account
-          </Button>
+          <div className="card-action-stack">
+            <Button
+              aria-haspopup="dialog"
+              disabled={!ready}
+              aria-describedby={overview.providers.length === 0 ? 'add-account-help' : undefined}
+              onClick={() => {
+                clear();
+                setOpen(true);
+              }}
+            >
+              Add provider account
+            </Button>
+            {overview.providers.length === 0 ? (
+              <p className="field-hint" id="add-account-help">
+                Add a payment provider first.
+              </p>
+            ) : null}
+          </div>
         ) : null
       }
     >
@@ -288,6 +297,7 @@ function AccountSection({ overview, reload, gate, onDenied, checking }: SectionP
         onClose={() => !busy && setOpen(false)}
         title="Add a provider account"
         presentation="page"
+        discardGuard
         backLabel="Payments"
         size="sm"
         dismissible={!busy && !checking}
@@ -390,6 +400,7 @@ function BankSection({ overview, reload, gate, onDenied, checking }: SectionProp
         onClose={() => !busy && setOpen(false)}
         title="Add a bank account"
         presentation="page"
+        discardGuard
         backLabel="Payments"
         size="sm"
         dismissible={!busy && !checking}
@@ -471,6 +482,7 @@ export function PaymentJob({
         onClose={() => !busy && !checking && onClose()}
         title={title}
         presentation="page"
+        discardGuard
         size="sm"
         dismissible={!busy && !checking}
       >

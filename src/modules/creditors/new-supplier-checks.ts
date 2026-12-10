@@ -1,23 +1,45 @@
+import { phoneError } from '../../platform/validation/phone';
+import {
+  DUPLICATE_SUPPLIER_NAME_MESSAGE,
+  duplicateSupplierCodeMessage,
+  findDuplicateSupplierCode,
+  findDuplicateSupplierName,
+  type ExistingSupplier,
+} from './supplier-duplicates';
+
 /** The checks behind the "Add supplier" guide. Pure, so they are tested alone. Keys are element ids. */
 
 export type Errors = Record<string, string>;
 
-export function checkSupplierName(code: string, legalName: string): Errors {
+export function checkSupplierName(
+  code: string,
+  legalName: string,
+  existing: readonly ExistingSupplier[] = [],
+  ignoreSupplierId?: string,
+): Errors {
   const errors: Errors = {};
   if (!legalName.trim()) errors['supplier-legal-name'] = 'Enter the supplier’s legal name.';
+  else if (findDuplicateSupplierName(legalName, existing, ignoreSupplierId)) {
+    errors['supplier-legal-name'] = DUPLICATE_SUPPLIER_NAME_MESSAGE;
+  }
   if (!code.trim())
     errors['supplier-code'] = 'Enter a short code for this supplier, for example PUMA.';
+  else {
+    const other = findDuplicateSupplierCode(code, existing, ignoreSupplierId);
+    if (other) errors['supplier-code'] = duplicateSupplierCodeMessage(other.name);
+  }
   return errors;
 }
 
-export function checkSupplierContact(email: string): Errors {
+export function checkSupplierContact(email: string, phone = ''): Errors {
+  const errors: Errors = {};
+  const problem = phoneError(phone);
+  if (problem) errors['supplier-contact-phone'] = problem;
   const value = email.trim();
   if (value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-    return {
-      'supplier-contact-email': 'Enter a valid email address, for example name@company.com.',
-    };
+    errors['supplier-contact-email'] = 'Enter a valid email address, for example name@company.com.';
   }
-  return {};
+  return errors;
 }
 
 export function checkSupplierCredit(creditDays: string, creditLimit: string): Errors {

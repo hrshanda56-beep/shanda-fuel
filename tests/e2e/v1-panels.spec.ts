@@ -228,7 +228,7 @@ test.describe('New v1 screens', () => {
     await guide.getByLabel('Number of days').fill('0');
     await guide.getByRole('button', { name: 'Continue' }).click();
     await expect(
-      guide.getByText('enter a number of days from 1 to 60', { exact: false }),
+      guide.getByText('Enter a number between 1 and 60', { exact: false }),
     ).toBeVisible();
     expect(posted).toHaveLength(0);
 

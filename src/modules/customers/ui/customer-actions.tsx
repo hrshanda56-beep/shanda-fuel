@@ -2,12 +2,16 @@
 
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Select } from '@/design-system/forms';
+import { DiscardScope, useDiscardGuard } from '@/design-system/discard-guard';
 import { Modal } from '@/design-system/modal';
 import { Button, ErrorState, Field } from '@/design-system/primitives';
 import { formatTileMoney } from '@/modules/reporting/format';
 import { StepUpDialog } from '@/modules/setup/ui/step-up-dialog';
 import type { CustomerAccount, CustomerSummary } from './types';
-import { InfoTip } from '@/design-system/info-tip';
+import { checkNumericText } from '@/platform/validation/numeric-range';
+import { checkCreditLimit } from '../new-customer-checks';
+import { checkPaymentAmount } from '../payment-checks';
+import { checkMoneyMaximum } from '@/platform/validation/money-limit';
 
 export type ActionStation = { id: string; name: string; code: string };
 export type ActionProduct = {
@@ -74,7 +78,9 @@ export function CustomerActions({
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  // What is wrong, keyed by the id of the box it belongs under.
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const discard = useDiscardGuard();
   // Some actions need a fresh identity check; the form stays as it was while the person confirms.
   const [stepUpRetry, setStepUpRetry] = useState<(() => void) | null>(null);
 
@@ -119,7 +125,7 @@ export function CustomerActions({
 
   function open(next: Sheet) {
     setError(null);
-    setFieldError(null);
+    setFieldErrors({});
     setAmount('');
     setLitres('');
     setNote('');
@@ -142,6 +148,20 @@ export function CustomerActions({
   function close() {
     if (!busy) setSheet(null);
   }
+
+  /** Shows what is wrong under each box and puts the cursor in the first one. */
+  function invalid(found: Record<string, string>) {
+    setFieldErrors(found);
+    const first = Object.keys(found)[0];
+    if (first) window.setTimeout(() => document.getElementById(first)?.focus(), 0);
+  }
+
+  const clearError = (id: string) =>
+    setFieldErrors((current) => {
+      if (!current[id]) return current;
+      const { [id]: _gone, ...rest } = current;
+      return rest;
+    });
 
   async function send(
     input: Record<string, unknown>,
@@ -188,13 +208,16 @@ export function CustomerActions({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setFieldError(null);
+    setFieldErrors({});
     const who = customer.displayName;
 
     if (sheet === 'payment' && creditAccount) {
-      const value = parsePositive(amount, 2);
-      if (!value) return setFieldError('Enter the amount received, for example 250.00.');
-      if (!stationId) return setFieldError('Choose the station where the money was received.');
+      const amountProblem = checkPaymentAmount(amount);
+      const value = amountProblem ? null : parsePositive(amount, 2);
+      const found: Record<string, string> = {};
+      if (amountProblem) found['action-amount'] = amountProblem;
+      if (!stationId) found['action-station'] = 'Choose the station where the money was received.';
+      if (Object.keys(found).length > 0 || !value) return invalid(found);
       await send(
         {
           commandType: 'RecordCustomerPayment',
@@ -215,7 +238,11 @@ export function CustomerActions({
     if (sheet === 'topup' && topUpTarget) {
       if (topUpTarget.accountType === 'PREPAID_VALUE') {
         const value = parsePositive(amount, 2);
-        if (!value) return setFieldError('Enter the amount paid in, for example 500.00.');
+        if (!value) {
+          return invalid({ 'action-amount': 'Enter the amount paid in, for example 500.00.' });
+        }
+        const tooMuch = checkMoneyMaximum(value, '500.00');
+        if (tooMuch) return invalid({ 'action-amount': tooMuch });
         await send(
           {
             commandType: 'RecordPrepaidTopUp',
@@ -234,8 +261,10 @@ export function CustomerActions({
         const fuel = fuelProducts.find((product) => product.id === productId);
         const word = fuel?.unit === 'KILOGRAMS' ? 'kilograms' : 'litres';
         const value = parsePositive(litres, 3);
-        if (!value) return setFieldError(`Enter the ${word} paid for, for example 200.`);
-        if (!productId) return setFieldError('Choose which fuel the quantity is for.');
+        const found: Record<string, string> = {};
+        if (!productId) found['action-product'] = 'Choose which fuel the quantity is for.';
+        if (!value) found['action-litres'] = `Enter the ${word} paid for, for example 200.`;
+        if (Object.keys(found).length > 0 || !value) return invalid(found);
         await send(
           {
             commandType: 'RecordPrepaidTopUp',
@@ -255,11 +284,12 @@ export function CustomerActions({
     }
 
     if (sheet === 'account') {
-      if (!newKind) return setFieldError('Choose the kind of account to open.');
+      if (!newKind) return invalid({ 'action-kind': 'Choose the kind of account to open.' });
       let limit: string | null = null;
       if (newKind === 'CREDIT') {
-        limit = parsePositive(creditLimit, 2);
-        if (!limit) return setFieldError('Enter the most this customer may owe, for example 1000.');
+        const problem = checkCreditLimit(creditLimit);
+        if (problem) return invalid({ 'action-limit': problem });
+        limit = creditLimit.trim();
       }
       await send(
         {
@@ -341,276 +371,319 @@ export function CustomerActions({
 
       <Modal
         open={sheet !== null && stepUpRetry === null}
-        onClose={close}
+        onClose={discard.guard(close)}
         title={sheet ? titles[sheet] : 'Customer action'}
         presentation={sheet === 'suspend' || sheet === 'reactivate' ? 'dialog' : 'side'}
         role={sheet === 'suspend' || sheet === 'reactivate' ? 'alertdialog' : 'dialog'}
         size="sm"
         dismissible={!busy}
       >
-        <form className="form-stack" onSubmit={submit} noValidate>
-          {error ? <ErrorState title="This could not be saved" message={error} /> : null}
+        <DiscardScope discard={discard}>
+          <form className="form-stack" onSubmit={submit} noValidate>
+            {error ? <ErrorState title="Something went wrong" message={error} /> : null}
 
-          {sheet === 'payment' && creditAccount ? (
-            <>
-              <InfoTip>
-                {creditAccount.balance === null
-                  ? `This lowers what ${customer.displayName} owes. The amount they owe is not recorded.`
-                  : creditAccount.balance.trim().startsWith('-')
-                    ? `${customer.displayName} has already paid ${formatTileMoney(creditAccount.balance.replace('-', ''), creditAccount.currency)} more than they owe. A new payment adds to that.`
-                    : `This lowers what ${customer.displayName} owes. They currently owe ${formatTileMoney(creditAccount.balance, creditAccount.currency)}.`}
-              </InfoTip>
-              <Field
-                id="action-amount"
-                label={`Amount received (${creditAccount.currency})`}
-                required
-              >
-                <input
-                  id="action-amount"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                />
-              </Field>
-              <Field id="action-station" label="Where was the money received?" required>
-                <Select
-                  id="action-station"
-                  value={stationId}
-                  onChange={(event) => setStationId(event.target.value)}
-                  placeholder="Choose a station"
-                  options={stationsToChoose.map((station) => ({
-                    value: station.id,
-                    label: `${station.name} (${station.code})`,
-                  }))}
-                />
-              </Field>
-              <Field id="action-date" label="Date received" required>
-                <input
-                  id="action-date"
-                  type="date"
-                  max={todayInStationTime()}
-                  value={date}
-                  onChange={(event) => setDate(event.target.value || todayInStationTime())}
-                />
-              </Field>
-              <Field id="action-note" label="Note" optional hint="For example a receipt number.">
-                <input
-                  id="action-note"
-                  maxLength={500}
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </Field>
-              <Field id="action-vehicle" label="Vehicle registration" optional>
-                <input
-                  id="action-vehicle"
-                  maxLength={20}
-                  autoComplete="off"
-                  value={vehicle}
-                  onChange={(event) => setVehicle(event.target.value)}
-                />
-              </Field>
-              <Field id="action-driver" label="Driver's name" optional>
-                <input
-                  id="action-driver"
-                  maxLength={120}
-                  autoComplete="off"
-                  value={driver}
-                  onChange={(event) => setDriver(event.target.value)}
-                />
-              </Field>
-              <Field
-                id="action-voucher"
-                label="Voucher or slip number"
-                optional
-                hint="Who approved it, and a photo of the slip, can be added afterwards under Customer controls."
-              >
-                <input
-                  id="action-voucher"
-                  maxLength={60}
-                  autoComplete="off"
-                  value={voucher}
-                  onChange={(event) => setVoucher(event.target.value)}
-                />
-              </Field>
-            </>
-          ) : null}
-
-          {sheet === 'topup' ? (
-            <>
-              {topUpAccounts.length > 1 ? (
-                <Field id="action-account" label="Which account?" required>
-                  <Select
-                    id="action-account"
-                    value={accountId}
-                    onChange={(event) => setAccountId(event.target.value)}
-                    options={topUpAccounts.map((account) => ({
-                      value: account.accountId,
-                      label:
-                        account.accountType === 'PREPAID_VALUE' ? 'Prepaid money' : 'Prepaid fuel',
-                    }))}
-                  />
-                </Field>
-              ) : null}
-              {topUpTarget?.accountType === 'PREPAID_LITRES' ? (
-                <>
-                  <Field id="action-product" label="Which fuel?" required>
-                    <Select
-                      id="action-product"
-                      value={productId}
-                      onChange={(event) => setProductId(event.target.value)}
-                      placeholder="Choose a fuel"
-                      options={fuelProducts.map((product) => ({
-                        value: product.id,
-                        label: product.name,
-                      }))}
-                    />
-                  </Field>
-                  <Field
-                    id="action-litres"
-                    label={
-                      fuelProducts.find((product) => product.id === productId)?.unit === 'KILOGRAMS'
-                        ? 'Kilograms paid for'
-                        : 'Litres paid for'
-                    }
-                    required
-                  >
-                    <input
-                      id="action-litres"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={litres}
-                      onChange={(event) => setLitres(event.target.value)}
-                    />
-                  </Field>
-                </>
-              ) : (
+            {sheet === 'payment' && creditAccount ? (
+              <>
                 <Field
                   id="action-amount"
-                  label={`Amount paid in (${topUpTarget?.currency ?? currency})`}
+                  label={`Amount received (${creditAccount.currency})`}
+                  hint={
+                    creditAccount.balance === null
+                      ? `This lowers what ${customer.displayName} owes. The amount they owe is not recorded.`
+                      : creditAccount.balance.trim().startsWith('-')
+                        ? `${customer.displayName} has already paid ${formatTileMoney(creditAccount.balance.replace('-', ''), creditAccount.currency)} more than they owe. A new payment adds to that.`
+                        : `This lowers what ${customer.displayName} owes. They currently owe ${formatTileMoney(creditAccount.balance, creditAccount.currency)}.`
+                  }
+                  error={fieldErrors['action-amount']}
                   required
                 >
                   <input
                     id="action-amount"
+                    data-autofocus
                     inputMode="decimal"
                     autoComplete="off"
                     value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
+                    onChange={(event) => {
+                      setAmount(event.target.value);
+                      clearError('action-amount');
+                    }}
                   />
                 </Field>
-              )}
-              <Field id="action-date" label="Date paid" required>
-                <input
-                  id="action-date"
-                  type="date"
-                  max={todayInStationTime()}
-                  value={date}
-                  onChange={(event) => setDate(event.target.value || todayInStationTime())}
-                />
-              </Field>
-              <Field id="action-vehicle" label="Vehicle registration" optional>
-                <input
-                  id="action-vehicle"
-                  maxLength={20}
-                  autoComplete="off"
-                  value={vehicle}
-                  onChange={(event) => setVehicle(event.target.value)}
-                />
-              </Field>
-              <Field id="action-driver" label="Driver's name" optional>
-                <input
-                  id="action-driver"
-                  maxLength={120}
-                  autoComplete="off"
-                  value={driver}
-                  onChange={(event) => setDriver(event.target.value)}
-                />
-              </Field>
-              <Field
-                id="action-voucher"
-                label="Voucher or slip number"
-                optional
-                hint="Who approved it, and a photo of the slip, can be added afterwards under Customer controls."
-              >
-                <input
-                  id="action-voucher"
-                  maxLength={60}
-                  autoComplete="off"
-                  value={voucher}
-                  onChange={(event) => setVoucher(event.target.value)}
-                />
-              </Field>
-            </>
-          ) : null}
-
-          {sheet === 'account' ? (
-            <>
-              <Field id="action-kind" label="What kind of account?" required>
-                <Select
-                  id="action-kind"
-                  value={newKind}
-                  onChange={(event) => setNewKind(event.target.value as AccountKind)}
-                  placeholder="Choose one"
-                  options={openableKinds.map((kind) => ({
-                    value: kind,
-                    label: ACCOUNT_KIND_LABELS[kind],
-                  }))}
-                />
-              </Field>
-              {newKind === 'CREDIT' ? (
                 <Field
-                  id="action-limit"
-                  label={`Most they may owe at one time (${currency})`}
-                  hint="This is the credit limit."
+                  id="action-station"
+                  label="Where was the money received?"
+                  error={fieldErrors['action-station']}
                   required
                 >
-                  <input
-                    id="action-limit"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={creditLimit}
-                    onChange={(event) => setCreditLimit(event.target.value)}
+                  <Select
+                    id="action-station"
+                    value={stationId}
+                    onChange={(event) => {
+                      setStationId(event.target.value);
+                      clearError('action-station');
+                    }}
+                    placeholder="Choose a station"
+                    options={stationsToChoose.map((station) => ({
+                      value: station.id,
+                      label: `${station.name} (${station.code})`,
+                    }))}
                   />
                 </Field>
-              ) : null}
-              <InfoTip>
-                After opening it, choose which stations it can be used at under “Where this customer
-                can buy fuel”.
-              </InfoTip>
-            </>
-          ) : null}
+                <Field id="action-date" label="Date received" required>
+                  <input
+                    id="action-date"
+                    type="date"
+                    max={todayInStationTime()}
+                    value={date}
+                    onChange={(event) => setDate(event.target.value || todayInStationTime())}
+                  />
+                </Field>
+                <Field id="action-note" label="Note" optional hint="For example a receipt number.">
+                  <input
+                    id="action-note"
+                    maxLength={500}
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                </Field>
+                <Field id="action-vehicle" label="Vehicle registration" optional>
+                  <input
+                    id="action-vehicle"
+                    maxLength={20}
+                    autoComplete="off"
+                    value={vehicle}
+                    onChange={(event) => setVehicle(event.target.value)}
+                  />
+                </Field>
+                <Field id="action-driver" label="Driver's name" optional>
+                  <input
+                    id="action-driver"
+                    maxLength={120}
+                    autoComplete="off"
+                    value={driver}
+                    onChange={(event) => setDriver(event.target.value)}
+                  />
+                </Field>
+                <Field
+                  id="action-voucher"
+                  label="Voucher or slip number"
+                  optional
+                  hint="Who approved it, and a photo of the slip, can be added afterwards under Customer controls."
+                >
+                  <input
+                    id="action-voucher"
+                    maxLength={60}
+                    autoComplete="off"
+                    value={voucher}
+                    onChange={(event) => setVoucher(event.target.value)}
+                  />
+                </Field>
+              </>
+            ) : null}
 
-          {sheet === 'suspend' ? (
-            <p>
-              {customer.displayName} will not be able to buy fuel until you reactivate them. What
-              they owe and their balances stay as they are.
-            </p>
-          ) : null}
-          {sheet === 'reactivate' ? (
-            <p>{customer.displayName} will be able to buy fuel again.</p>
-          ) : null}
+            {sheet === 'topup' ? (
+              <>
+                {topUpAccounts.length > 1 ? (
+                  <Field id="action-account" label="Which account?" required>
+                    <Select
+                      id="action-account"
+                      value={accountId}
+                      onChange={(event) => setAccountId(event.target.value)}
+                      options={topUpAccounts.map((account) => ({
+                        value: account.accountId,
+                        label:
+                          account.accountType === 'PREPAID_VALUE'
+                            ? 'Prepaid money'
+                            : 'Prepaid fuel',
+                      }))}
+                    />
+                  </Field>
+                ) : null}
+                {topUpTarget?.accountType === 'PREPAID_LITRES' ? (
+                  <>
+                    <Field
+                      id="action-product"
+                      label="Which fuel?"
+                      error={fieldErrors['action-product']}
+                      required
+                    >
+                      <Select
+                        id="action-product"
+                        value={productId}
+                        onChange={(event) => {
+                          setProductId(event.target.value);
+                          clearError('action-product');
+                        }}
+                        placeholder="Choose a fuel"
+                        options={fuelProducts.map((product) => ({
+                          value: product.id,
+                          label: product.name,
+                        }))}
+                      />
+                    </Field>
+                    <Field
+                      id="action-litres"
+                      label={
+                        fuelProducts.find((product) => product.id === productId)?.unit ===
+                        'KILOGRAMS'
+                          ? 'Kilograms paid for'
+                          : 'Litres paid for'
+                      }
+                      error={fieldErrors['action-litres']}
+                      required
+                    >
+                      <input
+                        id="action-litres"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={litres}
+                        onChange={(event) => {
+                          setLitres(event.target.value);
+                          clearError('action-litres');
+                        }}
+                      />
+                    </Field>
+                  </>
+                ) : (
+                  <Field
+                    id="action-amount"
+                    label={`Amount paid in (${topUpTarget?.currency ?? currency})`}
+                    error={fieldErrors['action-amount']}
+                    required
+                  >
+                    <input
+                      id="action-amount"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={amount}
+                      onChange={(event) => {
+                        setAmount(event.target.value);
+                        clearError('action-amount');
+                      }}
+                    />
+                  </Field>
+                )}
+                <Field id="action-date" label="Date paid" required>
+                  <input
+                    id="action-date"
+                    type="date"
+                    max={todayInStationTime()}
+                    value={date}
+                    onChange={(event) => setDate(event.target.value || todayInStationTime())}
+                  />
+                </Field>
+                <Field id="action-vehicle" label="Vehicle registration" optional>
+                  <input
+                    id="action-vehicle"
+                    maxLength={20}
+                    autoComplete="off"
+                    value={vehicle}
+                    onChange={(event) => setVehicle(event.target.value)}
+                  />
+                </Field>
+                <Field id="action-driver" label="Driver's name" optional>
+                  <input
+                    id="action-driver"
+                    maxLength={120}
+                    autoComplete="off"
+                    value={driver}
+                    onChange={(event) => setDriver(event.target.value)}
+                  />
+                </Field>
+                <Field
+                  id="action-voucher"
+                  label="Voucher or slip number"
+                  optional
+                  hint="Who approved it, and a photo of the slip, can be added afterwards under Customer controls."
+                >
+                  <input
+                    id="action-voucher"
+                    maxLength={60}
+                    autoComplete="off"
+                    value={voucher}
+                    onChange={(event) => setVoucher(event.target.value)}
+                  />
+                </Field>
+              </>
+            ) : null}
 
-          {fieldError ? (
-            <p className="field-error" role="alert">
-              {fieldError}
-            </p>
-          ) : null}
+            {sheet === 'account' ? (
+              <>
+                <Field
+                  id="action-kind"
+                  label="What kind of account?"
+                  hint="After opening it, choose which stations it can be used at under “Where this customer can buy fuel”."
+                  error={fieldErrors['action-kind']}
+                  required
+                >
+                  <Select
+                    id="action-kind"
+                    value={newKind}
+                    onChange={(event) => {
+                      setNewKind(event.target.value as AccountKind);
+                      clearError('action-kind');
+                    }}
+                    placeholder="Choose one"
+                    options={openableKinds.map((kind) => ({
+                      value: kind,
+                      label: ACCOUNT_KIND_LABELS[kind],
+                    }))}
+                  />
+                </Field>
+                {newKind === 'CREDIT' ? (
+                  <Field
+                    id="action-limit"
+                    label={`Most they may owe at one time (${currency})`}
+                    hint="This is the credit limit."
+                    error={fieldErrors['action-limit']}
+                    required
+                  >
+                    <input
+                      id="action-limit"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={creditLimit}
+                      onChange={(event) => {
+                        setCreditLimit(event.target.value);
+                        clearError('action-limit');
+                      }}
+                    />
+                  </Field>
+                ) : null}
+              </>
+            ) : null}
 
-          <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={close} disabled={busy}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant={sheet === 'suspend' ? 'danger' : 'primary'}
-              loading={busy}
-            >
-              {sheet ? submitLabels[sheet] : 'Save'}
-            </Button>
-          </div>
-        </form>
+            {sheet === 'suspend' ? (
+              <p>
+                {customer.displayName} will not be able to buy fuel until you reactivate them. What
+                they owe and their balances stay as they are.
+              </p>
+            ) : null}
+            {sheet === 'reactivate' ? (
+              <p>{customer.displayName} will be able to buy fuel again.</p>
+            ) : null}
+
+            <div className="form-actions">
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={discard.guard(close)}
+                disabled={busy}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant={sheet === 'suspend' ? 'danger' : 'primary'}
+                loading={busy}
+              >
+                {sheet ? submitLabels[sheet] : 'Save'}
+              </Button>
+            </div>
+          </form>
+        </DiscardScope>
       </Modal>
+      {discard.dialog}
       <StepUpDialog
         open={stepUpRetry !== null}
         tenantId={tenantId}

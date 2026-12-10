@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useConfirm } from '../../../design-system/feedback-provider';
 import { Button } from '../../../design-system/primitives';
@@ -65,6 +65,8 @@ export function NextStepCard({
   // The action that is waiting for the person to say why, and what they have typed so far.
   const [askingReason, setAskingReason] = useState<StepAction | null>(null);
   const [reason, setReason] = useState('');
+  // Set when the reason panel is closed without running, so focus goes back to the trigger button.
+  const returnFocusToTrigger = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -84,6 +86,15 @@ export function NextStepCard({
   }, [tenantId, stationId, businessDayId]);
 
   useEffect(() => {
+    if (askingReason) {
+      document.getElementById('next-step-reason')?.focus();
+    } else if (returnFocusToTrigger.current) {
+      returnFocusToTrigger.current = false;
+      document.getElementById('next-step-trigger')?.focus();
+    }
+  }, [askingReason]);
+
+  useEffect(() => {
     const timer = setTimeout(() => void load(), 0);
     return () => clearTimeout(timer);
   }, [load]);
@@ -100,6 +111,13 @@ export function NextStepCard({
     (action.commandType === 'CompleteShift' || action.commandType === 'CloseMeters');
   const figuresLink =
     trail[1]?.kind === 'link' ? { ...trail[1], href: dailyStepHref(trail[1].href, 1) } : null;
+
+  function cancelReason() {
+    returnFocusToTrigger.current = true;
+    setAskingReason(null);
+    setReason('');
+    setError(undefined);
+  }
 
   async function run(action: StepAction | null, givenReason?: string) {
     if (!action || action.kind !== 'command') return;
@@ -250,7 +268,15 @@ export function NextStepCard({
         </a>
       ) : null}
       {askingReason?.kind === 'command' && askingReason.askReason ? (
-        <div className="field">
+        <div
+          className="field"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !busy) {
+              event.stopPropagation();
+              cancelReason();
+            }
+          }}
+        >
           <label htmlFor="next-step-reason">{askingReason.askReason.question}</label>
           <textarea
             id="next-step-reason"
@@ -258,17 +284,23 @@ export function NextStepCard({
             value={reason}
             onChange={(event) => setReason(event.target.value)}
           />
-          <Button
-            variant="primary"
-            className="next-step-action"
-            onClick={() => void run(askingReason, reason)}
-            loading={busy}
-          >
-            {askingReason.label}
-          </Button>
+          <div className="next-step-reason-actions">
+            <Button variant="secondary" onClick={cancelReason} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              className="next-step-action"
+              onClick={() => void run(askingReason, reason)}
+              loading={busy}
+            >
+              {askingReason.askReason.confirmLabel ?? askingReason.label}
+            </Button>
+          </div>
         </div>
       ) : action?.kind === 'command' && !(error && fixLink) ? (
         <Button
+          id={action.askReason ? 'next-step-trigger' : undefined}
           variant={error && closing ? 'secondary' : 'primary'}
           className="next-step-action"
           onClick={() => void run(action)}

@@ -1,10 +1,19 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { Icon } from './icons';
-import { acquireModalLock } from './modal-lock';
+import { acquireModalLock, isTopmostModal } from './modal-lock';
 
 export const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -41,6 +50,12 @@ export type ModalProps = {
   leading?: ReactNode;
   hideCloseButton?: boolean;
   className?: string;
+  /**
+   * For a guided flow or form that holds typed or chosen data: leaving it (the X, Escape, the back
+   * link, or Back/Cancel on its first question) asks "Discard what you have entered?" once anything
+   * was entered, and closes straight away when nothing was.
+   */
+  discardGuard?: boolean;
 };
 
 /**
@@ -67,12 +82,17 @@ export function Modal({
   hideCloseButton = false,
   backLabel,
   className = '',
+  discardGuard = false,
 }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const instanceId = useId().replace(/:/g, '');
   const titleId = `${slugify(title)}-${instanceId}-title`;
   const descriptionId = description ? `${slugify(title)}-${instanceId}-description` : undefined;
+
+  const discard = useDiscardGuard();
+  // Every way out of the modal goes through here, so a guarded one asks before throwing work away.
+  const requestCloseRef = useRef<() => void>(() => {});
 
   // Keep latest callbacks without re-running the open/close effect.
   const onCloseRef = useRef(onClose);
@@ -82,6 +102,9 @@ export function Modal({
     onCloseRef.current = onClose;
     dismissibleRef.current = dismissible;
     returnFocusRef.current = returnFocus;
+    requestCloseRef.current = discardGuard
+      ? discard.guard(() => onCloseRef.current())
+      : () => onCloseRef.current();
   });
 
   useEffect(() => {
@@ -107,9 +130,11 @@ export function Modal({
     });
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // With one modal open over another (a question over a guided flow), only the top one answers.
+      if (!isTopmostModal(overlay)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (dismissibleRef.current) onCloseRef.current();
+        if (dismissibleRef.current) requestCloseRef.current();
         return;
       }
       const panel = panelRef.current;
@@ -155,32 +180,47 @@ export function Modal({
 
   if (!open || typeof document === 'undefined') return null;
 
+  const content =
+    discardGuard && children !== undefined && children !== null ? (
+      <DiscardContext.Provider value={discard.guard}>
+        <DiscardScope discard={discard}>{children}</DiscardScope>
+      </DiscardContext.Provider>
+    ) : (
+      children
+    );
+  const question = discardGuard ? discard.dialog : null;
+
   if (presentation === 'page') {
     const host = document.getElementById('main-content') ?? document.body;
-    return createPortal(
-      <div ref={overlayRef} className="wizard-page" data-modal-overlay="true">
-        <div className="wizard-page-back">
-          <button
-            type="button"
-            className="button button-quiet button-sm"
-            onClick={() => onCloseRef.current()}
-            disabled={!dismissible}
-          >
-            ← {backLabel ? `All ${backLabel}` : 'Back'}
-          </button>
-        </div>
-        <section
-          ref={panelRef}
-          className={`card wizard-page-card ${className}`.trim()}
-          role={role}
-          aria-label={title}
-          tabIndex={-1}
-        >
-          {children}
-          {footer ? <div className="dialog-footer">{footer}</div> : null}
-        </section>
-      </div>,
-      host,
+    return (
+      <>
+        {createPortal(
+          <div ref={overlayRef} className="wizard-page" data-modal-overlay="true">
+            <div className="wizard-page-back">
+              <button
+                type="button"
+                className="button button-quiet button-sm"
+                onClick={() => requestCloseRef.current()}
+                disabled={!dismissible}
+              >
+                ← {backLabel ? `All ${backLabel}` : 'Back'}
+              </button>
+            </div>
+            <section
+              ref={panelRef}
+              className={`card wizard-page-card ${className}`.trim()}
+              role={role}
+              aria-label={title}
+              tabIndex={-1}
+            >
+              {content}
+              {footer ? <div className="dialog-footer">{footer}</div> : null}
+            </section>
+          </div>,
+          host,
+        )}
+        {question}
+      </>
     );
   }
 
@@ -188,50 +228,56 @@ export function Modal({
   const drawer = presentation === 'drawer';
   const side = presentation === 'side';
 
-  return createPortal(
-    <div
-      ref={overlayRef}
-      className={`dialog-backdrop ${sheet ? 'dialog-backdrop-sheet' : ''} ${drawer ? 'dialog-backdrop-drawer' : ''} ${side ? 'dialog-backdrop-side' : ''}`.trim()}
-      data-modal-overlay="true"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && dismissibleRef.current) onCloseRef.current();
-      }}
-    >
-      <section
-        ref={panelRef}
-        className={`dialog-panel ${size !== 'md' ? `dialog-${size}` : ''} ${sheet ? 'bottom-sheet' : ''} ${drawer ? 'drawer' : ''} ${side ? 'side-sheet' : ''} ${className}`.trim()}
-        role={role}
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        tabIndex={-1}
-      >
-        {sheet ? <span className="sheet-handle" aria-hidden="true" /> : null}
-        <div className="dialog-heading">
-          <div>
-            {leading}
-            <h2 id={titleId}>{title}</h2>
-            {description ? <p id={descriptionId}>{description}</p> : null}
-          </div>
-          {hideCloseButton ? null : (
-            <button
-              className="dialog-close"
-              type="button"
-              onClick={() => onCloseRef.current()}
-              disabled={!dismissible}
-              aria-label={`Close ${title}`}
-            >
-              <Icon name="close" size="md" />
-            </button>
-          )}
-        </div>
-        {children !== undefined && children !== null ? (
-          <div className="dialog-body">{children}</div>
-        ) : null}
-        {footer ? <div className="dialog-footer">{footer}</div> : null}
-      </section>
-    </div>,
-    document.body,
+  return (
+    <>
+      {createPortal(
+        <div
+          ref={overlayRef}
+          className={`dialog-backdrop ${sheet ? 'dialog-backdrop-sheet' : ''} ${drawer ? 'dialog-backdrop-drawer' : ''} ${side ? 'dialog-backdrop-side' : ''}`.trim()}
+          data-modal-overlay="true"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && dismissibleRef.current)
+              requestCloseRef.current();
+          }}
+        >
+          <section
+            ref={panelRef}
+            className={`dialog-panel ${size !== 'md' ? `dialog-${size}` : ''} ${sheet ? 'bottom-sheet' : ''} ${drawer ? 'drawer' : ''} ${side ? 'side-sheet' : ''} ${className}`.trim()}
+            role={role}
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={descriptionId}
+            tabIndex={-1}
+          >
+            {sheet ? <span className="sheet-handle" aria-hidden="true" /> : null}
+            <div className="dialog-heading">
+              <div>
+                {leading}
+                <h2 id={titleId}>{title}</h2>
+                {description ? <p id={descriptionId}>{description}</p> : null}
+              </div>
+              {hideCloseButton ? null : (
+                <button
+                  className="dialog-close"
+                  type="button"
+                  onClick={() => requestCloseRef.current()}
+                  disabled={!dismissible}
+                  aria-label={`Close ${title}`}
+                >
+                  <Icon name="close" size="md" />
+                </button>
+              )}
+            </div>
+            {children !== undefined && children !== null ? (
+              <div className="dialog-body">{content}</div>
+            ) : null}
+            {footer ? <div className="dialog-footer">{footer}</div> : null}
+          </section>
+        </div>,
+        document.body,
+      )}
+      {question}
+    </>
   );
 }
 
@@ -241,14 +287,127 @@ export function Modal({
  * focusable anywhere (usually Close), then the panel itself.
  */
 function findInitialFocus(panel: HTMLElement): HTMLElement {
+  // An info "?" is never where typing should start: it would also open its tip on its own.
+  const firstReal = (root: ParentNode | null | undefined) =>
+    Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []).find(
+      (element) => !element.classList.contains('info-tip'),
+    );
   return (
     panel.querySelector<HTMLElement>('[data-autofocus]') ??
-    panel.querySelector('.dialog-body')?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ??
-    panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ??
+    firstReal(panel.querySelector('.dialog-body')) ??
+    firstReal(panel) ??
     panel
   );
 }
 
 export function slugify(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+}
+
+/**
+ * The "leave without saving?" question shared by every guided flow and dialog that holds typed or
+ * chosen data. When the person has typed or chosen anything, leaving by Back, Cancel, the X or
+ * Escape asks first; when nothing was entered, the action runs straight away with no question.
+ *
+ * `guard(action)` returns the function to hand to those exits. Render `dialog` once in the screen
+ * and wrap the form in `<DiscardScope discard={...}>`, which notices the typing.
+ */
+export type DiscardGuard = ReturnType<typeof useDiscardGuard>;
+
+/**
+ * Provided by a `Modal` that guards against losing typed data. A guided flow inside it reads this
+ * so its own Back/Cancel on the first question asks the same question as the X and Escape do.
+ */
+export const DiscardContext = createContext<DiscardGuard['guard'] | null>(null);
+
+export function useDiscardGuard() {
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const dirty = useRef(false);
+
+  const guard = useCallback(
+    (action: () => void) => () => {
+      if (dirty.current) setPending(() => action);
+      else action();
+    },
+    [],
+  );
+  const markDirty = useCallback(() => {
+    dirty.current = true;
+  }, []);
+  const reset = useCallback(() => {
+    dirty.current = false;
+  }, []);
+
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const dialog = (
+    <DiscardChangesDialog
+      open={pending !== null}
+      keepRef={keepRef}
+      onKeep={() => setPending(null)}
+      onDiscard={() => {
+        const action = pending;
+        setPending(null);
+        reset();
+        action?.();
+      }}
+    />
+  );
+  return { guard, dialog, markDirty, reset };
+}
+
+/**
+ * Wraps a form: any typing or choosing inside it marks it as holding changes. It starts clean each
+ * time it is mounted and is clean again when it goes away (saved or discarded).
+ */
+export function DiscardScope({
+  discard,
+  children,
+}: {
+  discard: Pick<DiscardGuard, 'markDirty' | 'reset'>;
+  children: ReactNode;
+}) {
+  const { markDirty, reset } = discard;
+  useEffect(() => {
+    reset();
+    return reset;
+  }, [reset]);
+  return (
+    <div style={{ display: 'contents' }} onInput={markDirty} onChange={markDirty}>
+      {children}
+    </div>
+  );
+}
+
+export function DiscardChangesDialog({
+  open,
+  keepRef,
+  onKeep,
+  onDiscard,
+}: {
+  open: boolean;
+  keepRef: React.RefObject<HTMLButtonElement | null>;
+  onKeep: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onKeep}
+      title="Discard what you have entered?"
+      description="Your changes will be lost."
+      role="alertdialog"
+      size="sm"
+      initialFocusRef={keepRef}
+      footer={
+        <>
+          <button type="button" className="button button-secondary" onClick={onDiscard}>
+            Discard
+          </button>
+          <button type="button" className="button button-primary" ref={keepRef} onClick={onKeep}>
+            Keep editing
+          </button>
+        </>
+      }
+    />
+  );
 }

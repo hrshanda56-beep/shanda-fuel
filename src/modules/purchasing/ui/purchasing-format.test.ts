@@ -31,8 +31,8 @@ describe('order wording', () => {
 
 describe('number wording', () => {
   it('shows litres without trailing zeros', () => {
-    expect(litresText('12000.000')).toBe('12,000L');
-    expect(litresText('1250.500')).toBe('1,250.5L');
+    expect(litresText('12000.000')).toBe('12,000 L');
+    expect(litresText('1250.500')).toBe('1,250.5 L');
     expect(litresText(null)).toBe('—');
   });
   it('shows a per-litre price with at least two decimals', () => {
@@ -50,7 +50,7 @@ describe('number wording', () => {
     ).toBe('0.300');
   });
   it('words differences', () => {
-    expect(differenceText('70.000', 'litres')).toBe('70L more');
+    expect(differenceText('70.000', 'litres')).toBe('70 L more');
     expect(differenceText('-0.070', 'price')).toBe('$0.07 less per litre');
     expect(differenceText('0.000', 'litres')).toBe('no difference');
   });

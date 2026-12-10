@@ -21,7 +21,7 @@ export function formatTileMoney(value: string | null | undefined, currency = 'US
 }
 
 /**
- * Presentation only: whole litres with thousands separators, e.g. "1,284L".
+ * Presentation only: whole litres with thousands separators, e.g. "1,284 L".
  * Rounded half-up on the exact decimal; missing or malformed values render
  * "—" so an unknown quantity is never shown as zero.
  */
@@ -35,10 +35,10 @@ export function formatTileLitres(value: string | null | undefined): string {
     /\B(?=(\d{3})+(?!\d))/g,
     ',',
   );
-  return negative ? `(${whole}L)` : `${whole}L`;
+  return negative ? `(${whole} L)` : `${whole} L`;
 }
 
-/** Whole figures in the fuel's own unit: "1,284L" or "480kg". */
+/** Whole figures in the fuel's own unit: "1,284 L" or "480 kg". */
 export function formatTileQuantity(
   value: string | null | undefined,
   unit?: 'LITRES' | 'KILOGRAMS' | 'MIXED',
@@ -46,7 +46,7 @@ export function formatTileQuantity(
   if (unit === 'MIXED') return 'Mixed units';
   const litres = formatTileLitres(value);
   if (unit !== 'KILOGRAMS') return litres;
-  return litres.endsWith('L') ? `${litres.slice(0, -1)}kg` : litres.replace(/L\)$/, 'kg)');
+  return litres.endsWith(' L') ? `${litres.slice(0, -2)} kg` : litres.replace(/ L\)$/, ' kg)');
 }
 
 export function formatReportLitres(value: string | null): string {

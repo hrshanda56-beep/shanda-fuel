@@ -1,3 +1,4 @@
+import { lookupId } from '@/platform/validation/uuid';
 import 'server-only';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { buildContextHref } from '@/modules/context';
@@ -82,7 +83,7 @@ export function DeliveryDetailsPage({
             request,
             tenantId: station.tenantId,
             stationId: station.stationId,
-            deliveryId,
+            deliveryId: lookupId(deliveryId),
           }),
         };
       }}
