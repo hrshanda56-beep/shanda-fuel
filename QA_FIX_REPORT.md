@@ -83,4 +83,13 @@ Run on a local dev server (port 3100, local database, dev sign-in as the seeded 
 
 - Every route in the QA list opened at 1440, 1000 and 496px: no console errors, no horizontal scroll (the `/nope` 404 logs the expected 404 only).
 - Checked by hand-driven script: Settings Staff and Account load (items 1–2); `/customers/abc` shows the same "We could not find this customer" state (26); header search finds "City Council Fleet" under Customers (24); duplicate name, bad phone and 2,000,000 credit limit give the agreed messages (5–7); Escape on a typed Add customer asks "Discard what you have entered?" (25); the search icon shows at 496px (41); customer header at 1000px stacks (22); the release-note preview shows a skeleton while the frame loads (42).
-- **Not checked in a browser:** item 4 interaction, 8–10 (delivery limits), 11, 21, 23 look, 29, 34, 36, 40, 43, the light-theme edge (46), 1280/1440 header of customer page, dark theme pass.
+- **Second browser pass (dev server as the real `app_runtime` role, so row-level security applied):** item 4 (Escape collapses the reason panel, clears the text, returns focus to the trigger); 8, 9, 10 and 20 (litres 0 and 9,999,999 refused with the agreed wording; 49,000 refused with "Tank T1 only has room for 39,728 L."); the future delivery date is refused and the date read-back updates (16); the discard prompt on leaving a half-filled delivery (25); 11 (payouts banner and "Go to payment settings"); 23 (expense actions in one row, cards top-aligned); 29 (ZERA overdue note for November: "ZERA wanted this return by 3 Dec 2026."); 18 (supplier, tank and ZERA month start empty); 34 and 43 (7D labels "4 Dec" to "10 Dec"; "(2 days ago)").
+- **Still not checked in a browser (the browser extension disconnected):** 36, 40 (Readiness tab), the light-theme edge (46), the dark theme, and the 1280/1440 customer header re-check.
+
+## Integration tests
+
+Run against a throwaway PostgreSQL 18 cluster (port 54340, migrations 0000 onward, CI role bootstrap), `TZ=UTC`, as the postgres superuser the way CI does: 94 files passed, 7 skipped (opt-in), 770 tests passed, 45 skipped. The first run found three real problems, now fixed in `a83c93e8`:
+- `GET /api/search` answered 200 for another company when nothing was typed (no data leaked, but the company check ran after the empty-term shortcut). It now checks the caller's access first.
+- `delivery-variance` and `inventory-integrity` asserted that an over-capacity delivery is accepted when recorded and refused at confirm. Item 8 refuses it when recorded, so those tests were updated.
+- Two `audit-viewer` failures were the machine's time zone (Africa/Harare) differing from the database's, not product code; they pass with `TZ=UTC`.
+Not run: Playwright end-to-end and accessibility suites; `unified-expense-versions` was part of the 94 passing files.
