@@ -125,6 +125,25 @@ describe('staged setup changes', () => {
     expect(q).toHaveLength(0);
   });
 
+  it('keeps the removal of a saved shift that was never edited (version 0)', () => {
+    const change = {
+      ...base,
+      commandType: 'DefineShiftTemplate',
+      shiftTemplateId: 'saved-1',
+      expectedVersion: 0,
+      code: 'DAY',
+      name: 'Day',
+      startTime: '06:00',
+      durationMinutes: 720,
+      active: true,
+    };
+    const saved = new Set(['saved-1']);
+    let q = addStaged([], '/api/forecourt/commands', change, saved);
+    q = addStaged(q, '/api/forecourt/commands', { ...change, active: false }, saved);
+    expect(q).toHaveLength(1);
+    expect(q[0]!.body.active).toBe(false);
+  });
+
   it('discarding a waiting pump also discards its nozzles', () => {
     let q = addStaged([], SETUP, { ...base, commandType: 'CreatePump', number: '1', name: null });
     q = addStaged(q, SETUP, {

@@ -35,6 +35,7 @@ import {
   checkShiftName,
   checkShiftPick,
   checkShiftTimes,
+  suggestShiftStart,
   checkUnitPick,
   describeShiftTimes,
   fuelEditFrom,
@@ -509,6 +510,7 @@ export function ShiftsWizard({
   tenantId,
   stationId,
   shifts,
+  retiredCodes,
   canManage,
   onStage,
   onAnother,
@@ -519,6 +521,8 @@ export function ShiftsWizard({
   stationId: string;
   /** The shifts the station runs now (active ones). */
   shifts: readonly SetupShiftTemplate[];
+  /** Codes of switched-off shifts; a new shift must not reuse them. */
+  retiredCodes?: readonly string[];
   canManage: boolean;
   onStage: (changes: PlannedCommand[]) => void;
   onAnother: () => void;
@@ -579,7 +583,9 @@ export function ShiftsWizard({
           onContinue={() => {
             if (!pick) return wizard.setErrors({ menu: 'Choose what to do.' });
             setFlow(pick);
-            setAnswers(BLANK_SHIFT);
+            setAnswers(
+              pick === 'add' ? { ...BLANK_SHIFT, start: suggestShiftStart(shifts) } : BLANK_SHIFT,
+            );
             wizard.go(shiftSteps(pick)[0]!);
           }}
         />
@@ -668,7 +674,7 @@ export function ShiftsWizard({
         </Field>
         <WizardActions
           wizard={wizard}
-          onContinue={() => wizard.advance(checkShiftTimes(answers), 'review', 'review')}
+          onContinue={() => wizard.advance(checkShiftTimes(answers, shifts), 'review', 'review')}
         />
       </WizardStep>
     );
@@ -712,7 +718,7 @@ export function ShiftsWizard({
           }
           onContinue={() => {
             if (!unchanged) {
-              onStage(planShift({ tenantId, stationId, flow, answers, shifts }));
+              onStage(planShift({ tenantId, stationId, flow, answers, shifts, retiredCodes }));
             }
             wizard.go('done');
           }}

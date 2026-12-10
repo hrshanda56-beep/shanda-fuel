@@ -120,6 +120,11 @@ export function addStaged(
   queue: readonly StagedChange[],
   url: string,
   body: Readonly<Body>,
+  /**
+   * Ids of shifts that are already saved. Version 0 alone does not mean "new": a saved shift that
+   * was never edited is at version 0 too. Without this, the old version-0 test is used.
+   */
+  savedShiftIds?: ReadonlySet<string>,
 ): StagedChange[] {
   const commandType = str(body.commandType);
   const next: StagedChange[] = [...queue];
@@ -233,7 +238,9 @@ export function addStaged(
     const index = next.findIndex((c) => replaceKey(c) === key);
     if (index >= 0) {
       const first = next[index]!;
-      const wasNew = first.body.expectedVersion === 0;
+      const wasNew = savedShiftIds
+        ? !savedShiftIds.has(str(body.shiftTemplateId))
+        : first.body.expectedVersion === 0;
       if (wasNew && body.active === false) return next.filter((_, i) => i !== index);
       next[index] = {
         ...first,
@@ -604,16 +611,20 @@ export function describeStaged(
         detail: nozzle ? `Nozzle ${nozzle.number}` : undefined,
       };
     }
-    case 'DefineShiftTemplate':
+    case 'DefineShiftTemplate': {
+      // A shift is new only if it is not saved yet. Version 0 alone does not say
+      // so: a saved shift that was never edited is also at version 0.
+      const isSaved = saved.shiftTemplates?.some((s) => s.id === b.shiftTemplateId) ?? false;
       return {
         title:
           b.active === false
             ? `Remove shift: ${str(b.name)}`
-            : b.expectedVersion === 0
-              ? `Add shift: ${str(b.name)}`
-              : `Change shift: ${str(b.name)}`,
+            : isSaved
+              ? `Change shift: ${str(b.name)}`
+              : `Add shift: ${str(b.name)}`,
         detail: b.active === false ? undefined : `Starts at ${str(b.startTime)}`,
       };
+    }
     case 'SetResponsibleSupervisor': {
       const name = data.supervisors?.find((s) => s.membershipId === b.membershipId)?.name;
       return { title: `Put ${name ?? 'the supervisor'} in charge of the station` };

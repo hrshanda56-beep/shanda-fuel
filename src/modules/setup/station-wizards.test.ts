@@ -14,6 +14,7 @@ import {
   checkShiftName,
   checkShiftPick,
   checkShiftTimes,
+  suggestShiftStart,
   checkUnitPick,
   describeShiftTimes,
   fuelEditFrom,
@@ -228,6 +229,30 @@ describe('shifts', () => {
     expect(checkShiftTimes({ ...BLANK_SHIFT, start: '18:00', end: '06:00' })).toEqual({});
   });
 
+  it('refuses times that overlap another shift, but lets shifts touch', () => {
+    const day = shift({
+      id: 'day',
+      name: 'Day shift',
+      startTime: '06:00:00',
+      durationMinutes: 720,
+    });
+    const answers = (start: string, end: string) => ({ ...BLANK_SHIFT, start, end });
+    expect(checkShiftTimes(answers('18:00', '06:00'), [day])).toEqual({});
+    expect(checkShiftTimes(answers('17:00', '06:00'), [day])).toHaveProperty('end');
+    expect(checkShiftTimes(answers('18:00', '07:00'), [day])).toHaveProperty('end');
+    expect(checkShiftTimes(answers('10:00', '12:00'), [day])).toHaveProperty('end');
+    // The shift being changed does not clash with itself.
+    expect(checkShiftTimes({ ...answers('07:00', '19:00'), shiftId: 'day' }, [day])).toEqual({});
+    // Shifts that are off are ignored.
+    expect(checkShiftTimes(answers('10:00', '12:00'), [{ ...day, active: false }])).toEqual({});
+  });
+
+  it('suggests starting a new shift when the last one ends', () => {
+    expect(suggestShiftStart([])).toBe('');
+    const day = shift({ startTime: '06:00:00', durationMinutes: 720 });
+    expect(suggestShiftStart([day])).toBe('18:00');
+  });
+
   it('says when a shift ends the next day', () => {
     expect(describeShiftTimes({ start: '06:00', end: '18:00' })).toBe('06:00 to 18:00');
     expect(describeShiftTimes({ start: '18:00', end: '06:00' })).toBe(
@@ -265,6 +290,18 @@ describe('shifts', () => {
       durationMinutes: 720,
       active: true,
     });
+  });
+
+  it('never reuses the code of a switched-off shift', () => {
+    const [added] = planShift({
+      ...where,
+      flow: 'add',
+      answers: { ...BLANK_SHIFT, name: 'Night shift', start: '18:00', end: '06:00' },
+      shifts: [shift()],
+      retiredCodes: ['NIGHTSHIFT'],
+      newId: () => 'new-id',
+    });
+    expect((added!.body as { code: string }).code).toBe('NIGHTSHIFT-2');
   });
 
   it('plans a change on the saved version, and keeps its code', () => {
@@ -325,6 +362,18 @@ describe('shifts', () => {
     })[0]!;
     const overview = { shiftTemplates: [] } as unknown as ConfigurationSetupOverview;
     expect(describeStaged({ id: 'x', ...added }, overview).title).toBe('Add shift: Night');
+  });
+
+  it('calls a change to a saved shift a change, even one never edited before (version 0)', () => {
+    const untouched = shift({ version: 0 });
+    const changed = planShift({
+      ...where,
+      flow: 'change',
+      answers: { shiftId: 'sh1', name: 'Early', start: '05:00', end: '13:00' },
+      shifts: [untouched],
+    })[0]!;
+    const saved = { shiftTemplates: [untouched] } as unknown as ConfigurationSetupOverview;
+    expect(describeStaged({ id: 'y', ...changed }, saved).title).toBe('Change shift: Early');
   });
 });
 

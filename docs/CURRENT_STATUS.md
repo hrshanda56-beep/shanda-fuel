@@ -1,3 +1,7 @@
+## Live stations can change shifts (DEC-067) — 2026-12-09 (branch `ui/classy-ui`, uncommitted, not pushed)
+
+Owners and administrators can add, rename and retime shifts on a live station; retiming or turning off is refused while a shift from it is open, and the last active shift cannot be turned off. Wizard blocks overlapping shifts. No migration. Tested on a local database only; production not contacted.
+
 # Shanda Fuel — Current Status
 
 ## Signup rollout and smoothness pass — 2026-12-07 (branch `feat/saas-signup`, uncommitted)

@@ -568,6 +568,7 @@ export function StationWizardPage({
         tenantId={tenantId}
         stationId={stationId}
         shifts={(data.shiftTemplates ?? []).filter((s) => s.active)}
+        retiredCodes={(data.shiftTemplates ?? []).filter((s) => !s.active).map((s) => s.code)}
         canManage={caps.shiftTemplates}
         onStage={stage}
         onAnother={() => setRound((n) => n + 1)}
@@ -737,14 +738,19 @@ export function StationStaging({
   const [settleTo, setSettleTo] = useState<StagedChange[] | null>(null);
 
   const data = useMemo(() => applyStaged(serverData, queue), [serverData, queue]);
+  // Which shifts are already saved, so a change to one is never mistaken for a new shift.
+  const savedShiftIds = useMemo(
+    () => new Set((serverData.shiftTemplates ?? []).map((s) => s.id)),
+    [serverData.shiftTemplates],
+  );
   const staging = useMemo(
     () => ({
       stage: (url: string, body: Record<string, unknown>) => {
         setProblem(undefined);
-        setQueue((current) => addStaged(current, url, body));
+        setQueue((current) => addStaged(current, url, body, savedShiftIds));
       },
     }),
-    [],
+    [savedShiftIds],
   );
 
   // Only a fresh read from the server settles the list (adjusting state while rendering, as React
