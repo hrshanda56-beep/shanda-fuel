@@ -189,7 +189,10 @@ function autoContinue(target: HTMLElement, root: HTMLElement | null, lastKey: nu
   if (isSelect && !target.value) return;
   if (Date.now() - lastKey < 600) return;
   window.setTimeout(() => {
-    if (!root || !root.isConnected) return;
+    // A select can be changed immediately before the caller presses Continue. In that case the
+    // scheduled auto-advance must not run against the next question after React reuses the same
+    // WizardStep wrapper. The original control is detached when the step changes.
+    if (!root || !root.isConnected || !target.isConnected || !root.contains(target)) return;
     const controls = Array.from(
       root.querySelectorAll<HTMLElement>(
         'input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])',
