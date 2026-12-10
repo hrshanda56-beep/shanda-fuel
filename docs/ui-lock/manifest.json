@@ -235,7 +235,7 @@
     "src/design-system/wizard-kit.tsx": "d0eb109c633b7f2961e653b1643b60651734eb43f514e1c0ebe4b3e6882ad877",
     "src/design-system/wizard-nav.ts": "57fbbceb8851759938e9a95acd69b06829d48b5d0a9aecce462527e716b9c3f2",
     "src/design-system/wizard.module.css": "7295e9c5195aa43f5f9280858a827af6c564686b549cf0a262b8aa6a7853c3f4",
-    "src/design-system/wizard.tsx": "70ad617f02ba731e39723c1b2312801aec252357efca43c1f900cfb4fab64f15",
+    "src/design-system/wizard.tsx": "2afffa6c942758ad8abf14a88933592a8d42904597d811d2aa00a2298399403d",
     "src/modules/alerts/ui/alert-email-panel.tsx": "1129db0afbb2806226fde0ff6111962e9dbcbd570dbd84752d0546604f449806",
     "src/modules/audit/ui/audit-panel.module.css": "c71241dca039534bdb66bc806015fcb4116dc3cbefb7fadefcc592673b22a380",
     "src/modules/audit/ui/audit-panel.tsx": "9e1f55d67f5d2a243316e99e35e5e04cdfde11907d1efd558050fafdf97031e9",
