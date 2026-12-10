@@ -5,10 +5,12 @@ import {
   advanceBody,
   canCancelPrice,
   cancelPriceBody,
+  canChooseStart,
   checkPrice,
   currentPrice,
   outcomeSentence,
   planPriceChange,
+  priceSteps,
   priceText,
   waitingPrices,
 } from './price-wizard';
@@ -206,5 +208,51 @@ describe('moving a waiting price along', () => {
         capabilities: caps({}),
       }),
     ).toBeNull();
+  });
+});
+
+describe('using the new price now or later', () => {
+  const owner = caps({ priceApprove: true, priceActivate: true });
+  const plan = (start?: 'now' | 'later', capabilities = owner) =>
+    planPriceChange({
+      tenantId: 't',
+      stationId: 's',
+      productId: 'p1',
+      price: '2.00',
+      capabilities,
+      start,
+    });
+  const steps = (changes: ReturnType<typeof plan>) => changes[1]?.body.steps;
+
+  it('asks only a person who can take the price all the way', () => {
+    expect(canChooseStart(owner)).toBe(true);
+    expect(canChooseStart(caps({ priceApprove: true }))).toBe(false);
+    expect(canChooseStart(caps({}))).toBe(false);
+    expect(priceSteps(true)).toEqual(['price', 'when', 'review']);
+    expect(priceSteps()).toEqual(['price', 'review']);
+  });
+
+  it('uses the price as soon as it is saved unless told to wait', () => {
+    expect(steps(plan())).toEqual([
+      'RequestPriceChange',
+      'ApprovePriceChange',
+      'PreparePriceActivation',
+      'ActivatePriceChange',
+    ]);
+    expect(steps(plan('now'))).toEqual(steps(plan()));
+  });
+
+  it('stops at approved for later, so it waits with a button that starts it', () => {
+    expect(steps(plan('later'))).toEqual(['RequestPriceChange', 'ApprovePriceChange']);
+  });
+
+  it('ignores later for a person who could not start it anyway', () => {
+    const approver = caps({ priceApprove: true });
+    expect(steps(plan('later', approver))).toEqual(steps(plan('now', approver)));
+  });
+
+  it('says in plain words what each choice does', () => {
+    expect(outcomeSentence(owner, 'DRAFT', false, 'now')).toMatch(/as soon as you save/i);
+    expect(outcomeSentence(owner, 'DRAFT', false, 'later')).toMatch(/not used for sales until/i);
   });
 });

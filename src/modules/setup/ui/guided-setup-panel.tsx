@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   createContext,
   useCallback,
@@ -11,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { useLocationSearch } from '@/design-system/location-search';
 import { Modal } from '@/design-system/modal';
 import { SectionCard } from '@/design-system/section-card';
 import { Button } from '@/design-system/primitives';
@@ -34,6 +37,7 @@ import {
   cancelPriceBody,
   canCancelPrice,
   currentPrice,
+  canChooseStart,
   outcomeSentence,
   samePriceSameDay,
   planPriceChange,
@@ -41,6 +45,8 @@ import {
   type UnitWord,
 } from '../price-wizard';
 import type { FuelFlow, PlannedCommand } from '../station-wizards';
+import { priceReadingsHref } from '../../forecourt/price-readings';
+import { classifySaveFailure, type SaveProblem } from '../save-problems';
 import { readPriceReturn } from '../price-return';
 import { PriceWizard } from './price-wizard';
 import { PumpWizard } from './pump-wizard';
@@ -244,6 +250,19 @@ function ChangePart({
 }
 
 /** The price of one fuel as a one-question-at-a-time flow (#249), then "change something else?". */
+/**
+ * The way to the meter-reading page that brings the person straight back to this screen once the
+ * price is switched.
+ */
+function useReadingsHref(stationId: string): string {
+  const pathname = usePathname();
+  const search = useLocationSearch();
+  // The meters are read at the station being set up, which may not be the one the shell shows.
+  const keep = new URLSearchParams(search);
+  keep.set('stationId', stationId);
+  return priceReadingsHref({ back: `${pathname}${search}`, keep });
+}
+
 function PricePart({
   ctx,
   productId,
@@ -259,6 +278,7 @@ function PricePart({
 }) {
   const host = useContext(StagingHostContext);
   const staging = useContext(StagingContext);
+  const readingsHref = useReadingsHref(ctx.stationId);
   // Coming from a day being recorded: the price form opens on that day.
   const [startsOn] = useState(() =>
     typeof window === 'undefined' ? null : readPriceReturn(window.location.search).startsOn,
@@ -284,11 +304,17 @@ function PricePart({
       waiting={waiting}
       canRequest={ctx.data.capabilities.priceRequest}
       outcome={outcomeSentence(ctx.data.capabilities)}
+      laterOutcome={
+        canChooseStart(ctx.data.capabilities)
+          ? outcomeSentence(ctx.data.capabilities, 'DRAFT', false, 'later')
+          : null
+      }
       backdatedOutcome={outcomeSentence(ctx.data.capabilities, 'DRAFT', true)}
+      readingsHref={readingsHref}
       today={ctx.data.stationToday ?? null}
       sameDayProblem={(price, day) => samePriceSameDay(ctx.data, productId, price, day)}
       startsOn={startsOn}
-      onStage={(price, day) =>
+      onStage={(price, day, start) =>
         host?.queueChanges(
           planPriceChange({
             tenantId: ctx.tenantId,
@@ -297,6 +323,7 @@ function PricePart({
             price,
             capabilities: ctx.data.capabilities,
             startsOn: day,
+            start,
           }),
         )
       }
@@ -783,7 +810,9 @@ export function StationStaging({
   // The one-question-at-a-time guide replaces the checklist while it is open.
   const [guiding, setGuiding] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const [problem, setProblem] = useState<SaveProblem>();
+  const metersUnread = problem?.kind === 'meters' ? problem : null;
+  const readingsHref = useReadingsHref(stationId);
   // After a save the screen keeps showing the saved items until the fresh read arrives.
   const [settleTo, setSettleTo] = useState<StagedChange[] | null>(null);
 
@@ -853,23 +882,29 @@ export function StationStaging({
       ...c,
       body: resolveStandIns(c.body, realIds.current),
     }));
-    if (remaining.length < sending.length || remaining[0]?.body !== sending[0]?.body) {
+    const savedBefore = remaining.length < sending.length;
+    if (result.kind === 'stopped' && result.status === 403) onDenied();
+    const found = classifySaveFailure({
+      status: result.kind === 'stopped' ? result.status : null,
+      message: result.kind === 'stopped' ? result.message : undefined,
+      what:
+        result.kind === 'stopped'
+          ? describeStaged(result.remaining[0]!, data, serverData).title
+          : '',
+      savedBefore,
+    });
+    if (found.kind === 'stale' && result.kind === 'stopped') {
+      // That change was made on an out-of-date copy and can never go through. Drop it and load
+      // what is true now; the others stay.
+      const kept = remaining.filter((c) => c.id !== result.failedId);
+      setQueue(kept);
+      setSettleTo(kept);
+      refresh();
+    } else if (savedBefore || remaining[0]?.body !== sending[0]?.body) {
       setSettleTo(remaining);
       refresh();
     }
-    if (result.kind === 'offline') {
-      setProblem(
-        'That could not be saved. Check your connection and try again. Nothing after this point was saved.',
-      );
-      return;
-    }
-    if (result.status === 403) onDenied();
-    const failed = describeStaged(result.remaining[0]!, data, serverData).title;
-    setProblem(
-      `${failed} could not be saved. ${friendlySetupError(result.status, result.message)}${
-        remaining.length < sending.length ? ' Everything before it was saved.' : ''
-      }`,
-    );
+    setProblem(found);
   }
 
   const lines = queue.map((change) => ({ change, ...describeStaged(change, data, serverData) }));
@@ -925,14 +960,35 @@ export function StationStaging({
             <Button variant="secondary" onClick={() => setReviewing(false)} disabled={saving}>
               Keep editing
             </Button>
-            <Button loading={saving} disabled={count === 0} onClick={() => confirm(saveAll)}>
-              {count === 1 ? 'Save this change' : `Save ${count} changes`}
-            </Button>
+            {metersUnread ? (
+              <Link className="button button-primary" href={readingsHref}>
+                Read the meters now
+              </Link>
+            ) : problem?.kind === 'stale' ? (
+              <Button
+                onClick={() => {
+                  setProblem(undefined);
+                  if (queue.length === 0) setReviewing(false);
+                }}
+              >
+                {queue.length === 0 ? 'Show the latest' : 'Continue'}
+              </Button>
+            ) : (
+              <Button loading={saving} disabled={count === 0} onClick={() => confirm(saveAll)}>
+                {problem?.kind === 'retry'
+                  ? 'Try again'
+                  : count === 1
+                    ? 'Save this change'
+                    : `Save ${count} changes`}
+              </Button>
+            )}
           </>
         }
       >
         {lines.length === 0 ? (
-          <p className={styles.note}>There is nothing waiting to be saved.</p>
+          problem ? null : (
+            <p className={styles.note}>There is nothing waiting to be saved.</p>
+          )
         ) : (
           <ul className={styles.reviewList} aria-label="Changes to save">
             {lines.map((line) => (
@@ -953,9 +1009,25 @@ export function StationStaging({
             ))}
           </ul>
         )}
-        {problem ? (
+        {metersUnread ? (
+          <div className={styles.needFirst} role="alert">
+            <p className={styles.rowTitle}>This price can start once the meters are read.</p>
+            {metersUnread.pumps ? (
+              <p className={styles.rowDetail}>Still to read: {metersUnread.pumps}.</p>
+            ) : null}
+            <p className={styles.rowDetail}>You will come straight back here afterwards.</p>
+          </div>
+        ) : problem?.kind === 'stale' ? (
+          <div className={styles.needFirst} role="alert">
+            <p className={styles.rowTitle}>This changed since you opened the page.</p>
+            <p className={styles.rowDetail}>
+              “{problem.what}” was taken off your list. Someone, or another tab, may have done it
+              already. The page now shows the latest.
+            </p>
+          </div>
+        ) : problem && problem.kind !== 'meters' ? (
           <p className={styles.messageError} role="alert">
-            {problem}
+            {problem.text}
           </p>
         ) : null}
       </Modal>

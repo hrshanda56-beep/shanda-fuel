@@ -12,10 +12,14 @@ import { STAND_IN_PREFIX, type StagedChange } from './staged-changes';
  * screen that says in plain words what will happen. Pure, so the screen only draws what these
  * decide. The change is not saved here; it joins the list of waiting changes like every other.
  */
-export type PriceStep = 'price' | 'review';
+export type PriceStep = 'price' | 'when' | 'review';
 
-export function priceSteps(): readonly PriceStep[] {
-  return ['price', 'review'];
+/** `now`: use the price as soon as it is saved. `later`: save it approved and start it by hand. */
+export type PriceStart = 'now' | 'later';
+
+/** The questions, in order. "When" is asked only of a person who may take the price all the way. */
+export function priceSteps(asksWhen = false): readonly PriceStep[] {
+  return asksWhen ? ['price', 'when', 'review'] : ['price', 'review'];
 }
 
 export type UnitWord = 'litre' | 'kilogram';
@@ -76,13 +80,35 @@ export function priceText(value: string | null | undefined, word: UnitWord): str
 
 type Capabilities = ConfigurationSetupOverview['capabilities'];
 
+/** True when this person may take a new price all the way to "in use", so "now or later" is theirs to pick. */
+export function canChooseStart(caps: Capabilities): boolean {
+  const { commands } = planPriceAdvance('DRAFT', caps);
+  return commands[commands.length - 1] === 'ActivatePriceChange';
+}
+
+/**
+ * The steps taken when the new price is saved. "Later" stops once the price is approved, so it
+ * waits on the screen with a button that starts it.
+ */
+export function planPriceCommands(caps: Capabilities, start: PriceStart = 'now') {
+  const { commands } = planPriceAdvance('DRAFT', caps);
+  if (start === 'now' || !canChooseStart(caps)) return commands;
+  return commands.filter(
+    (command) => command !== 'PreparePriceActivation' && command !== 'ActivatePriceChange',
+  );
+}
+
 /** What happens to the new price once the changes are saved, from what this person may do. */
 export function outcomeSentence(
   caps: Capabilities,
   state: string = 'DRAFT',
   backdated = false,
+  start: PriceStart = 'now',
 ): string {
-  const { commands } = planPriceAdvance(state, caps);
+  const { commands } =
+    state === 'DRAFT'
+      ? { commands: planPriceCommands(caps, start) }
+      : planPriceAdvance(state, caps);
   const last = commands[commands.length - 1];
   if (last === 'ActivatePriceChange') {
     return backdated
@@ -119,6 +145,8 @@ export function planPriceChange(input: {
   now?: Date;
   /** The station day (YYYY-MM-DD) the price starts on. Without it the price starts now. */
   startsOn?: string | null;
+  /** `later` saves the price approved but not in use. Default: use it as soon as it is saved. */
+  start?: PriceStart;
 }): StagedChange[] {
   const base = { tenantId: input.tenantId, stationId: input.stationId };
   const draftId = nextId();
@@ -139,7 +167,7 @@ export function planPriceChange(input: {
       standIn,
     },
   ];
-  const { commands } = planPriceAdvance('DRAFT', input.capabilities);
+  const commands = planPriceCommands(input.capabilities, input.start);
   if (commands.length > 0) {
     out.push({
       id: `staged-${nextId()}`,

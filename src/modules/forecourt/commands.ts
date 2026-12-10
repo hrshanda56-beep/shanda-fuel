@@ -67,6 +67,7 @@ import { RECORDING_FLOOR_DATE } from '../../platform/domain/recording-floor';
 import { daysBetween, refusePastDay } from './past-day-rules';
 import { isPermissionGranted } from '../../platform/security/permissions';
 import { meterNotWorkingForShiftMessage } from './shift-close-messages';
+import { metersUnreadMessage } from './price-readings';
 import { readLockBlockers } from './lock-blockers';
 import { ensureDefaultExpenseCategories } from '../expenses/default-categories';
 import {
@@ -2975,7 +2976,7 @@ async function unreadPumpsMessage(
     order by p.number, n.number
   `);
   const names = rows.map((row) => `pump ${row.pump} (nozzle ${row.nozzle})`).join(', ');
-  return `The new price cannot start yet. Read the meter of ${names} first, then switch the price. Open Daily Operations and choose Change a price to take the readings.`;
+  return metersUnreadMessage(names);
 }
 
 /** True when no other price for this fuel at this station has ever been in use. */
