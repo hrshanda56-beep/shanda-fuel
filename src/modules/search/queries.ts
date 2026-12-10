@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 
 import { withTenantTransaction } from '../../platform/db/transaction';
 import { authorize } from '../../platform/security/permissions';
-import { authorizeCustomerCommand } from '../customers/application';
+import { authorizeCustomerCommand, type CustomerCommandContext } from '../customers/application';
 import { resolveCustomerReadContext } from '../customers/read-context';
 import { resolveSupplierReadContext } from '../creditors/read-context';
 import {
@@ -25,12 +25,19 @@ export async function searchRecordsFromRequest(
   request: Request,
   input: { tenantId: string; legalEntityId?: string; query: string },
 ): Promise<SearchResults> {
+  // Prove the person belongs to this company before anything else, so a request for another
+  // company is refused even when nothing was typed. Only the per-group permission checks below
+  // are allowed to come back empty.
+  const customerContext = await resolveCustomerReadContext({
+    request,
+    requestedTenantId: input.tenantId,
+  });
   const term = searchTerm(input.query);
   if (!term) return NO_SEARCH_RESULTS;
   const needle = term.toLowerCase();
 
   const [customers, suppliers] = await Promise.all([
-    findCustomers(request, input.tenantId, needle).catch(() => [] as SearchHit[]),
+    findCustomers(customerContext, needle).catch(() => [] as SearchHit[]),
     input.legalEntityId
       ? findSuppliers(request, input.tenantId, input.legalEntityId, needle).catch(
           () => [] as SearchHit[],
@@ -41,11 +48,9 @@ export async function searchRecordsFromRequest(
 }
 
 async function findCustomers(
-  request: Request,
-  tenantId: string,
+  context: CustomerCommandContext,
   needle: string,
 ): Promise<SearchHit[]> {
-  const context = await resolveCustomerReadContext({ request, requestedTenantId: tenantId });
   authorizeCustomerCommand(context, 'customer.view');
   return withTenantTransaction(context.authority.transaction, async (transaction) => {
     const rows = await transaction.execute<{ id: string; name: string; code: string }>(sql`
