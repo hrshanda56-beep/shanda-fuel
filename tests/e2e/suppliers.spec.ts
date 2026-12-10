@@ -77,6 +77,10 @@ test.describe('supplier workflows', () => {
     await page.getByRole('button', { name: 'Add supplier' }).first().click();
     // The form is a short wizard. It starts with what the company does (fuel is the default).
     await expect(page.getByText('What does this company do for you?')).toBeVisible();
+    // Nothing is pre-chosen: Continue asks for an answer first.
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByText('Choose what this company does for you.')).toBeVisible();
+    await page.getByRole('radio', { name: /Supplies fuel/ }).check();
     await page.getByRole('button', { name: 'Continue' }).click();
     // Who they are, a short name, then the optional steps (registration, contact, credit).
     await page.getByLabel('Legal name').fill('Harare Fuel Hauliers');

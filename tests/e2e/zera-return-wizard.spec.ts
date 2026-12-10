@@ -117,6 +117,12 @@ const heading = (page: Page, name: RegExp | string) =>
 async function startOctober(page: Page) {
   await page.goto('/dev-preview/zera-return');
   await heading(page, 'Which month is the return for?');
+  // No month is pre-picked, so a choice made before the page has hydrated would be reset. Wait
+  // until React owns the box.
+  await page.waitForFunction(() => {
+    const box = document.querySelector('select');
+    return box !== null && Object.keys(box).some((key) => key.startsWith('__reactProps'));
+  });
   await page.getByLabel('Month').selectOption('2026-10');
   await next(page).click();
 }
@@ -158,7 +164,7 @@ test.describe('ZERA monthly return wizard', () => {
     await heading(page, 'Who should ZERA contact?');
     await next(page).click();
     await expect(page.getByText(/Enter the name of the person ZERA should contact/)).toBeVisible();
-    await expect(page.getByText(/Enter a phone number/)).toBeVisible();
+    await expect(page.getByText(/Enter a valid phone number/)).toBeVisible();
     await expect(page.getByText(/Enter an email address/)).toBeVisible();
     await page.getByLabel('Name').fill('Tendai Moyo');
     await page.getByLabel('Phone number').fill('+263 77 123 4567');

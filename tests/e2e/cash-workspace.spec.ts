@@ -362,7 +362,7 @@ test.describe('Cash workspace', () => {
     // More than the shift has is refused.
     await sheet.getByLabel('Amount').fill('1500');
     await sheet.getByRole('button', { name: 'Continue' }).click();
-    await expect(sheet.getByText(/more than the 1000.00 available/)).toBeVisible();
+    await expect(sheet.getByText(/more than the \$1,000\.00 available/)).toBeVisible();
     await sheet.getByLabel('Amount').fill('400');
     await sheet.getByRole('button', { name: 'Back' }).click();
     await expect(sheet.getByRole('combobox', { name: 'Where the cash is' })).toHaveValue(

@@ -5893,7 +5893,13 @@ a.operations-attention-row:hover {
 
   .page-header:has(.customer-actions) > :first-child {
     width: auto;
-    flex: 1 1 0;
+    /* A floor for the title: the buttons wrap before they can squeeze it out. */
+    flex: 1 1 16rem;
+    min-width: 12rem;
+  }
+
+  .page-header-actions:has(.customer-actions) {
+    flex: 0 1 auto;
   }
 
   .page-header-actions .customer-actions {

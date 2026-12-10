@@ -10,6 +10,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 async function open(page: Page, which: string) {
   await page.goto(`/dev-preview/panel-wizards?w=${which}`);
+  // Typing or clicking before the page has hydrated is lost when React takes over the boxes, so wait
+  // until a button on the page is owned by React.
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll('main button')).some((button) =>
+      Object.keys(button).some((key) => key.startsWith('__reactProps')),
+    ),
+  );
 }
 
 const next = (scope: Page | Locator) => scope.getByRole('button', { name: 'Continue' });
