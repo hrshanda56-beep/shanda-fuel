@@ -29,7 +29,7 @@
     "src/app/financial-position/loading.tsx": "76105b91f9dbc2ecde0df07233a7b5adb5eccd6570e9986b052cd16c7ee4add9",
     "src/app/financial-position/page.tsx": "0f348614986e4c724591a5188806c0c6741dc163adb5be53c94617fc37bc2fc6",
     "src/app/foundation/page.tsx": "fa811d3738a38c40d20f6c5b0b5d07ce56f8baa2ae11bb9b3bfd0ce88669d9c6",
-    "src/app/globals.css": "181eaa9288dd0f65e077607796bbb50c4ae5d28e24e76f1aaef51ace6764e184",
+    "src/app/globals.css": "9eb8271c58c051df9341ba8456dac36a352fc47412738de4fa41e387eef02531",
     "src/app/go-live/opening-balances/page.tsx": "54dbfcb22e71fb0102de26c93c8c89694c98fd5beea37465265a3b2328cbf7c2",
     "src/app/inventory/deliveries/[id]/loading.tsx": "76105b91f9dbc2ecde0df07233a7b5adb5eccd6570e9986b052cd16c7ee4add9",
     "src/app/inventory/deliveries/[id]/page.tsx": "01331542b25c0275df9b91e78facf9bc5aa179354a2865ca065c794df30473f9",
