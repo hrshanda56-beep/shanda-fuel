@@ -306,7 +306,7 @@ test.describe('customer accounts', () => {
     await page.getByLabel(/Amount received/).fill('0');
     await page.getByRole('button', { name: 'Record payment' }).click();
     await expect(
-      page.getByRole('alert').filter({ hasText: 'Enter the amount received' }),
+      page.getByRole('alert').filter({ hasText: 'Enter a number between 0.01 and 1,000,000' }),
     ).toBeVisible();
     expect(sent).toBe(0);
   });

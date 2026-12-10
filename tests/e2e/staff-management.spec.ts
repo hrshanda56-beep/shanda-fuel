@@ -309,9 +309,12 @@ test.describe('authenticated Staff lifecycle', () => {
       .locator('form')
       .filter({ has: page.getByRole('button', { name: 'Continue' }) });
     await inviteForm.getByLabel('Full name').fill('Administrator scope check');
-    for (let step = 0; step < 3; step += 1) {
-      await inviteForm.getByRole('button', { name: 'Continue' }).click();
-    }
+    await inviteForm.getByRole('button', { name: 'Continue' }).click();
+    // How they sign in has no default. Picking one with the mouse moves on by itself, so wait for the
+    // next question instead of pressing Continue (which would race the automatic step).
+    await inviteForm.getByRole('radio', { name: /With a staff number/ }).check();
+    await expect(page.getByRole('heading', { name: 'Pick a staff number' })).toBeVisible();
+    await inviteForm.getByRole('button', { name: 'Continue' }).click();
     const inviteRoles = inviteForm.getByLabel('Role').locator('option');
     await expect(inviteRoles.filter({ hasText: 'Finance' })).toHaveCount(1);
     await expect(inviteRoles.filter({ hasText: 'Owner' })).toHaveCount(0);

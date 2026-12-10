@@ -276,11 +276,11 @@ test('the phone dock gives More the same tap target as the other tabs', async ({
   }
 });
 
-test('a loss stays readable on its pastel card in dark mode', async ({ page }) => {
+test('a loss stays readable on its dark tinted card in dark mode', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await mockToday(page, {
     daily: [dailyRow()],
-    // The third card is profit for people who may see it; a loss is shown in dark red.
+    // The third card is profit for people who may see it; a loss is shown in the critical text colour.
     finance: [
       { id: 'profit', label: 'Profit', value: '-30.85', href: '/profitability', basis: 'period' },
     ],
@@ -290,7 +290,7 @@ test('a loss stays readable on its pastel card in dark mode', async ({ page }) =
     await page.goto(TODAY);
     const value = page.locator('.today-figure[data-tone="short"] .today-figure-value');
     await expect(value).toHaveText('($30.85)');
-    await expect(value).toHaveCSS('color', 'rgb(143, 29, 29)');
+    await expect(value).toHaveCSS('color', 'rgb(255, 199, 192)');
   }
 });
 

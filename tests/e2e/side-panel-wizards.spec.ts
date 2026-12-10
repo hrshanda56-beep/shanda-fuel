@@ -80,6 +80,12 @@ test.describe('Guides that replaced side panels', () => {
 
   test('staff fuel benefit: who, the usual or own limit, check', async ({ page }) => {
     await open(page, 'staff-benefit');
+    // The wizard puts the cursor in the staff box a moment after the screen appears, and the box
+    // opens its list when focused, which covers Continue. Wait for that, then click away as a
+    // person would.
+    await expect(page.getByRole('combobox')).toBeFocused();
+    await page.getByRole('heading', { name: 'Which staff member?' }).click();
+    await expect(page.getByRole('option').first()).toBeHidden();
     await next(page).click();
     await expect(page.getByText('Choose a staff member.')).toBeVisible();
     await page.getByRole('combobox').click();
