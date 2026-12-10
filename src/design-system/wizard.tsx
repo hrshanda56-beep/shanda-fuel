@@ -207,7 +207,9 @@ function autoContinue(target: HTMLElement, root: HTMLElement | null, lastKey: nu
     const button = root.querySelector<HTMLButtonElement>(`.${styles.actions} button`);
     if (!button || button.disabled || !FORWARD_LABEL.test(button.textContent?.trim() ?? '')) return;
     button.click();
-  }, 120);
+  // Leave enough time for an explicit Continue click to win while React commits the next screen.
+  // This still feels immediate, while avoiding a second advance on slower pages.
+  }, 500);
 }
 
 /** One screen: "Step 2 of 7", the question, an optional hint, then the answers. */
