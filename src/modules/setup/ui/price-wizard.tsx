@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { Button, Field, NumericInput } from '@/design-system/primitives';
@@ -8,13 +9,12 @@ import {
   WizardActions,
   WizardNotice,
   WizardStep,
-  WIZARD_REVIEW_HINT,
   WizardSummary,
   WizardSummaryRow,
   useWizard,
 } from '@/design-system/wizard';
 import { RECORDING_FLOOR_DATE } from '@/platform/domain/recording-floor';
-import { WizardAnother } from '@/design-system/wizard-kit';
+import { WizardAnother, WizardOptions } from '@/design-system/wizard-kit';
 import type { SetupPrice } from '../contracts';
 import { describePriceState } from '../guided-setup';
 import {
@@ -26,6 +26,7 @@ import {
   priceSteps,
   priceText,
   startDayProblem,
+  type PriceStart,
   type PriceStep,
   type UnitWord,
 } from '../price-wizard';
@@ -53,7 +54,9 @@ export function PriceWizard({
   waiting,
   canRequest,
   outcome,
+  laterOutcome,
   backdatedOutcome,
+  readingsHref,
   today,
   sameDayProblem,
   startsOn,
@@ -74,8 +77,12 @@ export function PriceWizard({
   canRequest: boolean;
   /** What will happen after saving, e.g. "It is sent for approval…". */
   outcome: string;
+  /** The same, when the person chose to start it later. Null when they are not asked. */
+  laterOutcome: string | null;
   /** What happens when the price starts on a day that has already passed. */
   backdatedOutcome: string;
+  /** Where the pump meters are read, with the way back to this screen. Shown when a change needs them. */
+  readingsHref?: string;
   /** Today at the station (YYYY-MM-DD); a price cannot start after it. */
   today: string | null;
   /** Says if the same price already starts on that day. Checked on the form. */
@@ -83,7 +90,7 @@ export function PriceWizard({
   /** The day to start the price on when the form opens, e.g. the day being recorded. */
   startsOn?: string | null;
   /** Adds the new price to the waiting changes. */
-  onStage: (price: string, startsOn: string | null) => void;
+  onStage: (price: string, startsOn: string | null, start: PriceStart) => void;
   /** Takes a waiting price one step further. */
   onAdvance: (priceId: string) => void;
   /** Cancels a waiting price now. Resolves to a sentence when it could not be cancelled. */
@@ -92,7 +99,8 @@ export function PriceWizard({
   onFinish: () => void;
   onCancel: () => void;
 }) {
-  const sequence = priceSteps();
+  const asksWhen = laterOutcome !== null;
+  const sequence = priceSteps(asksWhen);
   const wizard = useWizard<Screen>({
     start: waiting.length > 0 ? 'waiting' : 'price',
     sequence,
@@ -102,6 +110,8 @@ export function PriceWizard({
   const [value, setValue] = useState('');
   const [day, setDay] = useState(startsOn ?? '');
   const [chosenDay, setChosenDay] = useState('');
+  // Used as soon as it is saved, unless the person says later.
+  const [start, setStart] = useState<PriceStart>('now');
   // A price more than 10 times the current one needs a second press to go on.
   const [jumpSeen, setJumpSeen] = useState<string | null>(null);
   const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
@@ -122,9 +132,7 @@ export function PriceWizard({
   if (!canRequest && waiting.length === 0) {
     return (
       <WizardStep wizard={alone} title="You cannot change prices">
-        <WizardNotice>
-          Changing a price needs the right to suggest one. Ask the owner or a manager.
-        </WizardNotice>
+        <WizardNotice>Ask the owner or a manager.</WizardNotice>
         <div>
           <Button variant="secondary" onClick={onCancel}>
             Back
@@ -139,7 +147,6 @@ export function PriceWizard({
       <WizardStep
         wizard={alone}
         title={waiting.length === 1 ? 'A new price is already waiting' : 'New prices are waiting'}
-        hint="Deal with it first. Then you can set another price."
       >
         <WizardSummary>
           {waiting.map(({ price, label, canCancel }) => (
@@ -148,10 +155,7 @@ export function PriceWizard({
               {canCancel && onCancelPrice ? (
                 confirming === price.id ? (
                   <span role="alertdialog" aria-label="Cancel this price?">
-                    <span>
-                      Cancel the price of {priceText(price.unitPrice, word)}? It will not be used.
-                      This is written to the activity log.
-                    </span>{' '}
+                    <span>Cancel {priceText(price.unitPrice, word)}? It will not be used.</span>{' '}
                     <Button
                       size="sm"
                       disabled={cancelling}
@@ -207,7 +211,7 @@ export function PriceWizard({
                   </Button>
                 )
               ) : (
-                <span>Waiting for someone with the right to take it further.</span>
+                <span>Needs someone with the right.</span>
               )}
             </WizardSummaryRow>
           ))}
@@ -222,7 +226,6 @@ export function PriceWizard({
         ) : null}
         {startsOn ? (
           <WizardNotice>
-            That change is separate. You can still set the price for {formatBusinessDate(startsOn)}.{' '}
             <Button size="sm" variant="secondary" onClick={() => wizard.go('price')}>
               Set the price for {formatBusinessDate(startsOn)}
             </Button>
@@ -238,7 +241,7 @@ export function PriceWizard({
       <WizardStep
         wizard={shown}
         title={`What is the new price per ${per} of ${fuelName}?`}
-        hint={current ? `It costs ${priceText(current, word)} now.` : 'It has no price yet.'}
+        hint={current ? `Now ${priceText(current, word)}` : 'No price yet'}
       >
         <NumericInput
           id="price"
@@ -254,7 +257,7 @@ export function PriceWizard({
           id="price-starts-on"
           label="Starts on"
           optional
-          hint="Leave empty to start it as soon as it is approved. Pick an earlier day, back to 01 Jan 2026, to record days that already passed."
+          hint="Leave empty to start on approval. An earlier day records a past price."
           error={wizard.errors.day}
         >
           <input
@@ -269,9 +272,9 @@ export function PriceWizard({
         {jumpSeen !== null && jumpSeen === typed.trim() ? (
           <WizardNotice>
             {isPriceDrop(typed.trim(), current)
-              ? `That is less than a tenth of the price now (${priceText(current, word)}).`
-              : `That is more than ${PRICE_JUMP_FACTOR} times the price now (${priceText(current, word)}).`}{' '}
-            Check for a misplaced decimal point. If it is right, press Continue again.
+              ? `Less than a tenth of the price now (${priceText(current, word)}).`
+              : `More than ${PRICE_JUMP_FACTOR} times the price now (${priceText(current, word)}).`}{' '}
+            Check the decimal point. If it is right, press Continue again.
           </WizardNotice>
         ) : null}
         <WizardActions
@@ -298,42 +301,86 @@ export function PriceWizard({
             if (clash) errors.price = clash;
             if (dayProblem) errors.day = dayProblem;
             const ok = Object.keys(errors).length === 0;
-            wizard.advance(ok ? {} : errors, 'review', 'review');
+            wizard.advance(ok ? {} : errors, asksWhen ? 'when' : 'review', 'review');
           }}
         />
       </WizardStep>
     );
   }
 
-  if (wizard.step === 'review') {
+  if (wizard.step === 'when') {
     return (
-      <WizardStep
-        wizard={shown}
-        title={`Check the new price of ${fuelName}`}
-        hint={WIZARD_REVIEW_HINT}
-      >
+      <WizardStep wizard={shown} title={`When should ${fuelName} start using the new price?`}>
+        <WizardOptions<PriceStart>
+          label="When the new price starts being used"
+          name="price-start"
+          value={start}
+          onPick={setStart}
+          options={[
+            {
+              value: 'now',
+              label: 'Now',
+              detail: 'Used for sales as soon as you save.',
+            },
+            {
+              value: 'later',
+              label: 'Later',
+              detail: 'Saved and approved. You start it when ready.',
+            },
+          ]}
+        />
+        <WizardActions wizard={wizard} onContinue={() => wizard.advance({}, 'review', 'review')} />
+      </WizardStep>
+    );
+  }
+
+  if (wizard.step === 'review') {
+    const later = asksWhen && start === 'later';
+    return (
+      <WizardStep wizard={shown} title={`Check the new price of ${fuelName}`}>
         <WizardSummary>
           <WizardSummaryRow label="Now">{priceText(current, word)}</WizardSummaryRow>
           <WizardSummaryRow label="New price" onChange={() => wizard.change('price')}>
             {priceText(value, word)}
           </WizardSummaryRow>
           <WizardSummaryRow label="Starts" onChange={() => wizard.change('price')}>
-            {chosenDay ? formatBusinessDate(chosenDay) : 'As soon as it is approved'}
+            {chosenDay ? formatBusinessDate(chosenDay) : 'On approval'}
           </WizardSummaryRow>
+          {asksWhen ? (
+            <WizardSummaryRow label="Use it" onChange={() => wizard.change('when')}>
+              {later ? 'Later' : 'Now'}
+            </WizardSummaryRow>
+          ) : null}
         </WizardSummary>
-        <WizardNotice>{isBackdated(chosenDay, today) ? backdatedOutcome : outcome}</WizardNotice>
+        {/* "Use it: Now" already says it; only say more when there is more to say. */}
+        {asksWhen && !later && !isBackdated(chosenDay, today) ? null : (
+          <WizardNotice>
+            {later && laterOutcome
+              ? laterOutcome
+              : isBackdated(chosenDay, today)
+                ? backdatedOutcome
+                : outcome}
+          </WizardNotice>
+        )}
+        {!later && current && readingsHref && !isBackdated(chosenDay, today) ? (
+          <WizardNotice>
+            <strong>Read the pump meters first.</strong>{' '}
+            <Link className="button button-secondary button-sm" href={readingsHref}>
+              Read the meters
+            </Link>
+          </WizardNotice>
+        ) : null}
         {waiting.length > 0 ? (
           <WizardNotice>
-            {waiting.length === 1 ? 'The price already waiting' : 'The prices already waiting'} (
-            {waiting.map(({ price }) => priceText(price.unitPrice, word)).join(', ')}) stays
-            waiting. This does not change it or remove it.
+            Already waiting, left as it is:{' '}
+            {waiting.map(({ price }) => priceText(price.unitPrice, word)).join(', ')}
           </WizardNotice>
         ) : null}
         <WizardActions
           wizard={wizard}
           continueLabel="Use this price"
           onContinue={() => {
-            onStage(value, chosenDay || null);
+            onStage(value, chosenDay || null, asksWhen ? start : 'now');
             wizard.go('done');
           }}
         />

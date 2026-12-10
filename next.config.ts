@@ -36,10 +36,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // PDF routes may be shown inside our own pages (the "as printed" preview). Only our own
-        // site may frame them; every other route stays unframeable. The PDF viewer needs a
-        // same-origin object source, while the global policy keeps all other responses closed.
-        source: '/api/sales-documents/:file(pdf|preview)',
+        // The sales-document and release-note PDF routes may be shown inside our own pages (the "as
+        // printed" preview). Only our own site may frame them; every other route stays unframeable.
+        // The PDF viewer needs a same-origin object source, while the global policy keeps all other
+        // responses closed.
+        source: '/api/:module(sales-documents|release-notes)/:file(pdf|preview)',
         headers: [
           {
             key: 'Content-Security-Policy',

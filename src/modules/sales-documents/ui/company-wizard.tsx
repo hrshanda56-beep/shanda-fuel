@@ -236,6 +236,7 @@ export function CompanyWizard({
               ) : null}
               <input
                 id="sd-c-logo"
+                className="doc-attach-file"
                 type="file"
                 accept={LOGO_ACCEPT}
                 onChange={(e) => void pickLogo(e.target.files?.[0])}
@@ -257,6 +258,7 @@ export function CompanyWizard({
             <div className={styles.logoRow}>
               <input
                 id="sd-c-colour"
+                className={styles.colourInput}
                 type="color"
                 value={form.colour ?? '#000000'}
                 onChange={(e) => set({ colour: e.target.value })}

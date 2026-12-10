@@ -7,6 +7,7 @@ import { securityEvents } from '../../platform/db/schema/a1';
 import { databaseForecourtTransactionPort } from './application';
 import { forecourtIdempotencyRecords, forecourtOutbox } from '../../platform/db/schema/a3';
 import { signAuditEvent } from '../audit/contracts';
+import { STALE_VERSION_MESSAGE } from './stale-version';
 import { withTenantTransaction } from '../../platform/db/transaction';
 import { assertTrustedTenantTransactionContext } from '../../platform/db/tenant-context';
 import type { TenantExecutionContext } from '../tenancy/authority';
@@ -289,7 +290,7 @@ async function assertExpectedVersion(
     throw new AppError('NOT_FOUND', `${subjectType} was not found in this station`);
   }
   if (Number(row.version) !== expectedVersion) {
-    throw new AppError('CONFLICT', 'The forecourt subject version is stale', {
+    throw new AppError('CONFLICT', STALE_VERSION_MESSAGE, {
       expectedVersion,
       actualVersion: Number(row.version),
     });

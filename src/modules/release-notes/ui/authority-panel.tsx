@@ -184,9 +184,6 @@ export function AuthorityPanel({
 
   return (
     <div className={styles.page}>
-      <p className={styles.intro} role="note">
-        Only you, the owner, can change these. Every use is recorded.
-      </p>
       {command.error ? (
         <ErrorState title="That did not go through" message={command.error} />
       ) : null}
@@ -197,8 +194,8 @@ export function AuthorityPanel({
         title="Company stamp"
         note={
           settings.stampAllowedAt
-            ? `Allowed by you on ${friendlyDate(settings.stampAllowedAt.slice(0, 10))}.`
-            : 'Not added yet. Add it once and choose which release notes to stamp.'
+            ? `Allowed on ${friendlyDate(settings.stampAllowedAt.slice(0, 10))}.`
+            : 'Not added yet.'
         }
         action={
           <>
@@ -232,172 +229,169 @@ export function AuthorityPanel({
         ) : null}
       </SectionCard>
 
-      <div className={styles.twoUp}>
-        <SectionCard
-          id="rn-signers"
-          title="People who sign"
-          note="Choose one of them on a release note to have their signature put on it."
-          action={<Button onClick={() => openSignatory(null)}>Add person</Button>}
-        >
-          {signatories.length === 0 ? (
-            <CardEmpty>Nobody yet. Notes can still be signed by hand.</CardEmpty>
-          ) : (
-            <CardRows label="People who sign">
-              {signatories.map((person) => (
-                <CardRow
-                  key={person.signatoryId}
-                  title={person.fullName}
-                  badge={
-                    person.status === 'INACTIVE' ? (
-                      <StatusBadge tone="pending">Not in use</StatusBadge>
-                    ) : null
-                  }
-                  detail={[
-                    person.jobTitle ?? 'No title',
-                    person.contactNumber ?? 'No phone',
-                    person.hasSignature
-                      ? 'Signature stored'
-                      : 'No signature stored (signs by hand)',
-                    person.membershipId
-                      ? (register.logins.find((l) => l.membershipId === person.membershipId)
-                          ?.name ?? 'Login linked')
-                      : 'No login linked',
-                  ].join(' · ')}
-                  aside={
-                    <Button variant="secondary" size="sm" onClick={() => openSignatory(person)}>
-                      Edit
-                    </Button>
-                  }
-                />
-              ))}
-            </CardRows>
-          )}
-        </SectionCard>
-
-        <SectionCard
-          id="rn-numbering"
-          title="Numbering"
-          note="Notes are numbered like RN-2026-0001."
-          action={
-            <Button
-              loading={command.busy}
-              disabled={prefix === settings.numberPrefix}
-              onClick={savePrefix}
-            >
-              Save numbering
-            </Button>
-          }
-        >
-          <div className={styles.formGrid}>
-            <Field id="rn-prefix" label="Number starts with">
-              <input value={prefix} onChange={(e) => setPrefix(e.target.value)} maxLength={10} />
-            </Field>
-          </div>
-          <p className={styles.numberPreview}>
-            Your next note:{' '}
-            <strong>{`${prefix.trim() || 'RN'}-${new Date().getFullYear()}-0001`}</strong>
-          </p>
-        </SectionCard>
-      </div>
-
-      <div className={styles.twoUp}>
-        <SectionCard
-          id="rn-attention"
-          title="Attention line"
-          note="Printed under the depot on every note. You can change it on each note."
-          action={
-            <Button
-              loading={command.busy}
-              disabled={attention.trim() === (settings.defaultAttention ?? '')}
-              onClick={saveAttention}
-            >
-              Save attention line
-            </Button>
-          }
-        >
-          <div className={styles.formGrid}>
-            <Field id="rn-default-attn" label="Attention" optional>
-              <input
-                value={attention}
-                onChange={(e) => setAttention(e.target.value)}
-                maxLength={200}
-                placeholder="NOIC Depot Manager"
-                autoComplete="off"
-              />
-            </Field>
-          </div>
-        </SectionCard>
-      </div>
-
       <SectionCard
-        id="rn-board"
-        title="Board members"
-        note="Printed in a band at the foot of the letterhead. Left off when a note is printed without the letterhead. A note keeps the list it was issued with."
-        action={
-          <>
-            {board.length < MAX_BOARD_MEMBERS ? (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setBoard((list) => [
-                    ...list,
-                    { key: nextBoardKey, name: '', role: '', email: '' },
-                  ]);
-                  setNextBoardKey((key) => key + 1);
-                }}
-              >
-                Add member
-              </Button>
-            ) : null}
-            <Button loading={command.busy} disabled={!boardChanged} onClick={saveBoard}>
-              Save board members
-            </Button>
-          </>
-        }
+        id="rn-signers"
+        title="People who sign"
+        note="Pick one on a note to put their signature on it."
+        action={<Button onClick={() => openSignatory(null)}>Add person</Button>}
       >
-        {board.length === 0 ? (
-          <CardEmpty>No board members yet. Nothing extra is printed.</CardEmpty>
+        {signatories.length === 0 ? (
+          <CardEmpty>Nobody yet. Notes can be signed by hand.</CardEmpty>
         ) : (
-          board.map((member, at) => (
-            <div key={member.key} className={styles.formGrid}>
-              <Field id={`rn-board-name-${member.key}`} label={`Member ${at + 1} name`}>
-                <input
-                  value={member.name}
-                  onChange={(e) => setMember(member.key, { name: e.target.value })}
-                  maxLength={120}
-                  autoComplete="off"
-                />
-              </Field>
-              <Field id={`rn-board-role-${member.key}`} label="Role" optional>
-                <input
-                  value={member.role}
-                  onChange={(e) => setMember(member.key, { role: e.target.value })}
-                  maxLength={120}
-                  autoComplete="off"
-                />
-              </Field>
-              <Field id={`rn-board-email-${member.key}`} label="Email" optional>
-                <input
-                  type="email"
-                  value={member.email}
-                  onChange={(e) => setMember(member.key, { email: e.target.value })}
-                  maxLength={200}
-                  autoComplete="off"
-                />
-              </Field>
-              <div>
-                <Button
-                  variant="quiet"
-                  size="sm"
-                  onClick={() => setBoard((list) => list.filter((item) => item.key !== member.key))}
-                >
-                  Remove
-                </Button>
-              </div>
-            </div>
-          ))
+          <CardRows label="People who sign">
+            {signatories.map((person) => (
+              <CardRow
+                key={person.signatoryId}
+                title={person.fullName}
+                badge={
+                  person.status === 'INACTIVE' ? (
+                    <StatusBadge tone="pending">Not in use</StatusBadge>
+                  ) : null
+                }
+                detail={[
+                  person.jobTitle ?? 'No title',
+                  person.contactNumber ?? 'No phone',
+                  person.hasSignature ? 'Signature stored' : 'No signature stored (signs by hand)',
+                  person.membershipId
+                    ? (register.logins.find((l) => l.membershipId === person.membershipId)?.name ??
+                      'Login linked')
+                    : 'No login linked',
+                ].join(' · ')}
+                aside={
+                  <Button variant="secondary" size="sm" onClick={() => openSignatory(person)}>
+                    Edit
+                  </Button>
+                }
+              />
+            ))}
+          </CardRows>
         )}
       </SectionCard>
+
+      <details className={styles.more}>
+        <summary>More settings</summary>
+        <div className={styles.moreBody}>
+          <SectionCard
+            id="rn-numbering"
+            title="Numbering"
+            note={`Next note: ${prefix.trim() || 'RN'}-${new Date().getFullYear()}-0001`}
+            action={
+              <Button
+                loading={command.busy}
+                disabled={prefix === settings.numberPrefix}
+                onClick={savePrefix}
+              >
+                Save numbering
+              </Button>
+            }
+          >
+            <div className={styles.formGrid}>
+              <Field id="rn-prefix" label="Number starts with">
+                <input value={prefix} onChange={(e) => setPrefix(e.target.value)} maxLength={10} />
+              </Field>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            id="rn-attention"
+            title="Attention line"
+            note="Printed under the depot. Editable on each note."
+            action={
+              <Button
+                loading={command.busy}
+                disabled={attention.trim() === (settings.defaultAttention ?? '')}
+                onClick={saveAttention}
+              >
+                Save attention line
+              </Button>
+            }
+          >
+            <div className={styles.formGrid}>
+              <Field id="rn-default-attn" label="Attention" optional>
+                <input
+                  value={attention}
+                  onChange={(e) => setAttention(e.target.value)}
+                  maxLength={200}
+                  placeholder="NOIC Depot Manager"
+                  autoComplete="off"
+                />
+              </Field>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            id="rn-board"
+            title="Board members"
+            note="Printed at the foot of the letterhead. A note keeps the list it was issued with."
+            action={
+              <>
+                {board.length < MAX_BOARD_MEMBERS ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setBoard((list) => [
+                        ...list,
+                        { key: nextBoardKey, name: '', role: '', email: '' },
+                      ]);
+                      setNextBoardKey((key) => key + 1);
+                    }}
+                  >
+                    Add member
+                  </Button>
+                ) : null}
+                <Button loading={command.busy} disabled={!boardChanged} onClick={saveBoard}>
+                  Save board members
+                </Button>
+              </>
+            }
+          >
+            {board.length === 0 ? (
+              <CardEmpty>None yet.</CardEmpty>
+            ) : (
+              board.map((member, at) => (
+                <div key={member.key} className={styles.formGrid}>
+                  <Field id={`rn-board-name-${member.key}`} label={`Member ${at + 1} name`}>
+                    <input
+                      value={member.name}
+                      onChange={(e) => setMember(member.key, { name: e.target.value })}
+                      maxLength={120}
+                      autoComplete="off"
+                    />
+                  </Field>
+                  <Field id={`rn-board-role-${member.key}`} label="Role" optional>
+                    <input
+                      value={member.role}
+                      onChange={(e) => setMember(member.key, { role: e.target.value })}
+                      maxLength={120}
+                      autoComplete="off"
+                    />
+                  </Field>
+                  <Field id={`rn-board-email-${member.key}`} label="Email" optional>
+                    <input
+                      type="email"
+                      value={member.email}
+                      onChange={(e) => setMember(member.key, { email: e.target.value })}
+                      maxLength={200}
+                      autoComplete="off"
+                    />
+                  </Field>
+                  <div>
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      onClick={() =>
+                        setBoard((list) => list.filter((item) => item.key !== member.key))
+                      }
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </SectionCard>
+        </div>
+      </details>
 
       {command.stepUp}
     </div>

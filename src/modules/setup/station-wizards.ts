@@ -316,11 +316,68 @@ export function checkShiftName(answers: ShiftAnswers, others: readonly string[])
   return {};
 }
 
-export function checkShiftTimes(answers: ShiftAnswers): Errors {
+const toMinutes = (time: string): number => {
+  const [h = '0', m = '0'] = time.split(':');
+  return Number(h) * 60 + Number(m);
+};
+
+/** The shift covers the clock from start (inclusive) for `duration` minutes, wrapping past midnight. */
+function overlapsOnClock(
+  a: { start: number; duration: number },
+  b: { start: number; duration: number },
+): boolean {
+  const day = 24 * 60;
+  const gap = (from: number, to: number) => (((to - from) % day) + day) % day;
+  return gap(a.start, b.start) < a.duration || gap(b.start, a.start) < b.duration;
+}
+
+/**
+ * The shift that overlaps the chosen times, if any. Shifts that only touch (one ends exactly
+ * when the next starts) do not overlap.
+ */
+export function findShiftOverlap(
+  answers: Pick<ShiftAnswers, 'shiftId' | 'start' | 'end'>,
+  shifts: readonly SetupShiftTemplate[],
+): SetupShiftTemplate | null {
+  const duration = minutesBetween(answers.start, answers.end);
+  if (!duration || !/^\d\d:\d\d$/.test(answers.start)) return null;
+  const mine = { start: toMinutes(answers.start), duration };
+  return (
+    shifts.find(
+      (other) =>
+        other.active &&
+        other.startTime &&
+        other.id !== answers.shiftId &&
+        overlapsOnClock(mine, {
+          start: toMinutes(other.startTime.slice(0, 5)),
+          duration: other.durationMinutes,
+        }),
+    ) ?? null
+  );
+}
+
+/** Where a new shift would naturally start: when the last existing shift ends. */
+export function suggestShiftStart(shifts: readonly SetupShiftTemplate[]): string {
+  const last = shifts
+    .filter((s) => s.active && s.startTime)
+    .sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''))
+    .at(-1);
+  return last?.startTime ? endTimeFrom(last.startTime.slice(0, 5), last.durationMinutes) : '';
+}
+
+export function checkShiftTimes(
+  answers: ShiftAnswers,
+  shifts: readonly SetupShiftTemplate[] = [],
+): Errors {
   const errors: Errors = {};
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(answers.start)) errors.start = 'Choose the start time.';
   if (!minutesBetween(answers.start, answers.end)) {
     errors.end = 'Choose an end time that is different from the start time.';
+  }
+  if (Object.keys(errors).length) return errors;
+  const clash = findShiftOverlap(answers, shifts);
+  if (clash) {
+    errors.end = `These times overlap ${clash.name} (${describeShiftTimes(shiftFrom(clash))}). Start when it ends instead.`;
   }
   return errors;
 }
@@ -339,6 +396,8 @@ export function planShift(input: {
   flow: ShiftFlow;
   answers: ShiftAnswers;
   shifts: readonly SetupShiftTemplate[];
+  /** Codes of switched-off shifts too: the station keeps them, so a new shift must not reuse one. */
+  retiredCodes?: readonly string[];
   /** Makes the id of a new shift; a parameter so tests stay steady. */
   newId?: () => string;
 }): PlannedCommand[] {
@@ -355,10 +414,10 @@ export function planShift(input: {
           ...base,
           shiftTemplateId: (input.newId ?? (() => crypto.randomUUID()))(),
           expectedVersion: 0,
-          code: suggestCode(
-            answers.name.trim(),
-            input.shifts.map((s) => s.code),
-          ),
+          code: suggestCode(answers.name.trim(), [
+            ...input.shifts.map((s) => s.code),
+            ...(input.retiredCodes ?? []),
+          ]),
           name: answers.name.trim(),
           startTime: answers.start,
           durationMinutes: minutes,
