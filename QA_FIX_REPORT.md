@@ -92,4 +92,4 @@ Run against a throwaway PostgreSQL 18 cluster (port 54340, migrations 0000 onwar
 - `GET /api/search` answered 200 for another company when nothing was typed (no data leaked, but the company check ran after the empty-term shortcut). It now checks the caller's access first.
 - `delivery-variance` and `inventory-integrity` asserted that an over-capacity delivery is accepted when recorded and refused at confirm. Item 8 refuses it when recorded, so those tests were updated.
 - Two `audit-viewer` failures were the machine's time zone (Africa/Harare) differing from the database's, not product code; they pass with `TZ=UTC`.
-Not run: Playwright end-to-end and accessibility suites; `unified-expense-versions` was part of the 94 passing files.
+Not run: Playwright end-to-end and accessibility suites; the 7 skipped files are the opt-in suites (docs note `unified-expense-versions` needs its own database), and I did not check which ones were skipped.
