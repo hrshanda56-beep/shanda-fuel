@@ -258,6 +258,11 @@
   background: #fff;
 }
 
+.panelLoading {
+  flex: 1;
+  padding: var(--space-4);
+}
+
 .phoneOnly {
   display: none !important;
 }

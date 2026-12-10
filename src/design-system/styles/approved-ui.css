@@ -17,7 +17,7 @@
     radial-gradient(1100px 800px at 18% 105%, rgb(13 107 88 / 8%), transparent 65%),
     radial-gradient(900px 600px at 95% -10%, rgb(160 180 176 / 30%), transparent 60%),
     linear-gradient(170deg, #dfe6e4 0%, #e5ebe9 50%, #eaefed 100%);
-  --bg-sheet: rgb(255 255 255 / 38%);
+  --bg-sheet: transparent; /* light theme: the content area is the page background, so no edge shows */
   --bg-glass: rgb(255 255 255 / 78%);
   --bg-subtle: #f3f6f5;
   --bg-muted: #edf1ef;
@@ -1722,9 +1722,13 @@ body {
     margin-left: auto;
   }
 
-  .shell-header-account,
-  .shell-header .global-search {
+  .shell-header-account {
     display: none;
+  }
+
+  /* The search icon stays in the header on phones, just left of the bell. */
+  .shell-header .global-search {
+    display: inline-flex;
   }
 
   .shell-sheet {

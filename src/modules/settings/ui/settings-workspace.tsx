@@ -516,6 +516,7 @@ export function SettingsWorkspace({
             {shown === 'readiness' && view.access?.canViewReadiness ? (
               <ReadinessPanel
                 staff={view.staff?.canManage ? view.staff : undefined}
+                onViewStations={() => choose('stations')}
                 onOpenStation={(stationId) => {
                   choose('stations');
                   chooseSetup(stationId);

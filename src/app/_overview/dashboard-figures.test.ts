@@ -214,6 +214,17 @@ describe('signed display', () => {
     const labels = Array.from({ length: 30 }, (_, i) => String(i));
     expect(axisLabels(labels)).toEqual(['0', '6', '12', '17', '23', '29']);
     expect(axisLabels(['a', 'b'])).toEqual(['a', 'b']);
+    // The 7-day view shows every one of its seven days.
+    expect(axisLabels(['1', '2', '3', '4', '5', '6', '7'], 7)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+    ]);
+    expect(axisLabels(['1', '2', '3', '4', '5', '6', '7'])).toHaveLength(6);
   });
 });
 

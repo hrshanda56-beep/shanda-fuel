@@ -87,7 +87,7 @@ export function RouteError({ digest, retry }: { digest?: string; retry: () => vo
 
 export function RouteNotFound() {
   return (
-    <AppShell navigationProjection={emptyNavigationProjection}>
+    <AppShell navigationProjection={emptyNavigationProjection} pageTitle="Not found">
       <div className="route-state">
         <EmptyState
           layout="block"

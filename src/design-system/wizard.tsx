@@ -244,6 +244,29 @@ export function WizardStep({
     }, 60);
     return () => window.clearTimeout(timer);
   }, [title]);
+  // When a box is labelled with the same words as the question above it, the question stays and the
+  // label is kept only for screen readers, so the same sentence is not on screen twice.
+  useEffect(() => {
+    const root = page.current;
+    if (!root) return;
+    const words = (text: string | null | undefined) =>
+      (text ?? '')
+        .replace(/\(optional\)/gi, '')
+        .replace(/[*\s]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+    const question = words(title);
+    const hideRepeats = () => {
+      for (const label of root.querySelectorAll<HTMLElement>('label')) {
+        if (words(label.textContent) === question) label.classList.add('visually-hidden');
+      }
+    };
+    hideRepeats();
+    const watcher = new MutationObserver(hideRepeats);
+    watcher.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => watcher.disconnect();
+  }, [title]);
   return (
     // Enter in a box does what the Continue button does. A screen opts out with `data-no-enter`.
     <div

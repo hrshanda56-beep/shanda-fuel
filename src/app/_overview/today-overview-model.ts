@@ -144,3 +144,12 @@ export function shiftSummary(shifts: ReadonlyArray<{ state: string }>): string {
   const noun = shifts.length === 1 ? 'shift' : 'shifts';
   return open > 0 ? `${shifts.length} ${noun} · ${open} open` : `${shifts.length} ${noun}`;
 }
+
+/** "(yesterday)" or "(3 days ago)" when the open business date is not today; empty when it is. */
+export function dayAgeNote(date: string, today: string): string {
+  const days = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000,
+  );
+  if (!Number.isFinite(days) || days <= 0) return '';
+  return days === 1 ? '(yesterday)' : `(${days} days ago)`;
+}

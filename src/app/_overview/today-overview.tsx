@@ -52,6 +52,7 @@ import {
   withScope,
   type AttentionRow,
   type TodayOperations,
+  dayAgeNote,
 } from './today-overview-model';
 
 export type Scope = { tenantId?: string; legalEntityId?: string; stationId?: string };
@@ -493,7 +494,11 @@ export function TodayOverview({
               ) : (
                 <PerformanceChart
                   series={series}
-                  xLabels={axisLabels(points.map((point) => point.label))}
+                  // The 7-day view names every day; the longer views keep their spacing.
+                  xLabels={axisLabels(
+                    points.map((point) => point.label),
+                    range === '7D' ? 7 : 6,
+                  )}
                   formatValue={(value) =>
                     formatTileQuantity(String(Math.round(value)), points[0]?.unit)
                   }
@@ -743,6 +748,10 @@ function SnapshotTiles({
 function OperationsRow({ operations, href }: { operations: TodayOperations; href: string }) {
   const close = CLOSE_STATUS_PRESENTATION[operations.status.close];
   const approval = approvalLabel(operations.status.approval);
+  const dayAge = dayAgeNote(
+    operations.selectedBusinessDay?.date ?? operations.currentBusinessDate,
+    businessToday(),
+  );
   return (
     <Link className="today-hero" href={href}>
       <span className="today-hero-ring" aria-hidden="true">
@@ -750,8 +759,8 @@ function OperationsRow({ operations, href }: { operations: TodayOperations; href
       </span>
       <span className="today-hero-title">{operations.station.name}</span>
       <span className="today-hero-detail">
-        {formatBusinessDate(operations.selectedBusinessDay?.date ?? operations.currentBusinessDate)}{' '}
-        · {shiftSummary(operations.shifts)}
+        {formatBusinessDate(operations.selectedBusinessDay?.date ?? operations.currentBusinessDate)}
+        {dayAge ? ` ${dayAge}` : ''} · {shiftSummary(operations.shifts)}
         {approval ? ` · ${approval}` : ''}
       </span>
       <span className="today-hero-status">

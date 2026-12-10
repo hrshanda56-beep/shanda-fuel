@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { Button } from '@/design-system/primitives';
+import { Button, LoadingState } from '@/design-system/primitives';
 import styles from './sales-documents.module.css';
 
 type Source =
@@ -113,6 +113,7 @@ export function PrintPreview({
  * On a phone, where browsers cannot draw a PDF inside a page, only a link to a new tab is shown.
  */
 export function PrintPanel({ href, label }: { href: string; label: string }) {
+  const [loaded, setLoaded] = useState(false);
   const join = href.includes('?') ? '&' : '?';
   const view = `${href}${join}inline=1`;
   return (
@@ -130,9 +131,16 @@ export function PrintPanel({ href, label }: { href: string; label: string }) {
               </a>
             </span>
           </header>
+          {loaded ? null : (
+            <div className={styles.panelLoading}>
+              <LoadingState label={`Loading the ${label} preview`} size="page" />
+            </div>
+          )}
           <iframe
             title={`The ${label} as it will print`}
             className={styles.panelFrame}
+            hidden={!loaded}
+            onLoad={() => setLoaded(true)}
             src={`${view}#toolbar=0&navpanes=0&view=FitH`}
           />
         </section>

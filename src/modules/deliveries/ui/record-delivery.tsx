@@ -1322,7 +1322,11 @@ export function RecordDelivery({
         </WizardStep>
       ) : null}
       {step === 'review' ? (
-        <WizardStep wizard={wizard} title="Check the delivery">
+        <WizardStep
+          wizard={wizard}
+          title="Check the delivery"
+          hint="Saving does not put the fuel on the books yet. After saving you can add a photo of the note and confirm."
+        >
           <WizardSummary>
             <WizardSummaryRow label="Supplier" onChange={() => wizard.change('supplier')}>
               {suppliers?.find((item) => item.id === supplierId)?.label ?? unanswered}
@@ -1363,10 +1367,6 @@ export function RecordDelivery({
               <ErrorState title="Could not finish" message={failure.message} />
             </div>
           ) : null}
-          <InfoTip>
-            Saving does not put the fuel on the books yet. After saving you can add a photo of the
-            note and confirm.
-          </InfoTip>
           <WizardActions
             wizard={wizard}
             onContinue={guideNext}
@@ -1673,10 +1673,10 @@ export function RecordDelivery({
               {deliveryNote.trim()} · {receivedLitres.trim()}L
               {tank ? ` of ${tank.productName} into tank ${tank.code}` : ''}
             </p>
-            <InfoTip>
+            <p className="rd-saved-summary">
               Add a photo of the delivery note if you have one, then confirm. Confirming puts the
               fuel on the tank&apos;s books and records you as the supervisor who checked it.
-            </InfoTip>
+            </p>
           </div>
           {poSaved ? null : (
             <div className="rd-po">
