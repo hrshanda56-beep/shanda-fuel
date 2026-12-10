@@ -1097,8 +1097,12 @@ describe('Customers server-side verification (real PostgreSQL, real route handle
           },
           /customer/i,
         ],
-        ['negative amount', paymentCommand(account.accountId, '-5'), /digits/i],
-        ['text amount', paymentCommand(account.accountId, 'ten'), /digits/i],
+        [
+          'negative amount',
+          paymentCommand(account.accountId, '-5'),
+          /between 0\.01 and 1,000,000/i,
+        ],
+        ['text amount', paymentCommand(account.accountId, 'ten'), /amount received/i],
         [
           'lowercase currency',
           {
@@ -1107,7 +1111,7 @@ describe('Customers server-side verification (real PostgreSQL, real route handle
           },
           /currency/i,
         ],
-        ['zero amount', paymentCommand(account.accountId, '0.00'), /more than zero/i],
+        ['zero amount', paymentCommand(account.accountId, '0.00'), /between 0\.01 and 1,000,000/i],
         [
           'missing amount on prepaid value',
           { ...valueTopUp(account.accountId, '5.00'), amount: undefined },
