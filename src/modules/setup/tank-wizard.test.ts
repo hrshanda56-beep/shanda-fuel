@@ -181,13 +181,13 @@ describe('the command that saves', () => {
   });
   const where = { tenantId: 't', stationId: 's', productId: 'p', existingCodes: ['TANK3'] };
 
-  it('creates a tank with a code that is not taken', () => {
+  it('keeps the name as typed, made different if "Tank3" is already taken', () => {
     expect(tankCommand({ answers: finished, ...where })).toEqual({
       commandType: 'CreateTank',
       tenantId: 't',
       stationId: 's',
       productId: 'p',
-      code: 'TANK3-2',
+      code: 'Tank 3-2',
       capacityLitres: '40000',
       reorderLevelLitres: '10000',
       acceptableVarianceLitres: null,

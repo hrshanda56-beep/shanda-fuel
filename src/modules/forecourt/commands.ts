@@ -63,6 +63,7 @@ import {
 } from './domain';
 import { resolveForecourtCommandContext } from './application';
 import { shiftOpensAt } from './shift-schedule';
+import { RECORDING_FLOOR_DATE } from '../../platform/domain/recording-floor';
 import { daysBetween, refusePastDay } from './past-day-rules';
 import { isPermissionGranted } from '../../platform/security/permissions';
 import { meterNotWorkingForShiftMessage } from './shift-close-messages';
@@ -278,18 +279,18 @@ async function sealMetersFromSavedReadings(
   const cannotClose = (reason: string, why?: string, extra?: Record<string, unknown>) =>
     new AppError(
       'CONFLICT',
-      `This shift cannot be closed yet: ${reason}`,
+      `This shift can’t be closed yet: ${reason}`,
       why ? { reason: why, ...extra } : undefined,
     );
 
   if (Date.parse(now) <= Date.parse(startAt))
-    throw cannotClose('it was only just started. Wait a moment, then press Close Shift again.');
+    throw cannotClose('it only just started. Wait a moment and try again.');
 
   const seen = new Set<string>();
   for (const reading of readings) {
     if (seen.has(reading.nozzle_id))
       throw cannotClose(
-        `${await pumpLabel(reading.nozzle_id)} has more than one reading. Keep one reading per pump on the Pump readings step, then press Close Shift again.`,
+        `${await pumpLabel(reading.nozzle_id)} has two readings. Keep one, then try again.`,
       );
     seen.add(reading.nozzle_id);
   }
@@ -323,14 +324,26 @@ async function sealMetersFromSavedReadings(
       select id, unit_price, currency from app.selling_prices
       where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
         and id = ${reading.selling_price_id} and product_id = ${reading.product_id}
-        and state = 'ACTIVE' and effective_from <= ${startAt}::timestamptz
+        and state = 'ACTIVE'
+        and (
+          effective_from <= ${startAt}::timestamptz
+          -- The same rule as opening the shift: a price that starts later on the same station day
+          -- still covers it.
+          or (effective_from at time zone (
+                select timezone from app.stations
+                where tenant_id = ${context.tenantId} and id = ${context.stationId}
+              ))::date = (${startAt}::timestamptz at time zone (
+                select timezone from app.stations
+                where tenant_id = ${context.tenantId} and id = ${context.stationId}
+              ))::date
+        )
         and (effective_to is null or effective_to >= ${now}::timestamptz)
       for share
     `);
     const price = prices[0];
     if (!price)
       throw cannotClose(
-        `the selling price used for ${label} changed during this shift. Ask the owner or a manager to close it.`,
+        `the price for ${label} changed during the shift. Ask a manager to close it.`,
       );
 
     const prior = await transaction.execute<BoundaryRow>(sql`
@@ -348,7 +361,9 @@ async function sealMetersFromSavedReadings(
       !new ExactDecimal(priorReading.value).equals(new ExactDecimal(reading.opening_reading))
     )
       throw cannotClose(
-        `the opening reading for ${label} (${reading.opening_reading}) is not where that meter last closed (${priorReading.value}). Correct the opening reading on the Pump readings step, then press Close Shift again.`,
+        `the opening reading for ${label} should be ${priorReading.value}, not ${reading.opening_reading}. Fix it, then close the shift again.`,
+        'OPENING_MISMATCH',
+        { expected: priorReading.value, entered: reading.opening_reading },
       );
 
     const attendantId = context.actor.membershipId;
@@ -453,7 +468,7 @@ async function sealMetersFromSavedReadings(
     } catch (error) {
       if (isExclusionViolation(error))
         throw cannotClose(
-          `the readings for ${label} overlap another shift on the same pump. Check that the earlier shift on this pump is closed, then press Close Shift again.`,
+          `the readings for ${label} overlap another shift. Close the earlier shift first.`,
         );
       throw error;
     }
@@ -461,7 +476,9 @@ async function sealMetersFromSavedReadings(
       select app.seal_meter_segment(${context.tenantId}, ${context.stationId}, ${segment.id}, 0) as id
     `);
     if (sealed.length !== 1 || !sealed[0]?.id)
-      throw cannotClose(`the meter records for ${label} could not be sealed. Nothing was changed.`);
+      throw cannotClose(
+        `the readings for ${label} could not be saved. Nothing was changed. Try again.`,
+      );
     await transaction.execute(sql`
       update app.meter_installations
       set version = version + 1
@@ -2915,6 +2932,52 @@ async function priceContext(request: Request, payload: { tenantId: string; stati
   });
 }
 
+/** True when this price ends no later than the day the first used price for the fuel began. */
+async function endsBeforeEveryUsedPrice(
+  transaction: ForecourtTransaction,
+  price: {
+    id: string;
+    tenant_id: string;
+    station_id: string;
+    product_id: string;
+    effective_to: Date | string | null;
+  },
+): Promise<boolean> {
+  if (!price.effective_to) return false;
+  const rows = await transaction.execute<{ ok: boolean }>(sql`
+    select bool_and(${new Date(price.effective_to).toISOString()}::timestamptz <= effective_from) as ok
+    from app.selling_prices
+    where tenant_id = ${price.tenant_id} and station_id = ${price.station_id}
+      and product_id = ${price.product_id} and id <> ${price.id}
+      and state in ('ACTIVE', 'SUPERSEDED')
+  `);
+  return rows[0]?.ok === true;
+}
+
+/** Plain words for the pumps whose meter has not been read for a price change yet. */
+async function unreadPumpsMessage(
+  transaction: ForecourtTransaction,
+  context: { tenantId: string; stationId: string },
+  nozzleIds: readonly string[],
+): Promise<string> {
+  if (nozzleIds.length === 0) {
+    return 'This fuel has no pump at this station, so there is nothing to read. Add a pump first.';
+  }
+  const rows = await transaction.execute<{ pump: string; nozzle: string }>(sql`
+    select p.number as pump, n.number as nozzle
+    from app.nozzles n
+    join app.pumps p on p.tenant_id = n.tenant_id and p.station_id = n.station_id and p.id = n.pump_id
+    where n.tenant_id = ${context.tenantId} and n.station_id = ${context.stationId}
+      and n.id in (${sql.join(
+        nozzleIds.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )})
+    order by p.number, n.number
+  `);
+  const names = rows.map((row) => `pump ${row.pump} (nozzle ${row.nozzle})`).join(', ');
+  return `The new price cannot start yet. Read the meter of ${names} first, then switch the price. Open Daily Operations and choose Change a price to take the readings.`;
+}
+
 /** True when no other price for this fuel at this station has ever been in use. */
 async function isFirstPriceForProduct(
   transaction: ForecourtTransaction,
@@ -3062,7 +3125,10 @@ export async function activatePriceChangeFromRequest(request: Request, input: un
         productId: price.product_id,
         priceId: price.id,
       });
-      if (!firstPrice) {
+      // A price that ends where the first price began fills in the days before it. Nothing was
+      // sold at any other price in that time, so it needs no meter readings either.
+      const fillsEarlierDays = !firstPrice && (await endsBeforeEveryUsedPrice(transaction, price));
+      if (!firstPrice && !fillsEarlierDays) {
         const boundaries = await loadPriceActivationBoundaries(transaction, {
           tenantId: context.tenantId,
           stationId: context.stationId,
@@ -3072,7 +3138,11 @@ export async function activatePriceChangeFromRequest(request: Request, input: un
         if (boundaries.length === 0 || boundaries.some((boundary) => boundary.state !== 'SEALED')) {
           throw new AppError(
             'CONFLICT',
-            'All affected persisted meter boundaries must be complete',
+            await unreadPumpsMessage(
+              transaction,
+              context,
+              boundaries.filter((boundary) => boundary.state !== 'SEALED').map((b) => b.id),
+            ),
           );
         }
       }
@@ -3095,7 +3165,9 @@ export async function activatePriceChangeFromRequest(request: Request, input: un
         for update
       `);
       let effectiveFrom = timestamp(price.effective_from)!;
-      if (previous[0]) {
+      if (fillsEarlierDays) {
+        // Keeps the dates it was drafted with; the price now in use is not touched.
+      } else if (previous[0]) {
         const cutoverRows = await transaction.execute<{
           cutover: Date | string | null;
           lastClose: Date | string | null;
@@ -3133,6 +3205,31 @@ export async function activatePriceChangeFromRequest(request: Request, input: un
             and id = ${previous[0].id}
         `);
         effectiveFrom = cutover;
+      } else if (!price.effective_to) {
+        // The first price for a fuel has no earlier price, so nothing was sold at another price.
+        // Start it at the beginning of the station's day (and of a shift still open from the
+        // day before), so a station set up part-way through the day can run that day's shift: a shift
+        // needs a price that was in force when it started. A price with its own end date is left
+        // exactly as it was drafted.
+        const earliest = await transaction.execute<{ startAt: Date | string | null }>(sql`
+          select least(
+                   (date_trunc('day', ${effectiveFrom}::timestamptz at time zone st.timezone)
+                      at time zone st.timezone),
+                   -- The station start date, when one is set: days from then on can be recorded.
+                   -- ...but never earlier than 01 Jan 2026, the oldest day anything can be recorded.
+                   ((case when st.go_live_date is null then null
+                          else greatest(st.go_live_date::date, ${RECORDING_FLOOR_DATE}::date) end)
+                      ::timestamp at time zone st.timezone),
+                   (select min(planned_start_at) from app.shifts
+                    where tenant_id = st.tenant_id and station_id = st.id
+                      and state in ('PLANNED','OPEN')
+                      and planned_start_at >= ${effectiveFrom}::timestamptz - interval '1 day')
+                 ) as "startAt"
+          from app.stations st
+          where st.tenant_id = ${context.tenantId} and st.id = ${context.stationId}
+        `);
+        const startAt = timestamp(earliest[0]?.startAt);
+        if (startAt && new Date(startAt) < new Date(effectiveFrom)) effectiveFrom = startAt;
       }
       const updated: SellingPrice = {
         ...priceFromRow(price),

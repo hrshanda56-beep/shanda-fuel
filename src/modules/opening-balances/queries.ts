@@ -3,7 +3,21 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 import { withTenantTransaction } from '../../platform/db/transaction';
 import { authorizeOpeningBalanceRead, resolveOpeningBalanceCommandContext } from './application';
+import { deriveBusinessDate } from '../../platform/domain/business-time';
+import { latestStationToday } from './commands';
 import type { OpeningBalanceState } from './domain';
+
+/** Today at the company's stations, for the opening-day field. The floor is a shared constant. */
+export async function getOpeningDayLimitsFromRequest(request: Request, tenantId: string) {
+  const context = await resolveOpeningBalanceCommandContext({
+    request,
+    requestedTenantId: tenantId,
+  });
+  authorizeOpeningBalanceRead(context);
+  return withTenantTransaction(context.authority.transaction, async (transaction) => ({
+    today: await latestStationToday(transaction, context.tenantId),
+  }));
+}
 
 export async function listOpeningBalanceBatchesFromRequest(request: Request, tenantId: string) {
   const context = await resolveOpeningBalanceCommandContext({
@@ -70,8 +84,9 @@ export async function getOpeningBalanceOptionsFromRequest(
       legal_entity_id: string;
       legal_entity_reference: string;
       legal_entity_name: string;
+      timezone: string | null;
     }>(sql`
-      select s.id, s.code, s.name, s.legal_entity_id,
+      select s.id, s.code, s.name, s.legal_entity_id, s.timezone,
              coalesce(le.registration_reference, le.legal_name) as legal_entity_reference,
              le.legal_name as legal_entity_name
       from app.stations s
@@ -155,6 +170,10 @@ export async function getOpeningBalanceOptionsFromRequest(
     `);
 
     return {
+      // The station's own date, so the day field never uses the browser's clock.
+      today: station.timezone
+        ? (deriveBusinessDate(new Date(), station.timezone) as string)
+        : new Date().toISOString().slice(0, 10),
       station: {
         id: station.id,
         code: station.code,

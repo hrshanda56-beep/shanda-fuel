@@ -218,6 +218,22 @@
   object-fit: contain;
 }
 
+.signaturePad {
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: #fff;
+}
+
+.signaturePad canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  touch-action: none;
+  cursor: crosshair;
+}
+
 .intro {
   margin: 0;
   color: var(--text-secondary);

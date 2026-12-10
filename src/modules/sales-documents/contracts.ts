@@ -1,4 +1,13 @@
 import { z } from 'zod';
+import {
+  AMOUNT_ZERO_MESSAGE,
+  DAYS_MESSAGE,
+  EMAIL_MESSAGE,
+  PHONE_MESSAGE,
+  isValidEmail,
+  isValidPhone,
+  receiptAmountError,
+} from './field-rules';
 import type { PermissionCode } from '../../platform/security/permissions';
 
 export const SALES_DOCUMENT_PERMISSION_CODES = [
@@ -30,6 +39,14 @@ const optionalText = (max: number) =>
     .transform((value) => (value === '' ? null : value))
     .nullable()
     .optional();
+const optionalEmail = optionalText(200).refine(
+  (value) => value == null || isValidEmail(value),
+  EMAIL_MESSAGE,
+);
+const optionalPhone = optionalText(60).refine(
+  (value) => value == null || isValidPhone(value),
+  PHONE_MESSAGE,
+);
 const prefix = z
   .string()
   .trim()
@@ -41,14 +58,21 @@ export const SALES_DOCUMENT_STATUSES = ['DRAFT', 'ISSUED', 'ACCEPTED', 'VOIDED']
 export type SalesDocumentStatus = (typeof SALES_DOCUMENT_STATUSES)[number];
 
 export const MAX_DOCUMENT_LINES = 60;
+export const MAX_QUANTITY = 10_000_000;
+export const MAX_UNIT_PRICE = 1_000_000;
 
 export const lineInputSchema = z.object({
   /** A fuel from the system, when the line is one. Its name is copied into the description. */
   productId: uuid.nullable().optional(),
   description: text(300).min(1),
-  quantity: decimal(3).refine((value) => Number(value) > 0, 'Quantity must be more than zero'),
+  quantity: decimal(3)
+    .refine((value) => Number(value) > 0, 'Quantity must be more than zero')
+    .refine((value) => Number(value) <= MAX_QUANTITY, 'Enter a quantity of 10,000,000 or less'),
   unitLabel: optionalText(20),
-  unitPrice: decimal(6),
+  unitPrice: decimal(4).refine(
+    (value) => Number(value) <= MAX_UNIT_PRICE,
+    'Enter a price of 1,000,000 or less, with up to 4 decimals.',
+  ),
   discountAmount: money.default('0'),
   taxRate: percent.default('0'),
 });
@@ -61,8 +85,8 @@ export const saveSalesDocProfileSchema = z.object({
   expectedVersion: version.optional(),
   displayName: text(200).min(1),
   address: optionalText(500),
-  phone: optionalText(60),
-  email: optionalText(200),
+  phone: optionalPhone,
+  email: optionalEmail,
   taxLabel: text(30).min(1).default('VAT'),
   taxNumber: optionalText(60),
   tin: optionalText(60),
@@ -93,8 +117,8 @@ export const saveSalesDocProfileSchema = z.object({
   quotationPrefix: prefix.default('QT'),
   invoicePrefix: prefix.default('INV'),
   receiptPrefix: prefix.default('RC'),
-  defaultValidDays: z.number().int().min(0).max(365).default(30),
-  defaultDueDays: z.number().int().min(0).max(365).default(30),
+  defaultValidDays: z.number().int().min(1, DAYS_MESSAGE).max(365, DAYS_MESSAGE).default(30),
+  defaultDueDays: z.number().int().min(1, DAYS_MESSAGE).max(365, DAYS_MESSAGE).default(30),
 });
 
 export const saveSalesDocumentDraftSchema = z.object({
@@ -110,7 +134,7 @@ export const saveSalesDocumentDraftSchema = z.object({
   recipientName: text(200).min(1),
   recipientAddress: optionalText(500),
   recipientTaxNumber: optionalText(60),
-  recipientEmail: optionalText(200),
+  recipientEmail: optionalEmail,
   issueDate: date,
   validUntil: date.nullable().optional(),
   dueDate: date.nullable().optional(),
@@ -165,7 +189,13 @@ export const recordSalesReceiptSchema = z.object({
   tenantId: uuid,
   legalEntityId: uuid,
   invoiceId: uuid,
-  amount: money.refine((value) => Number(value) > 0, 'The amount must be more than zero'),
+  amount: z
+    .string()
+    .max(30, AMOUNT_ZERO_MESSAGE)
+    .superRefine((value, ctx) => {
+      const message = receiptAmountError(value);
+      if (message) ctx.addIssue({ code: 'custom', message });
+    }),
   paymentMethod: z
     .string()
     .trim()

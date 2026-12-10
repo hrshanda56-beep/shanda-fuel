@@ -68,6 +68,7 @@ export function NoteDetail({
     isDraft &&
     note.signMode === 'STORED' &&
     capabilities.sign &&
+    !capabilities.manageAuthority &&
     (note.mySignerSlots?.length ?? 0) > 0;
 
   const today = todayInBusinessTime();

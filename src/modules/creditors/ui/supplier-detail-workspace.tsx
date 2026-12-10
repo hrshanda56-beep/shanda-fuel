@@ -1,4 +1,5 @@
 'use client';
+import { FALLBACK_TIME_ZONE } from '@/platform/time/station-time';
 import { useContextFetch } from '@/modules/context/client-context';
 
 import Decimal from 'decimal.js';
@@ -233,9 +234,8 @@ function getErrorMessage(result: unknown, fallback: string): string {
 function formatPostedAt(value: string, timeZone: string | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  if (!timeZone) return value;
   return date.toLocaleString('en-GB', {
-    timeZone,
+    timeZone: timeZone || FALLBACK_TIME_ZONE,
     dateStyle: 'medium',
     timeStyle: 'short',
   });

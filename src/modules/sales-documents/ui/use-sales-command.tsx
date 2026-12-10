@@ -18,6 +18,7 @@ export type CommandResult = Record<string, unknown>;
  */
 export function useSalesCommand(tenantId: string) {
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
+  const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState<(() => void) | null>(null);
@@ -27,6 +28,9 @@ export function useSalesCommand(tenantId: string) {
     onDone: (result: CommandResult) => void,
     confirmed = false,
   ): Promise<void> {
+    // A second click or Enter before the first answer comes back is ignored.
+    if (inFlight.current && !confirmed) return;
+    inFlight.current = true;
     const fingerprint = JSON.stringify(body);
     if (attempt.current?.fingerprint !== fingerprint) {
       attempt.current = { fingerprint, key: newKey() };
@@ -56,6 +60,7 @@ export function useSalesCommand(tenantId: string) {
         setError(friendlyError(message, 'This could not be saved.'));
       }
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }

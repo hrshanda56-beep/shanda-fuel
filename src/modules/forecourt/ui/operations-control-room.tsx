@@ -16,12 +16,21 @@ import { formatBusinessDate, formatStatusLabel } from '../../../design-system/fo
 import { Select } from '../../../design-system/forms';
 import { stationLocalToInstant } from '@/platform/domain/business-time';
 import { SHIFT_EARLY_START_MINUTES } from '../shift-schedule';
+import {
+  dayShiftStatus,
+  dayShiftStatusLine,
+  shiftHeading,
+  showsDayShiftStatus,
+  templateTimes,
+} from '../shift-names';
 import { eventLabel, isEarlierOpenDay } from './operations-labels';
 import { dailyOperationsLinkFix, dailyOperationsProblem } from './daily-operations-state';
 import { NextStepCard } from './next-step-card';
 import { canRunShift } from './next-step';
 import { ReconciliationBoard } from './reconciliation-board';
+import { reconciliationDayChoices } from './reconciliation-days';
 import { InfoTip } from '@/design-system/info-tip';
+import { useClerkAvailable } from '@/platform/auth/auth-mode';
 
 type Context = Readonly<{ tenantId: string; stationId: string; businessDayId?: string }>;
 type ActionAvailability = {
@@ -63,6 +72,8 @@ type Overview = {
     closedAt: string | null;
     updatedAt: string | null;
   }>;
+  /** Days of any age with a reconciliation waiting for review. */
+  waitingDays?: Array<{ id: string; date: string; waiting: number }>;
   selectedBusinessDay?: {
     id: string;
     date: string;
@@ -90,6 +101,8 @@ type Overview = {
     completedAt: string | null;
     notOperatedReason: string | null;
     shiftTemplateId?: string | null;
+    /** The shift's own name (for example Night shift), when it was opened from one. */
+    shiftTemplateName?: string | null;
     attendantCount: number;
   }>;
   reconciliations: Array<{
@@ -136,6 +149,19 @@ function useLockVerification() {
       throw new Error('Identity verification was not completed. No change was posted.');
     }
   };
+}
+
+async function verifyLocalLockIdentity(tenantId: string) {
+  const response = await fetch('/api/auth/step-up', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tenantId, action: 'LOCK_BUSINESS_DAY' }),
+  });
+  const body = (await response.json()) as { message?: string; status?: string };
+  if (!response.ok) throw new Error(body.message ?? 'Step-up verification failed.');
+  if (body.status !== 'active') {
+    throw new Error('Identity verification was not completed. No change was posted.');
+  }
 }
 
 function tone(state: string): 'locked' | 'warning' | 'pending' | 'informational' {
@@ -221,14 +247,20 @@ function OpenFirstShift({
         aria-label="Shift to open"
         value={templateId}
         onChange={(event) => setChosen(event.target.value)}
-        options={templates.map((template) => ({
-          value: template.id,
-          label: `${template.name} (${templateLength(template.durationMinutes)})`,
-        }))}
+        options={templates.map((template) => {
+          const times = templateTimes(template.startTime, template.durationMinutes);
+          return {
+            value: template.id,
+            label: `${template.name}${times ? ` · ${times}` : ''} (${templateLength(template.durationMinutes)})`,
+          };
+        })}
       />
       <Button disabled={busy || !templateId} onClick={() => onOpen(templateId)}>
         Open shift
       </Button>
+      <small className="panel-detail">
+        A shift can be opened up to {SHIFT_EARLY_START_MINUTES} minutes before it starts.
+      </small>
     </div>
   );
 }
@@ -243,21 +275,25 @@ function formatTimestamp(value: string | null, timeZone: string) {
     : '—';
 }
 
-export function OperationsControlRoom({
-  context,
-  focus = 'operations',
-  initialData,
-}: {
+type OperationsControlRoomProps = {
   context: Context;
   initialData?: Overview;
   /** `reconciliations` leads with the station's reconciliations, exceptions first. */
   focus?: 'operations' | 'reconciliations';
+};
+
+function OperationsControlRoomContent({
+  context,
+  focus = 'operations',
+  initialData,
+  verifyLockIdentity,
+}: OperationsControlRoomProps & {
+  verifyLockIdentity: (tenantId: string) => Promise<void>;
 }) {
   const confirm = useConfirm();
   const [overview, setOverview] = useState<Overview | null>(initialData ?? null);
   const [loading, setLoading] = useState(!initialData);
   const [busy, setBusy] = useState(false);
-  const verifyLockIdentity = useLockVerification();
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -522,7 +558,11 @@ export function OperationsControlRoom({
         : undefined,
     ).then((opened) => {
       // Next: the opening meter readings for each nozzle and who is on duty.
-      if (opened) window.location.assign(dayHref(openDay.id, shiftId));
+      if (opened) {
+        // Stay busy until the browser has moved on, so a second press cannot open the shift again.
+        setBusy(true);
+        window.location.assign(dayHref(openDay.id, shiftId));
+      }
     });
   }
 
@@ -536,6 +576,11 @@ export function OperationsControlRoom({
     (template) => !usedTemplates.has(template.id),
   );
   const selectedShift = overview.shifts[0];
+  /** Every shift the station runs and where each stands today, so Day and Night are both visible. */
+  const shiftStatusItems = dayShiftStatus(
+    (overview.shiftTemplates ?? []).map((template) => ({ id: template.id, name: template.name })),
+    day ? overview.shifts : [],
+  );
   const openDayId = day?.id ?? crypto.randomUUID();
   const openBusinessDay = overview.actions.OpenBusinessDay;
   const lockBusinessDay = overview.actions.LockBusinessDay;
@@ -559,7 +604,10 @@ export function OperationsControlRoom({
   const shiftLabel = (shiftId: string | null) => {
     const shift = shiftId ? overview.shifts.find((item) => item.id === shiftId) : undefined;
     return shift
-      ? timeRange(shift.plannedStartAt, shift.plannedEndAt, overview.station.timezone)
+      ? shiftHeading(
+          shift.shiftTemplateName,
+          timeRange(shift.plannedStartAt, shift.plannedEndAt, overview.station.timezone),
+        )
       : 'Shift';
   };
 
@@ -616,8 +664,8 @@ export function OperationsControlRoom({
                   </p>
                   {day && day.state === 'OPEN' && day.date < overview.currentBusinessDate ? (
                     <p className="panel-detail" role="status">
-                      ⚠ This day started on {formatBusinessDate(day.date)} and is still open. Close
-                      it below.
+                      ⚠ {formatBusinessDate(day.date)} is not finished yet. Close each shift when
+                      its figures are done.
                     </p>
                   ) : null}
                   {!oneNextStep &&
@@ -697,15 +745,51 @@ export function OperationsControlRoom({
           <NextStepCard
             tenantId={context.tenantId}
             stationId={context.stationId}
+            businessDayId={context.businessDayId}
             onChanged={() => void load()}
           />
           {wizardOnly ? (
             <>
               {day && day.state === 'OPEN' && day.date < overview.currentBusinessDate ? (
                 <p className="panel-detail" role="status">
-                  ⚠ This day started on {formatBusinessDate(day.date)} and is still open. Close it
-                  below.
+                  ⚠ {formatBusinessDate(day.date)} is not finished yet. Close each shift when its
+                  figures are done.
                 </p>
+              ) : null}
+              {day &&
+              day.state === 'CLOSED' &&
+              lockBusinessDay.permissionGranted &&
+              !overview.lockBlockedReason &&
+              overview.reconciliations.length > 0 &&
+              overview.reconciliations.every((item) =>
+                ['POSTED', 'LOCKED'].includes(item.state),
+              ) ? (
+                <div className="ops-wizard-lock">
+                  <p className="panel-detail">
+                    Every report for this day is approved and locked. Lock the day to finish it.
+                    Locking is permanent.
+                  </p>
+                  <Button
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() =>
+                      void runCommand(
+                        'LockBusinessDay',
+                        {
+                          tenantId: context.tenantId,
+                          stationId: context.stationId,
+                          businessDayId: day.id,
+                          expectedVersion: day.version,
+                        },
+                        day.id,
+                        'Lock this business day? This is irreversible and prevents ordinary changes.',
+                        'Business day locked.',
+                      )
+                    }
+                  >
+                    Lock business day
+                  </Button>
+                </div>
               ) : null}
               <div className="ops-wizard-links">
                 <Link
@@ -755,6 +839,25 @@ export function OperationsControlRoom({
       {focus === 'reconciliations' ? (
         overview.visibility.reconciliations ? (
           <>
+            <div className="field">
+              <label htmlFor="reconciliation-day">Day</label>
+              <Select
+                id="reconciliation-day"
+                value={day?.id ?? ''}
+                placeholder={day ? undefined : 'Choose a day'}
+                onChange={(event) => {
+                  // The page reads the chosen day from the address, so the pick can be shared and reloaded.
+                  const next = new URL(window.location.href);
+                  next.searchParams.set('businessDayId', event.target.value);
+                  window.location.assign(next.toString());
+                }}
+                options={reconciliationDayChoices({
+                  businessDays: overview.businessDays,
+                  waitingDays: overview.waitingDays ?? [],
+                  selected: day,
+                })}
+              />
+            </div>
             <ReconciliationBoard
               tenantId={context.tenantId}
               stationId={context.stationId}
@@ -808,6 +911,11 @@ export function OperationsControlRoom({
                     <h2 id="shifts-title">Shifts</h2>
                   </div>
                 </div>
+                {showsDayShiftStatus(shiftStatusItems) ? (
+                  <p className="panel-detail" role="status" aria-label="Shifts on this day">
+                    {dayShiftStatusLine(shiftStatusItems)}
+                  </p>
+                ) : null}
                 {!day || overview.shifts.length === 0 ? (
                   <>
                     <EmptyState
@@ -864,10 +972,13 @@ export function OperationsControlRoom({
                         >
                           <div>
                             <strong>
-                              {timeRange(
-                                shift.plannedStartAt,
-                                shift.plannedEndAt,
-                                overview.station.timezone,
+                              {shiftHeading(
+                                shift.shiftTemplateName,
+                                timeRange(
+                                  shift.plannedStartAt,
+                                  shift.plannedEndAt,
+                                  overview.station.timezone,
+                                ),
                               )}
                             </strong>
                             <small>
@@ -1026,5 +1137,19 @@ export function OperationsControlRoom({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function ClerkOperationsControlRoom(props: OperationsControlRoomProps) {
+  const verifyLockIdentity = useLockVerification();
+  return <OperationsControlRoomContent {...props} verifyLockIdentity={verifyLockIdentity} />;
+}
+
+export function OperationsControlRoom(props: OperationsControlRoomProps) {
+  const clerkAvailable = useClerkAvailable();
+  return clerkAvailable ? (
+    <ClerkOperationsControlRoom {...props} />
+  ) : (
+    <OperationsControlRoomContent {...props} verifyLockIdentity={verifyLocalLockIdentity} />
   );
 }

@@ -40,6 +40,8 @@ type DailyOperationsContext = {
     plannedStartAt: string;
     plannedEndAt: string;
     version: number;
+    /** The shift's own name (for example Night shift), when it was opened from one. */
+    name: string | null;
   };
   attendants: Array<{ id: string; name: string }>;
   /** Attendants whose usual station is another one; they can still be added to a shift here. */
@@ -120,13 +122,17 @@ async function loadDailyOperationsContext(
     planned_start_at: Date | string;
     planned_end_at: Date | string;
     version: number | string;
+    name: string | null;
   }>(sql`
-    select id, state, business_date, planned_start_at, planned_end_at, version
-    from app.shifts
-    where tenant_id = ${context.tenantId}
-      and station_id = ${input.stationId}
-      and business_day_id = ${input.businessDayId}
-      and id = ${input.shiftId}
+    select s.id, s.state, s.business_date, s.planned_start_at, s.planned_end_at, s.version,
+           t.name
+    from app.shifts s
+    left join app.shift_templates t
+      on t.tenant_id = s.tenant_id and t.station_id = s.station_id and t.id = s.shift_template_id
+    where s.tenant_id = ${context.tenantId}
+      and s.station_id = ${input.stationId}
+      and s.business_day_id = ${input.businessDayId}
+      and s.id = ${input.shiftId}
   `);
   const shift = shiftRows[0];
   if (!shift) throw new AppError('NOT_FOUND', 'The requested shift was not found');
@@ -168,9 +174,13 @@ async function loadDailyOperationsContext(
         from app.selling_prices sp
         where sp.tenant_id = n.tenant_id and sp.station_id = n.station_id
           and sp.product_id = n.product_id and sp.state = ${operationalSellingPriceState}
-          and sp.effective_from <= ${shiftStart}::timestamptz
+          and (
+            sp.effective_from <= ${shiftStart}::timestamptz
+            -- A price that starts later on the same station day still covers this shift.
+            or (sp.effective_from at time zone ${station.timezone})::date = ${shift.business_date}::date
+          )
           and (sp.effective_to is null or sp.effective_to > ${shiftEnd}::timestamptz)
-        order by sp.effective_from desc, sp.id desc
+        order by (sp.effective_from <= ${shiftStart}::timestamptz) desc, sp.effective_from desc, sp.id desc
         limit 1
       ) price on true
       left join lateral (
@@ -223,6 +233,7 @@ async function loadDailyOperationsContext(
       plannedStartAt: shiftStart,
       plannedEndAt: shiftEnd,
       version: Number(shift.version),
+      name: shift.name,
     },
     attendants,
     otherAttendants,

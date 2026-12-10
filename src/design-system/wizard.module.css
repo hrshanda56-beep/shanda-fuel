@@ -33,7 +33,9 @@
   font-size: 0.8125rem;
 }
 
+/* The question reads as a sentence ("What is your company called?"), not as a title. */
 .question {
+  text-transform: none;
   margin: 0;
   font-size: 1.75rem;
   line-height: 1.2;

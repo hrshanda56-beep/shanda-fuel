@@ -212,6 +212,10 @@ export type ConfigurationSetupOverview = Readonly<{
   /** Active supervisors assigned to this station; the responsible one is chosen from them. */
   supervisors: readonly SetupSupervisor[] | null;
   responsibleSupervisorMembershipId: string | null;
+  /** Today's date at the station (YYYY-MM-DD), from the station's own time zone. */
+  stationToday?: string | null;
+  /** The station's IANA time zone, used to say which station day a price starts on. */
+  stationTimezone?: string | null;
   blockers: readonly SetupBlocker[];
 }>;
 

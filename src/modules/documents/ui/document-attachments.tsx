@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { useToast } from '@/design-system/feedback-provider';
 import { Select } from '@/design-system/forms';
@@ -37,6 +37,7 @@ export function DocumentAttachments({
   subjectId,
   defaultKind = 'OTHER',
   title = 'Documents',
+  guided = false,
 }: Readonly<{
   tenantId: string;
   stationId: string;
@@ -44,6 +45,8 @@ export function DocumentAttachments({
   subjectId: string;
   defaultKind?: DocumentKind;
   title?: string;
+  /** A calmer layout: one "Add a photo or paper" button, then name it and add it. */
+  guided?: boolean;
 }>) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [canUpload, setCanUpload] = useState(false);
@@ -52,6 +55,8 @@ export function DocumentAttachments({
   const toast = useToast();
   const [kind, setKind] = useState<DocumentKind>(defaultKind);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<File | null>(null);
+  const pickerRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -84,10 +89,7 @@ export function DocumentAttachments({
     void Promise.resolve().then(load);
   }, [load]);
 
-  async function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const file = (form.elements.namedItem('file') as HTMLInputElement | null)?.files?.[0];
+  async function send(file: File | undefined, afterwards: () => void) {
     if (!file) return setFileError('Choose a file first.');
     if (file.size > MAX_DOCUMENT_BYTES) return setFileError('That file is over 10 MB.');
     setFileError(null);
@@ -110,7 +112,7 @@ export function DocumentAttachments({
       if (!response.ok) {
         throw new Error(result.message ?? 'The file could not be added. Nothing was saved.');
       }
-      form.reset();
+      afterwards();
       toast.success('File added.');
       await load();
     } catch (cause) {
@@ -118,6 +120,13 @@ export function DocumentAttachments({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = (form.elements.namedItem('file') as HTMLInputElement | null)?.files?.[0];
+    await send(file, () => form.reset());
   }
 
   async function open(documentId: string) {
@@ -138,7 +147,7 @@ export function DocumentAttachments({
   }
 
   return (
-    <section aria-label={title} className="doc-attach">
+    <section aria-label={title} className={guided ? 'doc-attach doc-attach--guided' : 'doc-attach'}>
       <div className="doc-attach-head">
         <h4>{title}</h4>
         {items && items.length === 0 ? (
@@ -162,7 +171,72 @@ export function DocumentAttachments({
           ))}
         </ul>
       ) : null}
-      {canUpload ? (
+      {canUpload && guided ? (
+        <div className="doc-attach-guided">
+          <input
+            ref={pickerRef}
+            id={`doc-file-${subjectId}`}
+            type="file"
+            accept={ACCEPT}
+            hidden
+            onChange={(event) => {
+              setFileError(null);
+              setPicked(event.target.files?.[0] ?? null);
+            }}
+          />
+          {picked ? (
+            <div className="doc-attach-picked">
+              <p className="doc-attach-picked-name">{picked.name}</p>
+              <Field id={`doc-kind-${subjectId}`} label="What is it?">
+                <Select
+                  id={`doc-kind-${subjectId}`}
+                  value={kind}
+                  onChange={(event) => setKind(event.target.value as DocumentKind)}
+                  options={DOCUMENT_KINDS.map((entry) => ({
+                    value: entry.value,
+                    label: entry.label,
+                  }))}
+                />
+              </Field>
+              <div className="doc-attach-picked-actions">
+                <Button
+                  variant="primary"
+                  loading={busy}
+                  onClick={() =>
+                    void send(picked, () => {
+                      setPicked(null);
+                      if (pickerRef.current) pickerRef.current.value = '';
+                    })
+                  }
+                >
+                  Add this file
+                </Button>
+                <Button
+                  variant="quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    setPicked(null);
+                    setFileError(null);
+                    if (pickerRef.current) pickerRef.current.value = '';
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => pickerRef.current?.click()}>
+              Add a photo or paper
+            </Button>
+          )}
+          {fileError ? (
+            <p className="field-error" role="alert">
+              {fileError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {canUpload && !guided ? (
         <form onSubmit={upload} className="doc-attach-form">
           <Field id={`doc-kind-${subjectId}`} label="What is it?">
             <Select

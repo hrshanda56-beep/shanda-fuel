@@ -129,6 +129,25 @@ describe('buildStationOverview', () => {
     expect(view.fuels[0]!.priceNote).toBe('Waiting for approval');
   });
 
+  it('keeps a waiting price in view even when another price is in use', () => {
+    const price = (id: string, unitPrice: string, state: string) => ({
+      id,
+      productId: 'p1',
+      unitPrice,
+      currency: 'USD',
+      state,
+      effectiveFrom: '2026-01-01',
+      version: 1,
+    });
+    const view = buildStationOverview(
+      data({
+        prices: [price('a', '1.65', 'ACTIVE'), price('b', '1.50', 'PENDING_STATION_ACTIVATION')],
+      }),
+    );
+    expect(view.fuels[0]!.price).toBe('1.65');
+    expect(view.fuels[0]!.waitingNotes).toEqual(['$1.50/L is approved, not in use yet']);
+  });
+
   it('shows nothing for sections the person may not read', () => {
     const view = buildStationOverview(
       data({ products: null, tanks: null, pumps: null, nozzles: null, shiftTemplates: null }),

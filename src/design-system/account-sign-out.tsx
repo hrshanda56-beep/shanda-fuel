@@ -6,7 +6,17 @@ import { useState } from 'react';
 
 export type AccountAuthProvider = 'CLERK';
 
-export function AccountSignOutItem(_props: { provider?: AccountAuthProvider }) {
+export function AccountSignOutItem({
+  provider = 'CLERK',
+  localAuth = false,
+}: {
+  provider?: AccountAuthProvider;
+  localAuth?: boolean;
+}) {
+  return localAuth ? <LocalSignOutItem /> : <ClerkSignOutItem provider={provider} />;
+}
+
+function ClerkSignOutItem(_props: { provider: AccountAuthProvider }) {
   const { signOut } = useClerk();
   const router = useRouter();
   return (
@@ -20,12 +30,31 @@ export function AccountSignOutItem(_props: { provider?: AccountAuthProvider }) {
           redirect: 'manual',
         }).catch(() => null);
         if (dev && dev.status !== 404) {
-          window.location.assign('/dev-login');
+          router.replace('/dev-login');
+          router.refresh();
           return;
         }
         // Go to the sign-in page as soon as the session ends, rather than via the home page.
         await signOut({ redirectUrl: '/login' });
         router.replace('/login');
+        router.refresh();
+      }}
+    />
+  );
+}
+
+function LocalSignOutItem() {
+  const router = useRouter();
+  return (
+    <SignOutItem
+      run={async () => {
+        const dev = await fetch('/api/dev-login', {
+          method: 'POST',
+          body: new URLSearchParams({ user: '__signout' }),
+          redirect: 'manual',
+        });
+        if (dev.status === 404) throw new Error('Local sign-out is unavailable');
+        router.replace('/dev-login');
         router.refresh();
       }}
     />

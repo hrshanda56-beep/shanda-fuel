@@ -21,6 +21,8 @@ import '@/design-system/styles/plan-cards.css';
 import { FeedbackProvider } from '@/design-system/feedback-provider';
 import { shellInitScript } from '@/design-system/shell-preferences';
 import { themeInitScript } from '@/design-system/theme';
+import { ClerkAvailabilityProvider } from '@/platform/auth/auth-mode';
+import { isLocalDevBypassEnabled } from '@/platform/auth/dev-bypass';
 
 export const metadata: Metadata = {
   title: {
@@ -42,14 +44,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   // The isolated owner-demo build has no Clerk session or product data path.
   // Every normal environment retains the Clerk provider.
-  const content =
-    process.env.APP_ENV === 'demo' ? (
-      children
-    ) : (
-      <ClerkProvider publishableKey={publishableKey} proxyUrl="/api/clerk">
-        {children}
-      </ClerkProvider>
-    );
+  const clerkUnavailable = process.env.APP_ENV === 'demo' || isLocalDevBypassEnabled();
+  const content = clerkUnavailable ? (
+    children
+  ) : (
+    <ClerkProvider publishableKey={publishableKey} proxyUrl="/api/clerk">
+      {children}
+    </ClerkProvider>
+  );
   return (
     // The init scripts may set data-theme / data-sidebar before hydration.
     // data-scroll-behavior: in-page anchors scroll smoothly; route changes jump.
@@ -58,7 +60,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: themeInitScript + shellInitScript }} />
       </head>
       <body>
-        <FeedbackProvider>{content}</FeedbackProvider>
+        <FeedbackProvider>
+          <ClerkAvailabilityProvider clerkAvailable={!clerkUnavailable}>
+            {content}
+          </ClerkAvailabilityProvider>
+        </FeedbackProvider>
       </body>
     </html>
   );

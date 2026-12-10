@@ -5,9 +5,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useConfirm } from '../../../design-system/feedback-provider';
 import { Button } from '../../../design-system/primitives';
+import { DayShiftItem } from './day-shift-item';
+import { dailyDayHref, dailyStepHref, overviewApiHref } from './daily-href';
 import { dailyOperationsProblem } from './daily-operations-state';
 import {
   canRunShift,
+  dayShiftRows,
   nextStep,
   TRAIL,
   trailActions,
@@ -31,6 +34,8 @@ const SHOWN_STEPS = TRAIL.slice(0, 3);
 type Props = Readonly<{
   tenantId: string;
   stationId: string;
+  /** The day being worked on. Without it the card describes today's (default) day. */
+  businessDayId?: string;
   /** Called after a command succeeds, so the page around the card can refresh too. */
   onChanged?: () => void;
   /** Sits inside another card (the dashboard's Daily operations) instead of being a card of its own. */
@@ -41,7 +46,13 @@ type Props = Readonly<{
  * "Quick actions": one clear thing to do, with a button that does it. It reads the
  * same overview as the Daily Operations page and sends the same named commands.
  */
-export function NextStepCard({ tenantId, stationId, onChanged, embedded = false }: Props) {
+export function NextStepCard({
+  tenantId,
+  stationId,
+  businessDayId,
+  onChanged,
+  embedded = false,
+}: Props) {
   const confirm = useConfirm();
   const router = useRouter();
   const [overview, setOverview] = useState<StepOverview | null>(null);
@@ -57,8 +68,7 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
 
   const load = useCallback(async () => {
     try {
-      const params = new URLSearchParams({ tenantId, stationId });
-      const response = await fetch(`/api/forecourt/operations/overview?${params}`, {
+      const response = await fetch(overviewApiHref({ tenantId, stationId, businessDayId }), {
         cache: 'no-store',
       });
       if (!response.ok) {
@@ -71,7 +81,7 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
     } catch {
       setHidden(true);
     }
-  }, [tenantId, stationId]);
+  }, [tenantId, stationId, businessDayId]);
 
   useEffect(() => {
     const timer = setTimeout(() => void load(), 0);
@@ -83,11 +93,13 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
   const step = nextStep(overview, { tenantId, stationId }, () => crypto.randomUUID());
   const { action } = step;
   const trail = trailActions(overview, { tenantId, stationId }, () => crypto.randomUUID());
+  const shiftRows = dayShiftRows(overview, { tenantId, stationId }, () => crypto.randomUUID());
   // When closing the shift is refused, the usual fix is on the figures: point the way there.
   const closing =
     action?.kind === 'command' &&
     (action.commandType === 'CompleteShift' || action.commandType === 'CloseMeters');
-  const figuresLink = trail[1]?.kind === 'link' ? trail[1] : null;
+  const figuresLink =
+    trail[1]?.kind === 'link' ? { ...trail[1], href: dailyStepHref(trail[1].href, 1) } : null;
 
   async function run(action: StepAction | null, givenReason?: string) {
     if (!action || action.kind !== 'command') return;
@@ -170,6 +182,9 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
     setError(undefined);
     setNotice(undefined);
     setFixLink(null);
+    // Once the shift has started the page moves on; the button stays busy until it does, so a second
+    // press cannot start the same shift again.
+    let leaving = false;
     try {
       // Opening the day comes first; if the shift then fails, the day stays open and the
       // refreshed card offers the shift on its own.
@@ -178,13 +193,15 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
       if (after) await post(after.commandType, after.values, after.subjectId, extra);
       if (commandType === 'StartShift') {
         // A shift that has just started needs its opening readings, which the page asks for first.
-        const params = new URLSearchParams({
-          tenantId,
-          stationId,
-          businessDayId: String(values.businessDayId),
-          shiftId: String(values.shiftId),
-        });
-        router.push(`/operations/daily?${params.toString()}`);
+        leaving = true;
+        router.push(
+          dailyDayHref({
+            tenantId,
+            stationId,
+            businessDayId: String(values.businessDayId),
+            shiftId: String(values.shiftId),
+          }),
+        );
         return;
       }
       setNotice(after ? DONE_MESSAGE[after.commandType] : DONE_MESSAGE[commandType]);
@@ -194,7 +211,7 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
       setError(caught instanceof Error ? caught.message : 'That did not go through.');
       await load();
     } finally {
-      setBusy(false);
+      if (!leaving) setBusy(false);
     }
   }
 
@@ -204,12 +221,10 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
       aria-labelledby="next-step-title"
       data-done={step.stage === null || undefined}
     >
-      {embedded && step.stage !== null ? (
-        <p className="next-step-count">
-          Step {Math.min(step.stage, SHOWN_STEPS.length - 1) + 1} of {SHOWN_STEPS.length}
-        </p>
-      ) : null}
-      <h2 id="next-step-title">{step.title}</h2>
+      {/* Inside the dashboard card the button says what to do, so the title is only for screen readers. */}
+      <h2 id="next-step-title" className={embedded && action ? 'visually-hidden' : undefined}>
+        {step.title}
+      </h2>
       {notice ? (
         <p className="next-step-detail" role="status">
           ✓ {notice}
@@ -217,19 +232,17 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
       ) : null}
       {step.detail && !embedded ? <p className="next-step-detail">{step.detail}</p> : null}
       {error ? (
-        <p className="field-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {error && fixLink ? (
-        <a className="button button-secondary next-step-action" href={fixLink.href}>
-          {fixLink.label}
-        </a>
-      ) : null}
-      {error && closing && figuresLink ? (
-        <a className="button button-secondary next-step-action" href={figuresLink.href}>
-          Go to the shift figures
-        </a>
+        <div className="next-step-problem" role="alert">
+          <p className="next-step-problem-text">{error}</p>
+          {fixLink || (closing && figuresLink) ? (
+            <a
+              className="button button-primary next-step-problem-fix"
+              href={fixLink ? fixLink.href : figuresLink!.href}
+            >
+              {fixLink ? fixLink.label : 'Fix the figures'}
+            </a>
+          ) : null}
+        </div>
       ) : null}
       {action?.kind === 'link' ? (
         <a className="button button-primary next-step-action" href={action.href}>
@@ -256,7 +269,7 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
         </div>
       ) : action?.kind === 'command' && !(error && fixLink) ? (
         <Button
-          variant="primary"
+          variant={error && closing ? 'secondary' : 'primary'}
           className="next-step-action"
           onClick={() => void run(action)}
           loading={busy}
@@ -298,6 +311,32 @@ export function NextStepCard({ tenantId, stationId, onChanged, embedded = false 
           );
         })}
       </ol>
+      {shiftRows.length >= 2 ? (
+        <div className="next-step-shifts">
+          <h3>Shifts on this day</h3>
+          <ul className="operations-list" aria-label="Shifts on this day">
+            {shiftRows.map((row) => (
+              <DayShiftItem
+                key={row.key}
+                row={row}
+                note={row.note}
+                action={
+                  row.action ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy || row.blocked}
+                      onClick={() => void run(row.action)}
+                    >
+                      {row.startLabel}
+                    </Button>
+                  ) : null
+                }
+              />
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -17,6 +17,7 @@ import {
   type StatementSection,
 } from './reconciliation-statement';
 import { InfoTip } from '@/design-system/info-tip';
+import { NoChartData } from '@/design-system/column-chart';
 import { FilterPills } from '@/design-system/tabs';
 
 export type QueueItem = Readonly<{
@@ -129,7 +130,9 @@ function SalesBars({
   rows: ReadonlyArray<{ id: string; label: string; expected: string; accounted: string }>;
 }) {
   const values = rows.flatMap((row) => [Number(row.expected), Number(row.accounted)]);
-  const { top, ticks } = axisScale(Math.max(...values.filter(Number.isFinite), 0));
+  const highest = Math.max(...values.filter(Number.isFinite), 0);
+  if (!(highest > 0)) return <NoChartData label="Sales by shift" />;
+  const { top, ticks } = axisScale(highest);
   const height = (value: string) => `${Math.max((Math.max(Number(value), 0) / top) * 100, 1)}%`;
   return (
     <figure

@@ -846,7 +846,8 @@ async function readInventory(
       p.code as product_code, p.name as product_name, p.unit as unit,
       pl.capacity, pl.reorder_level, pl.acceptable_variance, pl.variance_red,
       coalesce(m.expected, '0') as expected, pl.physical, pl.dip_date,
-      case when pl.physical is null then null else (pl.physical::numeric - coalesce(m.expected, '0')::numeric)::text end as variance,
+      -- No stock movement at all means nothing was expected, so there is no variance to report.
+      case when pl.physical is null or m.pool_id is null then null else (pl.physical::numeric - m.expected::numeric)::text end as variance,
       coalesce(del.delivery_litres, '0') as delivery_litres,
       coalesce(del.delivery_value, '0') as delivery_value,
       coalesce(m.movement_ids, ARRAY[]::uuid[]) as movement_ids,
@@ -1554,9 +1555,12 @@ async function readMissingReportDays(
     shifts: string[] | null;
   }>(sql`
     select s.id as station_id,
+      -- The station starts owing reports on its first day that was opened on the day itself. A day
+      -- entered afterwards (catch-up, or a test) is not a day a report was due, so it never sets the
+      -- start; without this one early late-entered day made every day since count as missing.
       coalesce(
         (select min(business_date)::date from app.station_business_days bd
-         where bd.tenant_id = s.tenant_id and bd.station_id = s.id),
+         where bd.tenant_id = s.tenant_id and bd.station_id = s.id and not bd.entered_late),
         (s.created_at at time zone s.timezone)::date
       )::text as go_live,
       (clock_timestamp() at time zone s.timezone)::date::text as today,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '../../../../design-system/primitives';
 import { Select } from '../../../../design-system/forms';
@@ -15,6 +15,12 @@ import type { FilterOptions } from '../read-options';
 import { applyReportFilters, parseReportFilters, type ReportFilters } from '../../filters';
 import { ReportFiltersMenu } from '../../ui/report-filters-menu';
 import { ReportActionStatus } from '../../ui/report-action-status';
+import {
+  addressChoosesRange,
+  recallRange,
+  rememberRange,
+  worthApplying,
+} from '../../remembered-range';
 import { stepUpIsNeeded } from '../../ui/step-up-needed';
 import { useAvailableStations } from '../../ui/use-available-stations';
 import type { ActionStatus } from '../../ui/use-report-actions';
@@ -61,7 +67,36 @@ export function TableReportFilteredToolbar({
   const [busy, setBusy] = useState<Format | null>(null);
   const [stepUpFor, setStepUpFor] = useState<Format | null>(null);
 
+  // A report that opens without dates takes the ones used last in this browser session, so a day
+  // in January is not hidden behind "this month". Dates in the address always win.
+  useEffect(() => {
+    if (addressChoosesRange(searchParams)) {
+      rememberRange(window.sessionStorage, tenantId, {
+        period: filters.period,
+        from: filters.customFrom,
+        to: filters.customTo,
+      });
+      return;
+    }
+    const remembered = recallRange(window.sessionStorage, tenantId);
+    if (!worthApplying(remembered)) return;
+    const params = applyReportFilters(new URLSearchParams(searchParams.toString()), {
+      ...filters,
+      period: remembered.period,
+      customFrom: remembered.from,
+      customTo: remembered.to,
+    });
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    // Runs once per opening of a report; later changes are saved by changeFilters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function changeFilters(next: ReportFilters) {
+    rememberRange(window.sessionStorage, tenantId, {
+      period: next.period,
+      from: next.customFrom,
+      to: next.customTo,
+    });
     const params = applyReportFilters(new URLSearchParams(searchParams.toString()), next);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   }

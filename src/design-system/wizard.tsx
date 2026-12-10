@@ -60,7 +60,12 @@ export function useWizard<S extends string>({
     focusRef.current = null;
     const element = document.getElementById(focusId);
     element?.focus();
-    element?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // The first message is brought into view as well: a box can be visually hidden (the big
+    // choice buttons) while its message sits below it, off screen.
+    const message = (element?.closest('main') ?? document).querySelector<HTMLElement>(
+      '.field-error',
+    );
+    (message ?? element)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [focusTick, step]);
 
   /** Goes to a screen and remembers the one being left, so Back returns to it. */
@@ -211,7 +216,8 @@ export function WizardStep({
   calm = true,
   children,
 }: {
-  wizard: Pick<Wizard, 'position' | 'total' | 'captureHeading'>;
+  wizard: Pick<Wizard, 'position' | 'total' | 'captureHeading'> &
+    Partial<Pick<Wizard, 'errors' | 'setErrors' | 'problem' | 'setProblem'>>;
   title: string;
   hint?: string;
   /** Something small on the same row as the question, such as an InfoTip "?". */
@@ -240,7 +246,19 @@ export function WizardStep({
     <div
       ref={page}
       className={styles.page}
-      onChange={(event) => autoContinue(event.target as HTMLElement, page.current, lastKey.current)}
+      onChange={(event) => {
+        const changed = event.target as HTMLElement;
+        // A mistake shown on a box goes away as soon as that box is edited; Continue checks again.
+        const { errors, setErrors, problem, setProblem } = wizard;
+        if (setErrors && changed.id && errors?.[changed.id]) {
+          setErrors((current) => {
+            const { [changed.id]: _gone, ...rest } = current;
+            return rest;
+          });
+        }
+        if (setProblem && problem) setProblem(null);
+        autoContinue(changed, page.current, lastKey.current);
+      }}
       onKeyDown={(event) => {
         if (event.key !== 'Tab' && event.key !== 'Enter' && event.key !== 'Shift') {
           lastKey.current = Date.now();

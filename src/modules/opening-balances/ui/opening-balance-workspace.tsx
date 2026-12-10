@@ -4,7 +4,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Card, EmptyState, StatusBadge } from '@/design-system/primitives';
 import { useContextFetch } from '@/modules/context/client-context';
 import { StepUpDialog } from '@/modules/setup/ui/step-up-dialog';
-import type { OpeningBalanceState } from '../domain';
+import { openingDayProblem, type OpeningBalanceState } from '../domain';
+import { RECORDING_FLOOR_DATE } from '@/platform/domain/recording-floor';
 
 type Batch = Readonly<{
   batchId: string;
@@ -57,9 +58,12 @@ function stateTone(state: Batch['state']): 'informational' | 'positive' | 'warni
 export function OpeningBalanceWorkspace({
   tenantId,
   initialBatches,
+  today,
 }: {
   tenantId: string;
   initialBatches: readonly Batch[];
+  /** Today at the company's stations: the last day an opening figure can be dated. */
+  today?: string;
 }) {
   const contextFetch = useContextFetch();
   const [file, setFile] = useState<File | null>(null);
@@ -112,6 +116,11 @@ export function OpeningBalanceWorkspace({
   async function createBatch() {
     if (!file || !asOfDate || !preview?.valid) {
       setMessage('Preview a valid CSV and choose the opening date before importing.');
+      return;
+    }
+    const dayProblem = openingDayProblem(asOfDate, today ?? '9999-12-31');
+    if (dayProblem) {
+      setMessage(dayProblem);
       return;
     }
     setBusy('create');
@@ -222,6 +231,8 @@ export function OpeningBalanceWorkspace({
             Opening date
             <input
               type="date"
+              min={RECORDING_FLOOR_DATE}
+              max={today}
               value={asOfDate}
               onChange={(event) => setAsOfDate(event.target.value)}
             />

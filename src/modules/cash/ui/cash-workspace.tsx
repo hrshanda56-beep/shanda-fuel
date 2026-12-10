@@ -1,4 +1,5 @@
 'use client';
+import { FALLBACK_TIME_ZONE } from '@/platform/time/station-time';
 import { useContextFetch } from '@/modules/context/client-context';
 
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -247,12 +248,11 @@ function requestFailure(response: Response, result: unknown, fallback: string): 
 // The server supplies the station timezone; never use the viewer's browser timezone.
 function formatWhen(value: string | null | undefined, timeZone?: string): string {
   if (!value) return '—';
-  if (!timeZone) return value;
   try {
     return new Intl.DateTimeFormat('en-GB', {
       dateStyle: 'medium',
       timeStyle: 'short',
-      timeZone,
+      timeZone: timeZone || FALLBACK_TIME_ZONE,
     }).format(new Date(value));
   } catch {
     return value;
@@ -944,7 +944,7 @@ export function CashWorkspace({
       <Card as="section" className="panel cash-panel" aria-labelledby="cash-split-title">
         <div className="panel-heading">
           <div>
-            <h2 id="cash-split-title">Cash Position</h2>
+            <h2 id="cash-split-title">Cash position</h2>
           </div>
         </div>
         {summary ? (
@@ -1204,7 +1204,7 @@ export function CashWorkspace({
             ? [
                 {
                   id: 'deposits',
-                  label: 'Bank Deposits',
+                  label: 'Bank deposits',
                   aside: canConfirm ? <InfoTip>Select a deposit to confirm it</InfoTip> : null,
                   content: (
                     <>

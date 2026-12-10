@@ -96,6 +96,7 @@ export function NoteList({
                   </span>
                   <span className={styles.rowMeta} style={{ display: 'block' }}>
                     {row.truckReg} · {row.driverName} · {friendlyDate(row.issueDate)}
+                    {row.missingSOrdCount > 0 ? ' · S-ORD missing' : ''}
                   </span>
                 </span>
                 <span style={{ textAlign: 'end' }}>
@@ -103,11 +104,6 @@ export function NoteList({
                     {formatAmount(row.totalQuantity, 3, 0)} L
                   </span>
                   <StatusBadge tone={view.tone}>{view.text}</StatusBadge>
-                  {row.missingSOrdCount > 0 ? (
-                    <span className={styles.rowMeta} style={{ display: 'block' }}>
-                      S-ORD number missing
-                    </span>
-                  ) : null}
                 </span>
               </button>
             );

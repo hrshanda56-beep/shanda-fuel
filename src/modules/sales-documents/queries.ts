@@ -146,6 +146,8 @@ export type SalesDocumentDetail = Omit<SalesDocumentListRow, 'hasInvoice'> & {
   letterhead: Record<string, string | null> | null;
   sourceDocumentId: string | null;
   sourceDocNumber: string | null;
+  /** Quotations only: the invoice made from it (not cancelled), if any. */
+  madeInvoice?: { id: string; docNumber: string | null } | null;
   paymentMethod: string | null;
   paymentReference: string | null;
   paidOn: string | null;
@@ -259,6 +261,16 @@ export async function getSalesDocumentFromRequest(
             order by created_at desc
           `)
         : [];
+    const madeInvoices =
+      doc.doc_type === 'QUOTATION'
+        ? await transaction.execute<{ id: string; doc_number: string | null }>(sql`
+            select id, doc_number from app.sales_documents
+            where tenant_id = ${context.tenantId} and source_document_id = ${doc.id}
+              and doc_type = 'INVOICE' and status <> 'VOIDED'
+            order by created_at
+            limit 1
+          `)
+        : [];
     const live = doc.doc_type === 'INVOICE' && doc.status === 'ISSUED';
     const receiptTotals = receipts.map((row) => row.total);
     return {
@@ -289,6 +301,9 @@ export async function getSalesDocumentFromRequest(
       letterhead: doc.letterhead,
       sourceDocumentId: doc.source_document_id,
       sourceDocNumber: doc.source_doc_number,
+      madeInvoice: madeInvoices[0]
+        ? { id: madeInvoices[0].id, docNumber: madeInvoices[0].doc_number }
+        : null,
       paymentMethod: doc.payment_method,
       paymentReference: doc.payment_reference,
       paidOn: doc.paid_on,
@@ -486,6 +501,50 @@ export async function getSalesDocumentCustomersFromRequest(
       limit 500
     `);
     return rows.map((row) => ({ customerId: row.id, name: row.display_name }));
+  });
+}
+
+/** Who earlier documents of this company were made out to, newest first, for typing suggestions. */
+export type SalesDocumentRecipient = {
+  name: string;
+  email: string | null;
+  address: string | null;
+  taxNumber: string | null;
+};
+
+export async function getSalesDocumentRecentRecipientsFromRequest(
+  request: Request,
+  rawInput: unknown,
+  actor?: AuthenticatedActorContext,
+): Promise<SalesDocumentRecipient[]> {
+  const input = salesDocumentScopeQuerySchema.parse(rawInput);
+  const context = await readContext(request, input, actor);
+  return withTenantTransaction(context.authority.transaction, async (transaction) => {
+    const rows = await transaction.execute<{
+      name: string;
+      email: string | null;
+      address: string | null;
+      tax_number: string | null;
+    }>(sql`
+      select name, email, address, tax_number from (
+        select distinct on (d.recipient_name)
+               d.recipient_name as name, d.recipient_email as email,
+               d.recipient_address as address, d.recipient_tax_number as tax_number,
+               d.created_at
+        from app.sales_documents d
+        where d.tenant_id = ${context.tenantId} and d.legal_entity_id = ${context.legalEntityId}
+          and d.doc_type in ('QUOTATION', 'INVOICE')
+        order by d.recipient_name, d.created_at desc
+      ) latest
+      order by created_at desc
+      limit 20
+    `);
+    return rows.map((row) => ({
+      name: row.name,
+      email: row.email,
+      address: row.address,
+      taxNumber: row.tax_number,
+    }));
   });
 }
 

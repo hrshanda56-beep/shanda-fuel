@@ -8,6 +8,8 @@ const clerkBotProtectionConnect = 'https://*.protect.clerk.com:*';
 const scriptSource = `'self' 'unsafe-inline' ${clerkBotProtection}${
   process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''
 }`;
+const contentSecurityPolicy = (frameAncestors: 'none' | 'self', objectSource: 'none' | 'self') =>
+  `default-src 'self'; base-uri 'self'; frame-ancestors '${frameAncestors}'; object-src '${objectSource}'; form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src ${scriptSource}; worker-src 'self' blob:; connect-src 'self' ${clerkBotProtectionConnect}; font-src 'self' data:`;
 
 const nextConfig: NextConfig = {
   // Keep browser validation separate from an already-running developer server.
@@ -24,7 +26,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: `default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src ${scriptSource}; worker-src 'self' blob:; connect-src 'self' ${clerkBotProtectionConnect}; font-src 'self' data:`,
+            value: contentSecurityPolicy('none', 'none'),
           },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
@@ -34,16 +36,22 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // The two sales-document PDF routes may be shown inside our own pages (the "as printed"
-        // preview). Only our own site may frame them; every other route stays unframeable.
+        // PDF routes may be shown inside our own pages (the "as printed" preview). Only our own
+        // site may frame them; every other route stays unframeable. The PDF viewer needs a
+        // same-origin object source, while the global policy keeps all other responses closed.
         source: '/api/sales-documents/:file(pdf|preview)',
         headers: [
           {
             key: 'Content-Security-Policy',
-            // Only the framing rule is changed; a `sandbox` or `object-src` rule here would stop
-            // the browser's own PDF viewer from drawing the file.
-            value: "frame-ancestors 'self'",
+            value: contentSecurityPolicy('self', 'self'),
           },
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        ],
+      },
+      {
+        source: '/api/release-notes/pdf',
+        headers: [
+          { key: 'Content-Security-Policy', value: contentSecurityPolicy('self', 'self') },
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
         ],
       },

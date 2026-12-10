@@ -11,6 +11,7 @@ import {
   hoursToMinutes,
   parsePositiveDecimal,
   progress,
+  nameAsTyped,
   suggestCode,
   validateFuelChoice,
   validateFuelKind,
@@ -239,6 +240,16 @@ describe('buildFuelCards', () => {
       nozzles: [nozzle('p1')],
     });
     expect(cards[0]!.summary).toBe('Needs price approval.');
+  });
+});
+
+describe('nameAsTyped', () => {
+  it('keeps what was typed, trimmed', () => {
+    expect(nameAsTyped('  Tank 1 ', [])).toBe('Tank 1');
+  });
+  it('treats case and spaces as the same when checking for a clash', () => {
+    expect(nameAsTyped('Tank 1', ['TANK1'])).toBe('Tank 1-2');
+    expect(nameAsTyped('Tank 1', ['tank1', 'Tank 1-2'])).toBe('Tank 1-3');
   });
 });
 

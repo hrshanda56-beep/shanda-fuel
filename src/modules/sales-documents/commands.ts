@@ -105,7 +105,13 @@ export async function executeSalesDocumentCommandFromRequest(
   );
   const parsed = SALES_DOCUMENT_COMMAND_SCHEMAS[commandType].safeParse(body);
   if (!parsed.success) {
-    throw new AppError('VALIDATION_FAILED', 'The document command is invalid', {
+    // A bad payment amount says exactly what is wrong, never the generic message.
+    const amountIssue =
+      commandType === 'RecordSalesReceipt'
+        ? parsed.error.issues.find((issue) => issue.path[0] === 'amount')
+        : undefined;
+    const message = amountIssue?.message;
+    throw new AppError('VALIDATION_FAILED', message ?? 'The document command is invalid', {
       issues: parsed.error.issues.map((issue) => ({
         path: issue.path.join('.'),
         message: issue.message,

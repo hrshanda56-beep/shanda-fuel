@@ -5,10 +5,10 @@
 import { TABLE_REPORTS } from './table-reports/definitions';
 
 export const REPORT_CATEGORIES = [
-  { id: 'statements', label: 'Financial Statements' },
+  { id: 'statements', label: 'Financial statements' },
   { id: 'sales', label: 'Sales' },
   { id: 'cash', label: 'Cash & Banking' },
-  { id: 'payments', label: 'Electronic Payments' },
+  { id: 'payments', label: 'Electronic payments' },
   { id: 'credit', label: 'Suppliers & Customers' },
   { id: 'inventory', label: 'Inventory' },
 ] as const;
@@ -34,7 +34,7 @@ export type ReportDefinition = Readonly<{
 const MANAGEMENT_REPORTS: readonly ReportDefinition[] = [
   {
     slug: 'profit-loss',
-    title: 'Income Statement',
+    title: 'Income statement',
     description: 'Revenue, cost of sales, expenses and the operating result.',
     category: 'statements',
     exportable: true,
@@ -42,7 +42,7 @@ const MANAGEMENT_REPORTS: readonly ReportDefinition[] = [
   },
   {
     slug: 'cash-movement',
-    title: 'Cash Movement',
+    title: 'Cash movement',
     description: 'Cash collected, banked and settled, and what is still outstanding.',
     category: 'statements',
     exportable: true,
@@ -50,7 +50,7 @@ const MANAGEMENT_REPORTS: readonly ReportDefinition[] = [
   },
   {
     slug: 'net-position',
-    title: 'Net Current Position',
+    title: 'Net current position',
     description: 'What the business holds or is owed, less what it owes.',
     category: 'statements',
     exportable: true,

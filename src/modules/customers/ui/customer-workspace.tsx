@@ -142,10 +142,10 @@ function DetailList({
 type CustomerFilter = 'all' | 'active' | 'suspended' | 'credit';
 
 const FILTERS: ReadonlyArray<{ value: CustomerFilter; label: string }> = [
-  { value: 'all', label: 'All Customers' },
+  { value: 'all', label: 'All customers' },
   { value: 'active', label: 'Active' },
   { value: 'suspended', label: 'Suspended' },
-  { value: 'credit', label: 'Credit Accounts' },
+  { value: 'credit', label: 'Credit accounts' },
 ];
 
 function matchesFilter(customer: CustomerSummary, filter: CustomerFilter): boolean {
@@ -433,7 +433,7 @@ export function CustomerWorkspace({
               <div className="list-table customer-table">
                 <div className="list-head" aria-hidden="true">
                   <span>Customer</span>
-                  <span>Account Type</span>
+                  <span>Account type</span>
                   <span>Status</span>
                   <span>Balance</span>
                 </div>

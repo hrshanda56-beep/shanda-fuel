@@ -1,14 +1,21 @@
 /** The checks behind the "Your company details" guide. Pure, so they are tested alone. Keys are element ids. */
 
+import {
+  DAYS_MESSAGE,
+  EMAIL_MESSAGE,
+  PHONE_MESSAGE,
+  isValidDays,
+  isValidEmail,
+  isValidPhone,
+} from './field-rules';
+
 export type Errors = Record<string, string>;
 
-export function checkCompanyName(name: string, email: string): Errors {
+export function checkCompanyName(name: string, email: string, phone = ''): Errors {
   const errors: Errors = {};
   if (!name.trim()) errors['sd-c-name'] = 'Enter the name to print at the top of your documents.';
-  const mail = email.trim();
-  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
-    errors['sd-c-email'] = 'Enter a valid email address, for example name@company.com.';
-  }
+  if (!isValidEmail(email)) errors['sd-c-email'] = EMAIL_MESSAGE;
+  if (!isValidPhone(phone)) errors['sd-c-phone'] = PHONE_MESSAGE;
   return errors;
 }
 
@@ -43,9 +50,7 @@ export function checkCompanyNumbers(
   if (!quotation.trim()) errors['sd-c-qt'] = 'Enter the letters quotation numbers start with.';
   if (!invoice.trim()) errors['sd-c-inv'] = 'Enter the letters invoice numbers start with.';
   if (!receipt.trim()) errors['sd-c-rc'] = 'Enter the letters receipt numbers start with.';
-  if (!/^\d{1,3}$/.test(validDays.trim()))
-    errors['sd-c-valid'] = 'Enter a whole number of days, for example 30.';
-  if (!/^\d{1,3}$/.test(dueDays.trim()))
-    errors['sd-c-due'] = 'Enter a whole number of days, for example 30.';
+  if (!isValidDays(validDays)) errors['sd-c-valid'] = DAYS_MESSAGE;
+  if (!isValidDays(dueDays)) errors['sd-c-due'] = DAYS_MESSAGE;
   return errors;
 }

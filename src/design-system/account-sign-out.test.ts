@@ -26,4 +26,10 @@ describe('Clerk account menu sign-out', () => {
     renderToStaticMarkup(createElement(AccountSignOutItem, { provider: 'CLERK' }));
     expect(signOut).not.toHaveBeenCalled();
   });
+
+  it('renders local sign-out without requiring ClerkProvider', () => {
+    const html = renderToStaticMarkup(createElement(AccountSignOutItem, { localAuth: true }));
+    expect(html).toContain('>Sign out<');
+    expect(useClerk).not.toHaveBeenCalled();
+  });
 });

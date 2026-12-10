@@ -162,6 +162,34 @@ describe('buildReportCsv', () => {
     );
   });
 
+  it('says n/a for the variance when stock was measured but none was expected', () => {
+    const row = {
+      stationId: STATION,
+      tankCode: 'T1',
+      productCode: 'ULP',
+      productName: 'Unleaded',
+      expectedLitres: '0.000',
+      physicalLitres: '19000.000',
+      deliveryLitres: '0.000',
+      deliveryValue: '0.0000',
+    };
+    const csv = buildReportCsv(
+      'inventory',
+      report({ inventory: { rows: [{ ...row, varianceLitres: null }] } }),
+    );
+    expect(csv.split('\r\n')[1]).toBe(
+      'BIN,T1,ULP,Unleaded,LITRES,0.000,19000.000,n/a,0.000,0.0000,2026-10-31',
+    );
+    // With stock expected the figure is still written as before.
+    const known = buildReportCsv(
+      'inventory',
+      report({
+        inventory: { rows: [{ ...row, expectedLitres: '18000.000', varianceLitres: '1000.000' }] },
+      }),
+    );
+    expect(known.split('\r\n')[1]).toContain(',18000.000,19000.000,1000.000,');
+  });
+
   it('keeps suppliers, customer balances and credit drawn in one stable table', () => {
     const csv = buildReportCsv(
       'commercial',

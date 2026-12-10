@@ -18,6 +18,7 @@ import {
   type FieldDescription,
   type PageDraftValues,
 } from './page-draft';
+import { useClerkAvailable } from '../auth/auth-mode';
 
 /** Sent when a change was saved, so what was typed is no longer a draft. */
 const SAVED_EVENT = 'shanda-fuel:saved';
@@ -136,16 +137,15 @@ const OFFER_STYLE: CSSProperties = {
   lineHeight: 1.4,
 };
 
-function Keeper() {
+function DraftKeeper({ userId }: { userId: string | null }) {
   useSaveAnnouncements();
-  const { user, isLoaded } = useUser();
   const pathname = usePathname();
   const params = useSearchParams();
-  const userId = isLoaded && !hasOwnDraft(pathname) ? (user?.id ?? null) : null;
-  const key = userId
+  const effectiveUserId = !hasOwnDraft(pathname) ? userId : null;
+  const key = effectiveUserId
     ? draftStorageKey([
         'page',
-        userId,
+        effectiveUserId,
         params.get('tenantId'),
         params.get('stationId') ?? (params.get('allStations') ? 'all' : null),
         pathname,
@@ -271,6 +271,11 @@ function Keeper() {
   );
 }
 
+function ClerkPageDraftKeeper() {
+  const { user, isLoaded } = useUser();
+  return <DraftKeeper userId={isLoaded ? (user?.id ?? null) : null} />;
+}
+
 /**
  * Keeps unsaved typing on this device so a reload does not lose it (offline drafts, stage 1). It is
  * kept per signed-in person, station and page; offered back, never applied silently; and dropped
@@ -278,9 +283,6 @@ function Keeper() {
  * `data-no-page-draft`; password, one-time-code and card fields are never kept.
  */
 export function PageDraftKeeper() {
-  return (
-    <Suspense fallback={null}>
-      <Keeper />
-    </Suspense>
-  );
+  const clerkAvailable = useClerkAvailable();
+  return <Suspense fallback={null}>{clerkAvailable ? <ClerkPageDraftKeeper /> : null}</Suspense>;
 }

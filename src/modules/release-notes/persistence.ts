@@ -857,6 +857,20 @@ export async function issueReleaseNoteInTransaction(
     }
     issueDate = input.issueDate;
   }
+  const noSOrd = await tx.execute<{ description: string; s_ord_number: string }>(sql`
+    select description, s_ord_number from app.release_note_lines
+    where tenant_id = ${ctx.tenantId} and document_id = ${current.id} and revision = ${current.revision}
+    order by line_no
+  `);
+  const sOrdProblems = sOrdBlockers(
+    noSOrd.map((row) => ({ description: row.description, sOrdNumber: row.s_ord_number })),
+  );
+  if (sOrdProblems[0]) {
+    throw new AppError(
+      'INVARIANT_VIOLATION',
+      `${sOrdProblems.join('. ')}. Open the draft, add it, then issue the note`,
+    );
+  }
   const choice = {
     signMode: current.sign_mode,
     signatoryId: current.signatory_id,
@@ -980,20 +994,6 @@ export async function issueReleaseNoteInTransaction(
   `);
   if (Number(lineCount[0]?.n ?? 0) < 1) {
     throw new AppError('INVARIANT_VIOLATION', 'A release note needs at least one line');
-  }
-  const unfinished = await tx.execute<{ description: string; s_ord_number: string }>(sql`
-    select description, s_ord_number from app.release_note_lines
-    where tenant_id = ${ctx.tenantId} and document_id = ${current.id} and revision = ${current.revision}
-    order by line_no
-  `);
-  const sOrdProblems = sOrdBlockers(
-    unfinished.map((row) => ({ description: row.description, sOrdNumber: row.s_ord_number })),
-  );
-  if (sOrdProblems[0]) {
-    throw new AppError(
-      'INVARIANT_VIOLATION',
-      `${sOrdProblems.join('. ')}. Open the draft, add it, then issue the note`,
-    );
   }
   const profile = await requireProfile(tx, ctx);
   const settings = await loadSettings(tx, ctx);

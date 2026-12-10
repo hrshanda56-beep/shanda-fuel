@@ -61,5 +61,15 @@ export function useOpenedRows() {
     [opened],
   );
 
-  return { isUnread, markOpened };
+  /** Marks every listed row as opened in one go. */
+  const markAllOpened = useCallback((rows: readonly Row[]) => {
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(rows.map(keyOf)));
+    } catch {
+      return;
+    }
+    window.dispatchEvent(new Event(CHANGED));
+  }, []);
+
+  return { isUnread, markOpened, markAllOpened };
 }

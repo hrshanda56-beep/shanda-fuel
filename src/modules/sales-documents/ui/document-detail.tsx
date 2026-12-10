@@ -14,6 +14,7 @@ import { Modal } from '@/design-system/modal';
 import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
 import { OTHER_PAYMENT_PREFIX, PAYMENT_METHODS } from '../contracts';
 import { lineGross } from '../domain';
+import { amountOverBalanceMessage, receiptAmountError } from '../field-rules';
 import { DOC_LABELS, formatAmount, friendlyDate, plainAmount } from '../format';
 import type { SalesDocumentCapabilities, SalesDocumentDetail } from '../queries';
 import { PrintPanel } from './print-preview';
@@ -22,6 +23,7 @@ import { SendDialog } from './send-dialog';
 import { statusView } from './status';
 import { useSalesCommand } from './use-sales-command';
 import { formatMoney } from '@/design-system/formatters';
+import Decimal from 'decimal.js';
 
 type Dialog = 'receipt' | 'void' | 'send' | null;
 
@@ -51,6 +53,7 @@ export function DocumentDetail({
   const [method, setMethod] = useState('Cash');
   const [otherMethod, setOtherMethod] = useState('');
   const [otherError, setOtherError] = useState('');
+  const [amountError, setAmountError] = useState('');
   const [reference, setReference] = useState('');
   const [paidOn, setPaidOn] = useState(todayInBusinessTime());
   const [reason, setReason] = useState('');
@@ -78,8 +81,38 @@ export function DocumentDetail({
     });
   }
 
+  /** The same command as the Make invoice button in the document list. */
+  function makeInvoice() {
+    run(
+      {
+        commandType: 'ConvertQuotationToInvoice',
+        quotationId: doc.id,
+        issueDate: todayInBusinessTime(),
+      },
+      'An invoice draft was made from this quotation. Check it, then issue it.',
+      (result) => String(result.documentId),
+    );
+  }
+
+  /** What is wrong with the typed amount, or an empty string. */
+  function checkAmount(value: string): string {
+    const problem = receiptAmountError(value);
+    if (problem) return problem;
+    const owed = doc.balance ?? doc.total;
+    if (new Decimal(value.trim()).gt(new Decimal(owed))) {
+      return amountOverBalanceMessage(formatMoney(owed, doc.currency));
+    }
+    return '';
+  }
+
   function submitReceipt(event: FormEvent) {
     event.preventDefault();
+    const problem = checkAmount(amount);
+    setAmountError(problem);
+    if (problem) {
+      document.getElementById('sd-rc-amount')?.focus();
+      return;
+    }
     if (method === OTHER_VALUE && !otherMethod.trim()) {
       setOtherError('Say how it was paid.');
       return;
@@ -151,6 +184,11 @@ export function DocumentDetail({
           {doc.docType === 'INVOICE' && doc.status === 'ISSUED' && capabilities.issue ? (
             <Button onClick={() => setDialog('receipt')}>Record a payment</Button>
           ) : null}
+          {doc.docType === 'QUOTATION' && isLive && capabilities.create && !doc.madeInvoice ? (
+            <Button loading={command.busy} onClick={makeInvoice}>
+              Make invoice
+            </Button>
+          ) : null}
           <div className={styles.more}>
             <Button
               variant="secondary"
@@ -187,26 +225,6 @@ export function DocumentDetail({
                     }}
                   >
                     Mark accepted
-                  </Button>
-                ) : null}
-                {doc.docType === 'QUOTATION' && isLive && capabilities.create ? (
-                  <Button
-                    variant="quiet"
-                    loading={command.busy}
-                    onClick={() => {
-                      setMoreOpen(false);
-                      run(
-                        {
-                          commandType: 'ConvertQuotationToInvoice',
-                          quotationId: doc.id,
-                          issueDate: todayInBusinessTime(),
-                        },
-                        'An invoice draft was made from this quotation. Check it, then issue it.',
-                        (result) => String(result.documentId),
-                      );
-                    }}
-                  >
-                    Make an invoice
                   </Button>
                 ) : null}
                 {isLive && capabilities.issue ? (
@@ -352,6 +370,15 @@ export function DocumentDetail({
             </Card>
           ) : null}
 
+          {doc.docType === 'QUOTATION' && doc.madeInvoice ? (
+            <p className={styles.muted}>
+              Invoice:{' '}
+              <Button variant="quiet" size="sm" onClick={() => onOpen(doc.madeInvoice!.id)}>
+                {doc.madeInvoice.docNumber ?? 'Draft invoice'}
+              </Button>
+            </p>
+          ) : null}
+
           {doc.sourceDocNumber && doc.docType === 'INVOICE' && doc.sourceDocumentId ? (
             <p className={styles.muted}>
               Made from quotation{' '}
@@ -399,6 +426,7 @@ export function DocumentDetail({
         open={dialog === 'receipt'}
         onClose={() => !command.busy && setDialog(null)}
         title="Record a payment"
+        className="dialog-sentence"
         description="This makes a receipt for the customer. It does not change your customer accounts or cash."
         footer={
           <>
@@ -418,7 +446,13 @@ export function DocumentDetail({
             required
             hint={`Still owed: ${formatMoney(doc.balance ?? doc.total, doc.currency)}`}
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            error={amountError || undefined}
+            aria-invalid={amountError ? true : undefined}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              if (amountError) setAmountError(checkAmount(e.target.value));
+            }}
+            onBlur={() => setAmountError(checkAmount(amount))}
           />
           <Field id="sd-rc-method" label="How was it paid?" required>
             <SelectWithOther
@@ -457,6 +491,7 @@ export function DocumentDetail({
         open={dialog === 'void'}
         onClose={() => !command.busy && setDialog(null)}
         title={`Cancel this ${label.toLowerCase()}?`}
+        className="dialog-sentence"
         description="It stays on record with its number and is marked cancelled. This cannot be undone."
         role="alertdialog"
         footer={

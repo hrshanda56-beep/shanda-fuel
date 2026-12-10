@@ -508,7 +508,7 @@ test.describe('phones never scroll sideways', () => {
       await page.setViewportSize({ width, height: 800 });
 
       await page.goto('/reports?tenantId=tenant-1');
-      await expect(page.getByRole('heading', { name: 'Available reports' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Featured reports' })).toBeVisible();
       await expectFitsWidth(page);
 
       await page.goto('/reports/sales?tenantId=tenant-1');
@@ -567,7 +567,7 @@ test.describe('KPIs', () => {
   test('link to the detail behind the number', async ({ page }) => {
     await mockApis(page);
     await page.goto('/reports?tenantId=tenant-1');
-    await page.getByRole('link', { name: /Total Sales/ }).click();
+    await page.getByRole('link', { name: /Total sales/ }).click();
     await expect(page).toHaveURL(/\/reports\/sales\?tenantId=tenant-1/);
     await expect(page.getByRole('heading', { name: 'Payments and products' })).toBeVisible();
   });
@@ -623,7 +623,7 @@ test.describe('click targets', () => {
 
 test.describe('data screens stay accessible', () => {
   const screens = [
-    ['/reports?tenantId=tenant-1', 'Available reports'],
+    ['/reports?tenantId=tenant-1', 'Featured reports'],
     ['/reports/sales?tenantId=tenant-1', 'Payments and products'],
     [
       '/inventory/valuation?tenantId=tenant-1&stationId=station-1',

@@ -1,5 +1,6 @@
 import type { StatusTone } from '../../../design-system/primitives';
 import { mapA12OperatorError } from '../../costing/operator-errors';
+import { STOCK_SHORTAGE_PATTERN } from '../stock-approval-message';
 import { clientErrorMessage } from '../../../platform/errors/client';
 import { sumDecimals } from '../../cash/ui/cash-visuals';
 
@@ -234,6 +235,14 @@ export function dailyOperationsProblem(
           : undefined,
     };
   }
+  // A tank with too little stock on the day: the server already says what to do; the link opens
+  // the form where opening stock is recorded.
+  if (STOCK_SHORTAGE_PATTERN.test(message ?? '')) {
+    return {
+      message: message ?? '',
+      fix: link('Record opening stock', '/go-live/opening-balances'),
+    };
+  }
   const a12Message = mapA12OperatorError(code, message);
   if (a12Message)
     return { message: a12Message, fix: link('Open inventory valuation', '/inventory/valuation') };
@@ -252,7 +261,9 @@ export function dailyOperationsProblem(
     };
   }
   // The server states why the shift cannot be closed, and what to do, in its own words.
-  if (/^This shift cannot be closed yet/i.test(text)) return { message: text };
+  if (context?.details?.reason === 'OPENING_MISMATCH')
+    return { message: text, fix: step('Fix the opening reading', 1) };
+  if (/^This shift can(?:no|’)t be closed yet/i.test(text)) return { message: text };
   if (/sealed meter segments|meter-close boundary/i.test(text)) {
     if (
       context?.attendantCount === 0 &&
@@ -288,7 +299,7 @@ export function dailyOperationsProblem(
     return {
       message:
         'This shift has not been closed yet, so there is nothing to approve. Press Close Shift to close it, then approve again.',
-      fix: { kind: 'close-shift', label: 'Close Shift' },
+      fix: { kind: 'close-shift', label: 'Close shift' },
     };
   }
   if (/sealed meter segment does not match/i.test(text)) {
@@ -364,6 +375,10 @@ export function dailyOperationsProblem(
       fix: link('Back to daily operations', '/operations'),
     };
   }
+  // A shift opened before its time: the server's sentence already says when it can be opened.
+  if (status === 409 && /can be opened from \d{1,2}:\d{2}/i.test(text)) {
+    return { message: message!.trim() };
+  }
   if (status === 409 || code === 'IDEMPOTENCY_CONFLICT') {
     return {
       message:
@@ -431,4 +446,98 @@ export function dayReadyToLock(
   if (overview.lockBlockedReason) return null;
   if (!overview.actions.LockBusinessDay.permissionGranted) return null;
   return { id: day.id, version: day.version };
+}
+
+/**
+ * Takes an approved report through post and lock, one command each. Each step is taken only if
+ * the person may take it (`nextReportStep`); a refusal stops the chain and leaves the report where
+ * it is, never undoing the approval. At most three steps are taken, so a report that does not move
+ * cannot loop. Returns whether the report ended up locked. With `strict`, a failure is thrown so
+ * the person who asked for this step is told why; otherwise it is swallowed.
+ */
+export async function settleReport(options: {
+  readReport: () => Promise<ReportSettleInput | null>;
+  send: (step: NonNullable<ReturnType<typeof nextReportStep>>) => Promise<void>;
+  strict?: boolean;
+}): Promise<boolean> {
+  try {
+    for (let step = 0; step < 3; step += 1) {
+      const report = await options.readReport();
+      if (!report) return false;
+      if (report.revision?.state === 'LOCKED') return true;
+      const next = nextReportStep(report);
+      if (!next) return false;
+      await options.send(next);
+    }
+    return false;
+  } catch (cause) {
+    if (options.strict) throw cause;
+    return false;
+  }
+}
+
+/** The part of a report that says what has to happen to it after it is approved. */
+export type ReportSettleInput = Readonly<{
+  revision?: Readonly<{ id: string; state: string; version: number }> | null;
+  canPost?: boolean;
+  canLockReport?: boolean;
+}>;
+
+/**
+ * The next step an approved report needs, or null when there is none this person may take. An
+ * approved report is posted, then locked; the business day can only be locked after both.
+ */
+export function nextReportStep(report: ReportSettleInput): {
+  commandType: 'PostReconciliation' | 'LockReconciliation';
+  revisionId: string;
+  expectedVersion: number;
+} | null {
+  const revision = report.revision;
+  if (!revision) return null;
+  if (revision.state === 'APPROVED' && report.canPost) {
+    return {
+      commandType: 'PostReconciliation',
+      revisionId: revision.id,
+      expectedVersion: revision.version,
+    };
+  }
+  if (revision.state === 'POSTED' && report.canLockReport) {
+    return {
+      commandType: 'LockReconciliation',
+      revisionId: revision.id,
+      expectedVersion: revision.version,
+    };
+  }
+  return null;
+}
+
+export type ExplanationCategory = 'SALES' | 'CASH' | 'STOCK';
+export type ExplanationStatus = 'NOT_NEEDED' | 'NEEDED' | 'EXPLAINED';
+
+/**
+ * Where one difference stands. This is the one place the question is answered: the checklist, the
+ * hint under each box and the "explain" screen all read it, so they cannot disagree. A difference
+ * that is written about is explained, whatever the figures say; one that needs a reason and has
+ * none is NEEDED.
+ */
+export function explanationStatus(required: boolean, text: string | undefined): ExplanationStatus {
+  if ((text ?? '').trim() !== '') return required ? 'EXPLAINED' : 'NOT_NEEDED';
+  return required ? 'NEEDED' : 'NOT_NEEDED';
+}
+
+/** True when no difference is still waiting for its reason. */
+export function allDifferencesExplained(
+  required: Readonly<Record<ExplanationCategory, boolean>>,
+  explanations: Readonly<Partial<Record<ExplanationCategory, string>>>,
+): boolean {
+  return (['SALES', 'CASH', 'STOCK'] as const).every(
+    (category) => explanationStatus(required[category], explanations[category]) !== 'NEEDED',
+  );
+}
+
+/** The line under an explanation box. */
+export function explanationHint(status: ExplanationStatus): string {
+  if (status === 'NEEDED') return 'Please explain this difference before submitting.';
+  if (status === 'EXPLAINED') return 'Explained.';
+  return 'Only needed if there is a difference.';
 }

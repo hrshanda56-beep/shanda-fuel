@@ -55,6 +55,8 @@ export type ReleaseNoteListRow = {
   /** How many lines still have no S-ORD number (only ever above zero on a draft). */
   missingSOrdCount: number;
   version: number;
+  /** How many products on this note still have no S-ORD number (only drafts can have any). */
+  missingSOrd: number;
 };
 
 export async function listReleaseNotesFromRequest(
@@ -76,8 +78,8 @@ export async function listReleaseNotesFromRequest(
       driver_name: string;
       issue_date: string;
       total_quantity: string;
-      missing_sord: string;
       version: number;
+      missing_sord: string | number;
     }>(sql`
       -- Every draft is always listed, however many newer notes there are; the limit only trims
       -- issued and cancelled notes, so a draft left hanging never drops off the screen.
@@ -114,6 +116,7 @@ export async function listReleaseNotesFromRequest(
       totalQuantity: row.total_quantity,
       missingSOrdCount: Number(row.missing_sord),
       version: Number(row.version),
+      missingSOrd: Number(row.missing_sord),
     }));
   });
 }
@@ -156,7 +159,7 @@ export type ReleaseNoteAuthority = {
 
 export type BoardMemberRow = { name: string; role: string | null; email: string | null };
 
-export type ReleaseNoteDetail = Omit<ReleaseNoteListRow, 'missingSOrdCount'> & {
+export type ReleaseNoteDetail = Omit<ReleaseNoteListRow, 'missingSOrdCount' | 'missingSOrd'> & {
   revision: number;
   customerId: string | null;
   buyerAddress: string | null;

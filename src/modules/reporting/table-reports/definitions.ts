@@ -51,7 +51,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
   {
     slug: 'tank-dip-history',
     audience: 'operational',
-    title: 'Tank Dip History',
+    title: 'Tank dip history',
     description: 'Every tank dip reading taken, by tank and day.',
     category: 'inventory',
     scope: 'station',
@@ -71,7 +71,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
   {
     slug: 'stock-movements',
     audience: 'operational',
-    title: 'Stock Movement History',
+    title: 'Stock movement history',
     description: 'Every change to fuel stock: deliveries, sales and adjustments.',
     category: 'inventory',
     scope: 'station',
@@ -92,7 +92,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
   {
     slug: 'delivery-variance',
     audience: 'operational',
-    title: 'Delivery Variance',
+    title: 'Delivery variance',
     description:
       'Quantity on the delivery note against quantity actually received, with the reason and any claim to get the loss back. The loss itself is already inside the cost of the fuel; a recovery lowers what is owed to the transport company or supplier but is not a separate profit line.',
     category: 'inventory',
@@ -140,7 +140,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
   },
   {
     slug: 'supplier-statement',
-    title: 'Supplier Statement',
+    title: 'Supplier statement',
     description: 'Invoices, credit notes and payments for each supplier, with what is still owed.',
     category: 'credit',
     scope: 'station',
@@ -156,7 +156,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
   },
   {
     slug: 'customer-statement',
-    title: 'Customer Statement',
+    title: 'Customer statement',
     description:
       'Fuel on account, payments and prepaid top-ups for each customer, with the balance.',
     category: 'credit',
@@ -199,7 +199,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
   },
   {
     slug: 'bank-deposits',
-    title: 'Bank Deposits',
+    title: 'Bank deposits',
     description: 'Cash taken to the bank, the deposit reference and whether the bank confirmed it.',
     category: 'cash',
     scope: 'station',
@@ -221,7 +221,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
   {
     slug: 'daily-reconciliation',
     audience: 'operational',
-    title: 'Daily Reconciliation',
+    title: 'Daily reconciliation',
     description:
       'For each day and shift: who worked, expected sales against what was accounted for.',
     category: 'sales',
@@ -267,7 +267,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
   {
     slug: 'payment-method-breakdown',
     audience: 'operational',
-    title: 'Payment Method Breakdown',
+    title: 'Payment method breakdown',
     description:
       'How approved sales were paid: cash, card, EcoCash, bank transfer, customer credit, prepaid and fuel given to staff, for each station.',
     category: 'sales',

@@ -145,12 +145,19 @@ function thousandths(value: string): bigint {
   return BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, '0').slice(0, 3));
 }
 
+/** The largest closing reading accepted: 999,999,999,999.999 (12 digits before the point). */
+const MAX_READING_THOUSANDTHS = 999_999_999_999_999n;
+
 /** A closing meter reading: a number with up to three decimals, not below the opening reading. */
 export function checkClosing(raw: string, opening: string): Checked {
   const value = raw.trim();
   if (!value) return fail('Enter what the meter shows now.');
   if (!/^\d+(\.\d{1,3})?$/.test(value)) {
     return fail('Use numbers only, for example 12345.5. No minus sign and no letters.');
+  }
+  // No real pump meter shows 13 or more digits before the point; a number that long is a typing slip.
+  if (thousandths(value) > MAX_READING_THOUSANDTHS) {
+    return fail('That number is too large to be a meter reading. Check what the meter shows.');
   }
   if (/^\d+(\.\d{1,3})?$/.test(opening.trim()) && thousandths(value) < thousandths(opening)) {
     return fail(
@@ -168,6 +175,40 @@ export function checkMoney(raw: string, what = 'the amount'): Checked {
   if (Number(value) <= 0)
     return fail(`${what[0]!.toUpperCase()}${what.slice(1)} must be more than zero.`);
   return OK;
+}
+
+/**
+ * The expense lines that can be saved. A line whose amount is not typed yet (the person has said
+ * what it was for and not yet how much) stays on the screen but is not sent: the server refuses an
+ * empty amount, which stopped the whole save.
+ */
+export function savableExpenses<T extends { amount: string }>(lines: readonly T[]): T[] {
+  return lines.filter((line) => line.amount.trim() !== '');
+}
+
+/**
+ * The payment lines that can be saved. A line added with its method chosen but no amount typed yet
+ * (for example staff fuel, where the name is asked first) stays on the screen but is not sent: the
+ * server refuses an empty amount, which stopped the whole save.
+ */
+export function savablePayments<T extends { amount: string }>(lines: readonly T[]): T[] {
+  return lines.filter((line) => line.amount.trim() !== '');
+}
+
+/**
+ * After a save the lines are read back from the server, which only holds the lines that have an
+ * amount. A line still being typed (no amount yet) is kept on the screen, after the saved ones, so
+ * the question being answered does not disappear.
+ */
+export function keepUnsavedExpenses<T extends { rowKey: string; amount: string }>(
+  saved: readonly T[],
+  previous: readonly T[],
+): T[] {
+  const known = new Set(saved.map((line) => line.rowKey));
+  return [
+    ...saved,
+    ...previous.filter((line) => line.amount.trim() === '' && !known.has(line.rowKey)),
+  ];
 }
 
 /** Cash counted: zero is a real answer (an empty till), so only a missing or odd value is refused. */
