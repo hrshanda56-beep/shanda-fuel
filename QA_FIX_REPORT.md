@@ -89,7 +89,8 @@ Run on a local dev server (port 3100, local database, dev sign-in as the seeded 
 ## Integration tests
 
 Run against a throwaway PostgreSQL 18 cluster (port 54340, migrations 0000 onward, CI role bootstrap), `TZ=UTC`, as the postgres superuser the way CI does: 94 files passed, 7 skipped (opt-in), 770 tests passed, 45 skipped. The first run found three real problems, now fixed in `a83c93e8`:
+
 - `GET /api/search` answered 200 for another company when nothing was typed (no data leaked, but the company check ran after the empty-term shortcut). It now checks the caller's access first.
 - `delivery-variance` and `inventory-integrity` asserted that an over-capacity delivery is accepted when recorded and refused at confirm. Item 8 refuses it when recorded, so those tests were updated.
 - Two `audit-viewer` failures were the machine's time zone (Africa/Harare) differing from the database's, not product code; they pass with `TZ=UTC`.
-Not run: Playwright end-to-end and accessibility suites; the 7 skipped files are the opt-in suites (docs note `unified-expense-versions` needs its own database), and I did not check which ones were skipped.
+  Not run: Playwright end-to-end and accessibility suites; the 7 skipped files are the opt-in suites (docs note `unified-expense-versions` needs its own database), and I did not check which ones were skipped.
