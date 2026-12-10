@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
+import { ShellBack } from '@/design-system/shell-back';
 import { Icon } from '@/design-system/icons';
 import { formatUnitPrice } from '@/design-system/formatters';
 import {
@@ -268,14 +269,10 @@ function StationDetailView({
 
   return (
     <div className={styles.page}>
-      <div>
-        <Button variant="quiet" size="sm" onClick={showFuel ? () => setFuelId(undefined) : onBack}>
-          {showFuel ? '← All fuels' : '← All stations'}
-        </Button>
-      </div>
       {showFuel ? null : (
         <div className={`${styles.head} ${styles.headCard}`}>
           <div className={styles.headMain}>
+            <ShellBack label="All stations" onClick={onBack} />
             <span className={styles.cardIcon} aria-hidden="true">
               <Icon name="station" />
             </span>
@@ -400,6 +397,7 @@ function StationDetailView({
               canSetUp={canSetUp}
               onYes={() => setWizard({ kind: 'choose', productId: openFuel.productId })}
               onNo={() => setFuelId(undefined)}
+              onBack={() => setFuelId(undefined)}
             />
           ) : (
             <>
@@ -585,12 +583,15 @@ function FuelPage({
   canSetUp,
   onYes,
   onNo,
+  onBack,
 }: {
   fuel: StationFuelRow;
   canSetUp: boolean;
   /** Opens "What do you want to change?" on its own screen, never beside the tiles. */
   onYes: () => void;
   onNo: () => void;
+  /** Back to the station's list of fuels. */
+  onBack: () => void;
 }) {
   const unit = fuel.unitWord === 'litres' ? 'L' : 'kg';
   const accent = { '--fuel-accent': 'var(--brand, #2f6f5a)' } as CSSProperties;
@@ -607,6 +608,7 @@ function FuelPage({
               <Icon name="drop" />
             </span>
             <div className={styles.fuelHeroText}>
+              <ShellBack label="All fuels" onClick={onBack} />
               <h2 className={styles.title}>{fuel.name}</h2>
             </div>
             <div className={styles.fuelHeroPrice}>

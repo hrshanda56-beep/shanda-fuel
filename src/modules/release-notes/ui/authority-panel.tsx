@@ -2,13 +2,15 @@
 
 import { useRef, useState } from 'react';
 import { Button, ErrorState, Field, StatusBadge } from '@/design-system/primitives';
-import { CardEmpty, CardRow, CardRows, SectionCard } from '@/design-system/section-card';
+import { Icon } from '@/design-system/icons';
+import { CardEmpty, SectionCard } from '@/design-system/section-card';
 import { friendlyDate } from '../../sales-documents/format';
 import { useReleaseNoteCommand } from './use-release-note-command';
 import { PICTURE_ACCEPT, isPictureFileType, makePictureJpeg } from '../picture-image';
 import type { ReleaseNoteRegister, ReleaseNoteSignatoryRow } from '../queries';
 import { MAX_BOARD_MEMBERS } from '../contracts';
 import { SignerWizard } from './entry-wizards';
+import { PanelCard, PanelEmpty, PanelRow, PanelRows, initials } from './panel-parts';
 import styles from './release-notes.module.css';
 
 const dataUrl = (jpeg: string) => `data:image/jpeg;base64,${jpeg}`;
@@ -189,13 +191,13 @@ export function AuthorityPanel({
       ) : null}
       {pictureError ? <ErrorState title="Picture" message={pictureError} /> : null}
 
-      <SectionCard
+      <PanelCard
         id="rn-stamp"
         title="Company stamp"
         note={
           settings.stampAllowedAt
             ? `Allowed on ${friendlyDate(settings.stampAllowedAt.slice(0, 10))}.`
-            : 'Not added yet.'
+            : 'Printed on issued release notes once you add it.'
         }
         action={
           <>
@@ -226,53 +228,69 @@ export function AuthorityPanel({
             {/* eslint-disable-next-line @next/next/no-img-element -- a small stored picture, shown as is */}
             <img src={dataUrl(settings.stampJpegBase64)} alt="The company stamp" />
           </div>
-        ) : null}
-      </SectionCard>
+        ) : (
+          <PanelEmpty icon="scan">
+            No stamp yet. Add a clear picture of it on white paper.
+          </PanelEmpty>
+        )}
+      </PanelCard>
 
-      <SectionCard
+      <PanelCard
         id="rn-signers"
         title="People who sign"
+        count={signatories.length}
         note="Pick one on a note to put their signature on it."
         action={<Button onClick={() => openSignatory(null)}>Add person</Button>}
       >
         {signatories.length === 0 ? (
-          <CardEmpty>Nobody yet. Notes can be signed by hand.</CardEmpty>
+          <PanelEmpty icon="person">Nobody yet. Notes can be signed by hand.</PanelEmpty>
         ) : (
-          <CardRows label="People who sign">
+          <PanelRows label="People who sign">
             {signatories.map((person) => (
-              <CardRow
+              <PanelRow
                 key={person.signatoryId}
+                mark={initials(person.fullName)}
                 title={person.fullName}
+                muted={person.status === 'INACTIVE'}
                 badge={
                   person.status === 'INACTIVE' ? (
                     <StatusBadge tone="pending">Not in use</StatusBadge>
                   ) : null
                 }
-                detail={[
+                details={[
                   person.jobTitle ?? 'No title',
                   person.contactNumber ?? 'No phone',
-                  person.hasSignature ? 'Signature stored' : 'No signature stored (signs by hand)',
+                  person.hasSignature ? 'Signature stored' : 'Signs by hand',
                   person.membershipId
                     ? (register.logins.find((l) => l.membershipId === person.membershipId)?.name ??
                       'Login linked')
                     : 'No login linked',
-                ].join(' · ')}
+                ]}
                 aside={
-                  <Button variant="secondary" size="sm" onClick={() => openSignatory(person)}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label={`Edit ${person.fullName}`}
+                    onClick={() => openSignatory(person)}
+                  >
                     Edit
                   </Button>
                 }
               />
             ))}
-          </CardRows>
+          </PanelRows>
         )}
-      </SectionCard>
+      </PanelCard>
 
       <details className={styles.more}>
-        <summary>More settings</summary>
+        <summary>
+          <span>More settings</span>
+          <Icon name="chevron-down" />
+        </summary>
         <div className={styles.moreBody}>
           <SectionCard
             id="rn-numbering"
+            className={styles.panel}
             title="Numbering"
             note={`Next note: ${prefix.trim() || 'RN'}-${new Date().getFullYear()}-0001`}
             action={
@@ -294,6 +312,7 @@ export function AuthorityPanel({
 
           <SectionCard
             id="rn-attention"
+            className={styles.panel}
             title="Attention line"
             note="Printed under the depot. Editable on each note."
             action={
@@ -321,6 +340,7 @@ export function AuthorityPanel({
 
           <SectionCard
             id="rn-board"
+            className={styles.panel}
             title="Board members"
             note="Printed at the foot of the letterhead. A note keeps the list it was issued with."
             action={

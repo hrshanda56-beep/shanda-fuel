@@ -30,6 +30,7 @@ import {
 } from '@/modules/inventory/ui/inventory-workspace';
 import { InfoTip } from '@/design-system/info-tip';
 import { TabbedCard } from '@/design-system/tabbed-card';
+import { ShellBack } from '@/design-system/shell-back';
 import { MetricCard, PageHeader } from '@/design-system/layout';
 
 type Capabilities = {
@@ -658,12 +659,11 @@ export function ValuationStreamDetail({
     value === null ? '—' : `${formatMoney(value, stream.currency ?? 'USD')}${suffix}`;
   return (
     <div className="content-grid valuation-workspace">
-      <div className="valuation-back content-span">
-        <Link className="button button-quiet button-sm" href={returnHref ?? contextHref}>
-          {returnHref ? '← Back to the reconciliation' : '← Stock value'}
-        </Link>
-      </div>
       <PageHeader
+        back={{
+          label: returnHref ? 'Back to the reconciliation' : 'Stock value',
+          href: returnHref ?? contextHref,
+        }}
         title={`${stream.tank.code} · ${stream.product.name}`}
         headingLevel="h2"
         titleId="valuation-stream-title"
@@ -878,10 +878,8 @@ export function RevaluationDetail({
     <div className="valuation-workspace">
       <div className="page-heading">
         <div>
-          <Link className="back-link" href={contextHref}>
-            ← Inventory valuation
-          </Link>
           <span className="eyebrow">Revaluation evidence</span>
+          <ShellBack label="Inventory valuation" href={contextHref} />
           <h1>
             {item.tank.code} · {item.product.name}
           </h1>

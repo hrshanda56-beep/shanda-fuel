@@ -1,6 +1,5 @@
 import 'server-only';
 
-import Link from 'next/link';
 import { ContextRequiredState } from '@/design-system/primitives';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { parseReportFilters, resolveReportFilters } from '../filters';
@@ -11,6 +10,7 @@ import { runTableReport } from './run';
 import { TableReportTable } from './ui/table-report-table';
 import { TableReportFilteredToolbar } from './ui/table-report-filtered-toolbar';
 import { parseNarrowing } from './narrowing';
+import { ShellBack } from '../../../design-system/shell-back';
 
 const required = (
   <ContextRequiredState
@@ -61,11 +61,10 @@ export function ServerTableReport({ slug, search }: { slug: string; search: Page
       render={(data) =>
         data && definition ? (
           <div className="reports-stack wide-workspace table-report-page">
-            <p>
-              <Link href={`/reports?tenantId=${encodeURIComponent(data.tenantId)}`}>
-                ← All reports
-              </Link>
-            </p>
+            <ShellBack
+              label="All reports"
+              href={`/reports?tenantId=${encodeURIComponent(data.tenantId)}`}
+            />
             {data.range ? (
               <>
                 <TableReportFilteredToolbar

@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Card, EmptyState, StatusBadge } from '@/design-system/primitives';
+import { Icon } from '@/design-system/icons';
+import { EmptyState, StatusBadge } from '@/design-system/primitives';
 import { FilterPills } from '@/design-system/tabs';
 import { formatAmount, friendlyDate } from '../../sales-documents/format';
 import type { ReleaseNoteListRow } from '../queries';
@@ -61,7 +62,17 @@ export function NoteList({
 
   return (
     <div className={styles.page}>
-      <div className={styles.head}>
+      <div className={styles.toolbar}>
+        <label className={styles.search}>
+          <Icon name="search" size="sm" />
+          <input
+            type="search"
+            aria-label="Search release notes"
+            placeholder="Search number, truck, driver, depot"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
         <FilterPills
           label="Show release notes"
           value={filter}
@@ -76,27 +87,18 @@ export function NoteList({
             { value: 'VOIDED', label: 'Cancelled' },
           ]}
         />
-        <input
-          type="search"
-          aria-label="Search release notes"
-          placeholder="Search number, truck, driver, depot"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
       </div>
       {waiting > 0 ? (
-        <p className={styles.muted} role="status">
+        <p className={styles.waiting} role="status">
           {waiting === 1
             ? '1 draft is waiting for its S-ORD number.'
             : `${waiting} drafts are waiting for their S-ORD numbers.`}{' '}
           Open a draft and choose Add S-ORD numbers. A note cannot be issued without one.
         </p>
       ) : null}
-      <Card>
+      <section className={styles.list} aria-label="Release notes">
         {shown.length === 0 ? (
-          <p className={styles.muted} style={{ padding: 'var(--space-4)' }}>
-            Nothing matches that.
-          </p>
+          <p className={styles.listEmpty}>Nothing matches that.</p>
         ) : (
           shown.map((row) => {
             const view = noteStatusView(row.status);
@@ -107,26 +109,33 @@ export function NoteList({
                 className={styles.row}
                 onClick={() => onOpen(row.id)}
               >
-                <span>
-                  <span className={styles.rowTitle}>
-                    {row.docNumber ?? 'Draft'} · {row.depotName}
-                  </span>
-                  <span className={styles.rowMeta} style={{ display: 'block' }}>
-                    {row.truckReg} · {row.driverName} · {friendlyDate(row.issueDate)}
-                    {row.missingSOrdCount > 0 ? ' · S-ORD missing' : ''}
+                <span className={styles.rowMain}>
+                  <span className={styles.rowEyebrow}>{row.docNumber ?? 'Draft'}</span>
+                  <span className={styles.rowTitle}>{row.depotName}</span>
+                  <span className={styles.rowMeta}>
+                    <span className={styles.plate}>{row.truckReg}</span>
+                    <span>{row.driverName}</span>
+                    <span>{friendlyDate(row.issueDate)}</span>
+                    {row.missingSOrdCount > 0 ? (
+                      <span className={styles.rowWarn}>S-ORD missing</span>
+                    ) : null}
                   </span>
                 </span>
-                <span style={{ textAlign: 'end' }}>
-                  <span className={styles.rowAmount} style={{ display: 'block' }}>
-                    {formatAmount(row.totalQuantity, 3, 0)} L
+                <span className={styles.rowSide}>
+                  <span className={styles.rowAmount}>
+                    {formatAmount(row.totalQuantity, 3, 0)}
+                    <span className={styles.rowUnit}> L</span>
                   </span>
                   <StatusBadge tone={view.tone}>{view.text}</StatusBadge>
+                </span>
+                <span className={styles.rowGo} aria-hidden="true">
+                  <Icon name="chevron-right" size="sm" />
                 </span>
               </button>
             );
           })
         )}
-      </Card>
+      </section>
     </div>
   );
 }

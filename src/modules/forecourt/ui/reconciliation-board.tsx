@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 
+import { ShellBack } from '../../../design-system/shell-back';
 import { Icon } from '../../../design-system/icons';
 import { formatQuantity, formatStatusLabel } from '../../../design-system/formatters';
 import { LoadingState, type StatusTone } from '../../../design-system/primitives';
@@ -500,12 +501,10 @@ function StatementView({
         <div className="panel-heading">
           <div>
             <p className="eyebrow">Statement</p>
+            <ShellBack label="Back to overview" onClick={onBack} />
             <h2 id="recon-statement-title">Reconciliation statement</h2>
           </div>
           <div className="recon-statement-actions">
-            <button type="button" className="button button-secondary" onClick={onBack}>
-              Back to overview
-            </button>
             <button
               type="button"
               className="button button-secondary"

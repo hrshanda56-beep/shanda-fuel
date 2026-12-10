@@ -12,7 +12,7 @@
   align-items: center;
   gap: var(--space-2) var(--space-4);
   padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--border, #d8dee0);
+  border-bottom: 1px solid var(--border-default);
 }
 
 .row:last-child {

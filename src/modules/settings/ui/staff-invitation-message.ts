@@ -8,17 +8,13 @@ export function formatStaffInvitationMessage(
     timeZone: 'UTC',
   }).format(new Date(invitation.expiresAt));
   return [
-    'Your Shanda Fuel account invitation',
+    'Your Shanda Fuel invitation',
     '',
-    `Staff number (your login username): ${invitation.staffNumber}`,
+    `Activate: ${new URL('/join', origin).href}`,
+    `Staff number: ${invitation.staffNumber}`,
     `Activation code: ${invitation.activationCode}`,
-    `Expires: ${expiry} UTC`,
+    `Use it before: ${expiry} UTC`,
     '',
-    `Activate your account: ${new URL('/join', origin).href}`,
-    'Enter your staff number and activation code, then choose your own password.',
-    'After activation, sign in with your staff number and password.',
-    '',
-    'This code works once. After 5 incorrect attempts it is disabled; ask your manager for a new code if needed.',
-    'Keep this invitation private. Never share your password.',
+    'Enter these, then choose a password. Your staff number is your username. Keep this private.',
   ].join('\n');
 }

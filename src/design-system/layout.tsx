@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import type { BackButtonProps } from './back-button';
+import { ShellBack } from './shell-back';
 import { InfoTip } from './info-tip';
 
 /**
@@ -15,6 +17,7 @@ export function PageHeader({
   actions,
   titleId = 'page-title',
   headingLevel = 'h1',
+  back,
 }: {
   title: string;
   /** Short context above the title, e.g. station or module. */
@@ -24,13 +27,17 @@ export function PageHeader({
   actions?: ReactNode;
   titleId?: string;
   headingLevel?: 'h1' | 'h2';
+  /** Where back goes. The shell draws the arrow in its top bar, beside the page title. */
+  back?: BackButtonProps;
 }) {
   const Heading = headingLevel;
+  const heading = <Heading id={titleId}>{title}</Heading>;
   return (
     <header className="page-header">
       <div>
         {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
-        <Heading id={titleId}>{title}</Heading>
+        {back ? <ShellBack {...back} /> : null}
+        {heading}
         {description ? <p className="lede">{description}</p> : null}
       </div>
       {actions ? <div className="page-header-actions">{actions}</div> : null}

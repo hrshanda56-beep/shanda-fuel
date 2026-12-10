@@ -2982,3 +2982,61 @@ tr:has(.row-link):active {
   display: grid;
   gap: var(--space-3);
 }
+
+/* The back arrow: icon only, in the same row as the page heading. */
+.back-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 0.75rem);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-decoration: none;
+  transition: var(--transition-colors);
+}
+.back-button:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--border-strong, var(--border-subtle));
+}
+.back-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.shell-page-titlerow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.shell-back-slot:empty {
+  display: none;
+}
+.dd-toolbar-actions {
+  margin-inline-start: auto;
+}
+@media print {
+  .back-button {
+    display: none;
+  }
+}
+/* On a phone the top bar has room for either the title or the arrow plus the work-context controls;
+   with an arrow showing, the title is kept for screen readers only. */
+@media (max-width: 640px) {
+  .shell-page-titlerow:has(.back-button) h1 {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .shell-page-titlerow:has(.back-button) + .shell-page-subtitle {
+    display: none;
+  }
+}

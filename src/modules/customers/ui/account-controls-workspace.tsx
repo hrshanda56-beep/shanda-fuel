@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import {
   useCallback,
   useEffect,
@@ -11,6 +10,7 @@ import {
 } from 'react';
 import { Select } from '@/design-system/forms';
 import { Modal } from '@/design-system/modal';
+import { ShellBack } from '@/design-system/shell-back';
 import {
   Button,
   Card,
@@ -284,9 +284,7 @@ export function AccountControlsWorkspace({
           setLimitTarget(null);
         }}
       />
-      <p className="field-hint content-span">
-        <Link href="/customers">Back to customers</Link>
-      </p>
+      <ShellBack label="All customers" href="/customers" />
     </div>
   );
 }

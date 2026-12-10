@@ -23,6 +23,7 @@ import {
   SuccessState,
 } from '@/design-system/primitives';
 import type { PurchasingCapabilities } from '../capabilities-types';
+import { ShellBack } from '@/design-system/shell-back';
 import { OrderForm } from './order-form';
 import {
   dateText,
@@ -125,13 +126,11 @@ export function PurchaseOrderDetail({
   if (!current || !stationId) {
     return (
       <div className="content-grid wide-workspace">
+        <ShellBack label="All purchase orders" href={backHref} />
         <ContextRequiredState
           title="Open this order from the list"
           message="An order belongs to one station. Go back to Purchase orders and open it from there."
         />
-        <Link className="button button-secondary" href={backHref}>
-          Back to purchase orders
-        </Link>
       </div>
     );
   }
@@ -212,6 +211,7 @@ export function PurchaseOrderDetail({
   return (
     <div className="content-grid wide-workspace">
       <PageHeader
+        back={{ label: 'All purchase orders', href: backHref }}
         eyebrow={order ? `${order.supplierName} · ${stationName ?? 'Station'}` : 'Purchase order'}
         title={order ? `Order ${order.orderNumber}` : 'Purchase order'}
         headingLevel="h2"
@@ -224,14 +224,7 @@ export function PurchaseOrderDetail({
             </span>
           ) : undefined
         }
-        actions={
-          <div className={styles.actions}>
-            {primary}
-            <Link className="button button-quiet" href={backHref}>
-              Back to purchase orders
-            </Link>
-          </div>
-        }
+        actions={primary ? <div className={styles.actions}>{primary}</div> : undefined}
       />
 
       {notice ? <SuccessState title="Done" message={notice} /> : null}

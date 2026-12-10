@@ -31,7 +31,15 @@ export default async function OpeningBalancesPage({
         const tenantId = resolution.current.organisationId;
         const batches = await listOpeningBalanceBatchesFromRequest(request, tenantId);
         const { today } = await getOpeningDayLimitsFromRequest(request, tenantId);
-        return { tenantId, batches, today };
+        // The stations this person can type opening figures in for.
+        const stations = (
+          resolution.available.organisations
+            .find((organisation) => organisation.id === tenantId)
+            ?.legalEntities.flatMap((entity) => entity.stations) ?? []
+        )
+          .map((station) => ({ id: station.id, name: station.name }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        return { tenantId, batches, today, stations };
       }}
       render={(data) =>
         data ? (
@@ -39,6 +47,7 @@ export default async function OpeningBalancesPage({
             tenantId={data.tenantId}
             initialBatches={data.batches}
             today={data.today}
+            stations={data.stations}
           />
         ) : (
           <ContextRequiredState

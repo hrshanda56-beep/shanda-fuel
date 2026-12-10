@@ -19,6 +19,7 @@ import {
 } from '../purchase-order-choice';
 import { friendlyMessage } from '../../purchasing/ui/purchasing-client';
 import type { DeliveryDetail } from '../queries';
+import { ShellBack } from '@/design-system/shell-back';
 import { InfoTip } from '@/design-system/info-tip';
 import { DeliveryLoss, hasLoss } from './delivery-loss';
 import type { VarianceCause } from '../variance-assessment';
@@ -540,9 +541,6 @@ export function DeliveryDetails({
   return (
     <div className="pg dd-page">
       <div className="dd-toolbar">
-        <Link className="back-link" href={listHref}>
-          ← All deliveries
-        </Link>
         <div className="dd-toolbar-actions">
           <Button variant="secondary" size="sm" onClick={() => window.print()}>
             Print
@@ -577,6 +575,7 @@ export function DeliveryDetails({
         <header className="dd-sheet-head">
           <div>
             <p className="dd-kicker">Fuel delivery record</p>
+            <ShellBack label="All deliveries" href={listHref} />
             <h2>Delivery {delivery.deliveryNoteNumber}</h2>
             <p className="dd-station">{context.stationName}</p>
           </div>

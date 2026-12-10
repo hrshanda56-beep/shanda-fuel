@@ -81,6 +81,6 @@ describe('release note guide', () => {
     );
     expect(html).toContain('Check the release note');
     expect(html).toContain('S-ORD number');
-    expect(html).toContain('Not added yet');
+    expect(html).toContain('<em>Add</em>');
   });
 });

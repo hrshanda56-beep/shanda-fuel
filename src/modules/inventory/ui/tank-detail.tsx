@@ -375,12 +375,8 @@ export function TankDetailView({
 
   return (
     <div className="stack stack-lg tank-page">
-      <div className="tank-back">
-        <Link className="button button-quiet button-sm" href={inventoryHref}>
-          ← All tanks
-        </Link>
-      </div>
       <PageHeader
+        back={{ label: 'All tanks', href: inventoryHref }}
         eyebrow={`${context.stationName} · ${tank.productName}`}
         title={`Tank ${tank.code}`}
         headingLevel="h2"

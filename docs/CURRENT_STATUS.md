@@ -300,11 +300,14 @@ and saved once with one identity check (`StationStaging`).
   `GuideSteps`, the supervisor card with its move/remove actions, and the standalone setup page are
   deleted; moving or removing a person from a station is done under Staff).
 - **Opening balances wizard** (`opening-balances/wizard.ts` rules, `ui/opening-wizard.tsx`): "Do you
-  want to add the opening balances now?" Yes / No; then the day, the fuel in each tank (litres, and
-  an optional value), cash at each cash location, each bank account, customers who owe, unpaid
-  supplier invoices; each skippable with "None" or No; a check screen in plain words; then it saves
-  **the same draft batch the spreadsheet import makes** (preview, create, approve, lock, each with
-  the same identity check), the answers being turned into the same CSV the import reads (a test parses
+  want to add the opening balances now?" was removed (the person has already chosen to enter them);
+  it opens on the day, then the fuel in each tank (litres, and an optional value), cash at each cash
+  location, each bank account, customers who owe (amount and optional due day on one screen), unpaid
+  supplier invoices (number, amount, optional due day on one screen); each skippable with "None" or
+  "No customer owes money" / "No unpaid invoices" / "No, that is all"; a check screen in plain
+  words; then "Save and approve" saves **the same draft batch the spreadsheet import makes**
+  (preview, create, approve, each with the same identity check; "Save as a draft only" stops
+  before approving) and the only remaining step is the deliberate lock with its tick-box, the answers being turned into the same CSV the import reads (a test parses
   it with the real parser). The spreadsheet import page stays for bulk use. New read-only lookup
   `GET /api/opening-balances?tenantId=…&optionsFor=<stationId>` (`getOpeningBalanceOptionsFromRequest`,
   same permission as the import; no schema change, no migration). Items that already have an opening

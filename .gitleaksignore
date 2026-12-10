@@ -14,3 +14,6 @@ b1cd0968ee597b6137605da7b0391318dd9a5a3e:docs/ui-lock/manifest.json:generic-api-
 
 # A file hash in the UI-lock manifest that looks like an API key; not a secret.
 c396253e9359b1d46ec24e086508cd29867a3766:docs/ui-lock/manifest.json:generic-api-key:225
+
+# A file hash in the UI-lock manifest (the path contains "access"); not a secret.
+b34fb0301b7cffcfa884c9be4032e470aa209334:docs/ui-lock/manifest.json:generic-api-key:401

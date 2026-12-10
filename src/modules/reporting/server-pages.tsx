@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { ReportsRail } from './ui/reports-rail';
 import 'server-only';
 import { Suspense } from 'react';
@@ -14,6 +13,7 @@ import { listRecentReportActivity } from './report-events';
 import { parseReportFilters, resolveReportFilters } from './filters';
 import { businessToday, precedingRange, resolvePeriod } from './period';
 import { findReport, type ReportDefinition } from './catalog';
+import { ShellBack } from '../../design-system/shell-back';
 
 function searchParams(search: PageSearch) {
   const params = new URLSearchParams();
@@ -65,11 +65,10 @@ export function ServerReportDetail({
       render={(result) =>
         result ? (
           <>
-            <p>
-              <Link href={`/reports?tenantId=${encodeURIComponent(result.tenantId)}`}>
-                ← All reports
-              </Link>
-            </p>
+            <ShellBack
+              label="All reports"
+              href={`/reports?tenantId=${encodeURIComponent(result.tenantId)}`}
+            />
             <ManagementReportDashboard
               key={JSON.stringify([result.tenantId, search, view])}
               tenantId={result.tenantId}
