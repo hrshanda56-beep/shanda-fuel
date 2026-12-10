@@ -3,6 +3,9 @@ import {
   checkCutoverReading,
   checkNewPrice,
   nextPriceChangeStep,
+  priceFlowAction,
+  priceFlowScreen,
+  priceFlowSequence,
   quickSteps,
   whoCanHelp,
   type PriceChangeCapabilities,
@@ -50,9 +53,16 @@ describe('quickSteps', () => {
     ]);
   });
   it('continues from where the change has got to, with the version each step expects', () => {
-    expect(quickSteps('PENDING_APPROVAL', all).run).toEqual([
+    expect(quickSteps('PENDING_APPROVAL', all, 1).run).toEqual([
       { step: 'APPROVE', expectedVersion: 1 },
       { step: 'PREPARE', expectedVersion: 2 },
+    ]);
+  });
+  it('uses the real version of the price, not an assumed one (an approved price sitting at 3)', () => {
+    expect(quickSteps('APPROVED', all, 3).run).toEqual([{ step: 'PREPARE', expectedVersion: 3 }]);
+    expect(quickSteps('PENDING_APPROVAL', all, 4).run).toEqual([
+      { step: 'APPROVE', expectedVersion: 4 },
+      { step: 'PREPARE', expectedVersion: 5 },
     ]);
   });
   it('stops at the first step the person cannot do', () => {
@@ -112,5 +122,32 @@ describe('a supervisor (may request, may not approve or switch on)', () => {
     expect(
       nextPriceChangeStep({ state: 'PENDING_STATION_ACTIVATION' }, [{ done: true }], supervisor),
     ).toEqual({ step: 'ACTIVATE', blockedBy: 'activate' });
+  });
+});
+
+describe('the price flow for one fuel', () => {
+  const read = [{ done: false }];
+  it('opens on the price question when there is no change and the person may ask', () => {
+    expect(priceFlowScreen(null, read, all)).toBe('price');
+    expect(priceFlowScreen(null, read, { ...all, request: false })).toBe('waiting');
+  });
+  it('follows where the change has got to', () => {
+    expect(priceFlowScreen({ state: 'PENDING_APPROVAL' }, read, all)).toBe('approve');
+    expect(priceFlowScreen({ state: 'PENDING_STATION_ACTIVATION' }, read, all)).toBe('meters');
+    expect(priceFlowScreen({ state: 'PENDING_STATION_ACTIVATION' }, [{ done: true }], all)).toBe(
+      'switch',
+    );
+  });
+  it('only says who can help when this person cannot take the next step', () => {
+    expect(priceFlowScreen({ state: 'PENDING_APPROVAL' }, read, { ...all, approve: false })).toBe(
+      'waiting',
+    );
+    expect(priceFlowScreen({ state: 'SOMETHING_ELSE' }, read, all)).toBe('waiting');
+    expect(priceFlowAction('waiting')).toBeNull();
+  });
+  it('counts only the steps still ahead', () => {
+    expect(priceFlowSequence('price')).toEqual(['price', 'review', 'meters', 'check']);
+    expect(priceFlowSequence('meters')).toEqual(['meters', 'check']);
+    expect(priceFlowAction('meters')).toBe('Read the pump meters');
   });
 });

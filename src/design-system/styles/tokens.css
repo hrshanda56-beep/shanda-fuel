@@ -51,13 +51,13 @@
 
   /* 3. Typography -------------------------------------------------------- */
   /*
-   * Native system UI stack (SF Pro, Segoe UI Variable, Roboto): no web-font
-   * download, no layout shift, and the same face on every visit. Inter was
-   * listed here but never loaded, so it rendered only where installed locally.
+   * Inter, loaded by next/font in app/layout.tsx and self-hosted (no request to
+   * a third party, no layout shift). --font-inter is set on <html>. The native
+   * system stack follows as the fallback while the font loads.
    */
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text',
-    'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono:
     'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
     monospace;
@@ -243,9 +243,11 @@
 
   /* Elevation: borders carry structure; shadows only hint at lift. */
   --shadow-xs: 0 1px 2px rgb(19 19 18 / 4%);
-  --shadow-sm: 0 1px 2px rgb(19 19 18 / 4%), 0 1px 3px rgb(19 19 18 / 5%);
-  --shadow-md: 0 2px 4px rgb(19 19 18 / 4%), 0 6px 16px rgb(19 19 18 / 6%);
-  --shadow-lg: 0 4px 8px rgb(19 19 18 / 4%), 0 16px 40px rgb(19 19 18 / 10%);
+  --shadow-sm: 0 1px 2px rgb(19 19 18 / 4%), 0 2px 6px rgb(19 19 18 / 4%);
+  --shadow-md:
+    0 1px 2px rgb(19 19 18 / 3%), 0 4px 8px rgb(19 19 18 / 4%), 0 12px 28px rgb(19 19 18 / 6%);
+  --shadow-lg:
+    0 2px 4px rgb(19 19 18 / 3%), 0 8px 16px rgb(19 19 18 / 5%), 0 24px 56px rgb(19 19 18 / 10%);
   --shadow-inset-control: inset 0 1px 1px rgb(19 19 18 / 3%);
 
   /* Charts: accent-led, then quiet neutrals and muted hues. Max 5 series. */

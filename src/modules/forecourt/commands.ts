@@ -67,6 +67,7 @@ import { RECORDING_FLOOR_DATE } from '../../platform/domain/recording-floor';
 import { daysBetween, refusePastDay } from './past-day-rules';
 import { isPermissionGranted } from '../../platform/security/permissions';
 import { meterNotWorkingForShiftMessage } from './shift-close-messages';
+import { metersUnreadMessage } from './price-readings';
 import { readLockBlockers } from './lock-blockers';
 import { ensureDefaultExpenseCategories } from '../expenses/default-categories';
 import {
@@ -1266,29 +1267,21 @@ export async function defineShiftTemplateFromRequest(request: Request, input: un
     expectedVersion: payload.expectedVersion,
     ports: databaseForecourtPorts(),
     execute: async (transaction) => {
-      const stationRows = await transaction.execute<{
-        status: string;
-        clock_schedule_enabled: boolean;
-      }>(sql`
-        select status, exists (
-          select 1 from app.shift_templates
-          where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
-            and active and start_time is not null
-        ) as clock_schedule_enabled
-        from app.stations
+      const stationRows = await transaction.execute<{ id: string }>(sql`
+        select id from app.stations
         where tenant_id = ${context.tenantId} and id = ${context.stationId}
         for update
       `);
-      const station = stationRows[0];
-      if (!station) throw new AppError('NOT_FOUND', 'The station was not found in this tenant');
-      if (station.status === 'ACTIVE' && station.clock_schedule_enabled) {
-        throw new AppError(
-          'CONFLICT',
-          'An activated station shift schedule cannot be changed by this command',
-        );
-      }
-      const rows = await transaction.execute<{ id: string; start_time: string | null }>(sql`
-        select id, start_time::text from app.shift_templates
+      if (!stationRows[0])
+        throw new AppError('NOT_FOUND', 'The station was not found in this tenant');
+      const rows = await transaction.execute<{
+        id: string;
+        name: string;
+        start_time: string | null;
+        duration_minutes: number;
+        active: boolean;
+      }>(sql`
+        select id, name, start_time::text, duration_minutes, active from app.shift_templates
         where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
           and id = ${payload.shiftTemplateId}
         for update
@@ -1297,23 +1290,84 @@ export async function defineShiftTemplateFromRequest(request: Request, input: un
       if (!existingTemplate) {
         if (payload.expectedVersion !== 0)
           throw new AppError('NOT_FOUND', 'Shift template was not found in this station');
+        // The code only has to be unique within the station. A shift that was
+        // switched off keeps its code, so if the wanted one is taken the next
+        // free "-2", "-3" ... is used instead of failing a plain add. The
+        // station row is locked above, so no other change can take it meanwhile.
+        const taken = new Set(
+          (
+            await transaction.execute<{ code: string }>(sql`
+              select code from app.shift_templates
+              where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+            `)
+          ).map((row) => row.code.toUpperCase()),
+        );
+        let code = payload.code;
+        for (let n = 2; taken.has(code.toUpperCase()) && n < 1000; n += 1) {
+          code = `${payload.code.slice(0, 28)}-${n}`;
+        }
         try {
           await transaction.execute(sql`
             insert into app.shift_templates
               (id, tenant_id, station_id, code, name, start_time, duration_minutes, active, created_by, version)
             values (
               ${payload.shiftTemplateId}, ${context.tenantId}, ${context.stationId},
-              ${payload.code}, ${payload.name}, ${payload.startTime ?? null}::time, ${payload.durationMinutes}, ${active},
+              ${code}, ${payload.name}, ${payload.startTime ?? null}::time, ${payload.durationMinutes}, ${active},
               ${context.actor.membershipId}, 0
             )
           `);
         } catch (error) {
           if (isUniqueViolation(error)) {
-            throw new AppError('CONFLICT', 'A shift template with this code already exists');
+            throw new AppError(
+              'CONFLICT',
+              'That shift could not be added just now. Reload the page and try again.',
+            );
           }
           throw error;
         }
       } else {
+        // Renaming is always safe. Changing the times or switching a shift off
+        // is refused while a shift from this template is still open, so a
+        // running shift never has its schedule changed underneath it.
+        const normalise = (value: string | null) => (value ? value.slice(0, 5) : null);
+        const newStart = payload.startTime
+          ? normalise(payload.startTime)
+          : normalise(existingTemplate.start_time);
+        const retimed =
+          newStart !== normalise(existingTemplate.start_time) ||
+          payload.durationMinutes !== existingTemplate.duration_minutes;
+        const switchedOff = existingTemplate.active && !active;
+        if (retimed || switchedOff) {
+          const openShifts = await transaction.execute<{ id: string }>(sql`
+            select id from app.shifts
+            where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+              and shift_template_id = ${payload.shiftTemplateId}
+              and state not in ('COMPLETED', 'CANCELLED_BEFORE_START', 'NOT_OPERATED')
+            limit 1
+          `);
+          if (openShifts[0]) {
+            throw new AppError(
+              'CONFLICT',
+              `${existingTemplate.name} is still open. Finish it first, then ${
+                switchedOff ? 'turn it off' : 'change its times'
+              }.`,
+            );
+          }
+        }
+        if (switchedOff) {
+          const others = await transaction.execute<{ id: string }>(sql`
+            select id from app.shift_templates
+            where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+              and id <> ${payload.shiftTemplateId} and active and start_time is not null
+            limit 1
+          `);
+          if (!others[0]) {
+            throw new AppError(
+              'CONFLICT',
+              'A station needs at least one active shift. Add another shift before turning this one off.',
+            );
+          }
+        }
         await transaction.execute(sql`
           update app.shift_templates
           set code = ${payload.code}, name = ${payload.name},
@@ -2922,7 +2976,7 @@ async function unreadPumpsMessage(
     order by p.number, n.number
   `);
   const names = rows.map((row) => `pump ${row.pump} (nozzle ${row.nozzle})`).join(', ');
-  return `The new price cannot start yet. Read the meter of ${names} first, then switch the price. Open Daily Operations and choose Change a price to take the readings.`;
+  return metersUnreadMessage(names);
 }
 
 /** True when no other price for this fuel at this station has ever been in use. */

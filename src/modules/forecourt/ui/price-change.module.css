@@ -1,52 +1,102 @@
-/* The "Change a price" screen. A module so it cannot collide with other pages' styles. */
+/* The "Change a price" screen. A module so it cannot collide with other pages' styles.
+   It speaks the same language as Settings: one calm white card per fuel, hairlines instead of
+   boxes, one accent colour for the thing to do next. */
 
 .stack {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-5);
+  max-width: 64rem;
+}
+
+/* The list of fuels uses the whole panel, so its centred cards sit in the middle of it. */
+.listing {
+  max-width: none;
+}
+
+/* The fuel cards: a narrow column, centred in the panel. */
+.cards {
+  display: grid;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+.top {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.back:hover {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
 }
 
 .intro {
   margin: 0;
-  max-width: 46rem;
+  max-width: 40rem;
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-snug);
 }
+
+.station {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+/* One fuel -------------------------------------------------------------- */
 
 .card {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-5);
   min-width: 0;
+  padding: var(--space-5) var(--space-6, 1.75rem);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
 }
 
-.cardHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.cardHead h3,
-.cardHead p {
+.fuelName {
   margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.eyebrow {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs, 0.75rem);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .muted {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
-}
-
-.form {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 28rem;
-}
-
-.readings {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 28rem;
+  line-height: var(--line-height-snug);
 }
 
 .actions {
@@ -56,25 +106,241 @@
   gap: var(--space-3);
 }
 
-.message {
+/* A fuel in the list: one slim row. Name and what is waiting on the left, the price in use in
+   the middle, the one thing to do on the right. -------------------------------------------- */
+
+.tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-5);
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 120ms ease;
+}
+
+.tile:hover {
+  border-color: var(--accent-border);
+}
+
+.identity {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  width: fit-content;
   margin: 0;
+  padding: 2px var(--space-3);
+  border-radius: 999px;
+  background: var(--accent-subtle);
+  color: var(--accent-text);
   font-size: var(--font-size-sm);
+}
+
+.next strong {
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.nextLabel {
+  font-size: var(--font-size-xs, 0.75rem);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nextWhen {
+  color: var(--text-secondary);
+}
+
+.now {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  text-align: right;
+}
+
+.nowValue {
+  color: var(--text-primary);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile .history {
+  /* Sits straight under the button, in the same column. */
+  grid-column: 3;
+  padding-top: 0;
+  border-top: 0;
+  font-size: var(--font-size-xs, 0.75rem);
+}
+
+.tile .history summary {
+  justify-content: flex-end;
+  cursor: pointer;
+}
+
+/* Opened, the list needs the whole width of the tile. */
+.tile .history[open] {
+  grid-column: 1 / -1;
+  padding-top: var(--space-2);
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+
+.tile .history[open] summary {
+  display: flex;
+}
+
+/* Meter readings ------------------------------------------------------------ */
+
+.readingList {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reading {
+  display: grid;
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.reading input {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.who {
+  max-width: 20rem;
+}
+
+/* Messages ------------------------------------------------------------------ */
+
+.message,
+.messageError,
+.blocker {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--tone-positive-border);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  background: var(--tone-positive-bg);
+  color: var(--tone-positive-text);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
 }
 
 .messageError {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--tone-critical-text, var(--text-primary));
+  border-color: var(--tone-critical-border);
+  background: var(--tone-critical-bg);
+  color: var(--tone-critical-text);
 }
 
+.blocker {
+  border-color: var(--tone-warning-border);
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-text);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-6, 1.75rem);
+  border: var(--border-width) dashed var(--border-default);
+  border-radius: var(--radius-lg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-md);
+  text-align: center;
+}
+
+/* Price history ------------------------------------------------------------- */
+
 .history {
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--border-subtle);
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
 
+.history summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.history summary:hover {
+  color: var(--accent-text);
+}
+
 .history ul {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-4);
   display: grid;
-  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+
+.history li:first-child {
+  border-top: 0;
+}
+
+.history strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 40rem) {
+  .card {
+    padding: var(--space-4);
+    gap: var(--space-4);
+  }
+
+  .tile {
+    grid-template-columns: 1fr auto;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .identity {
+    grid-column: 1 / -1;
+  }
+
+  .tile .history {
+    grid-column: 2;
+  }
+
+  .now {
+    justify-items: start;
+    text-align: left;
+  }
+
+  .tile > button {
+    justify-self: end;
+  }
 }

@@ -282,14 +282,22 @@
   object-fit: contain;
 }
 
-.numberPreview {
-  margin: 0;
+/* Settings that are set once and rarely touched sit behind one quiet row. */
+.more > summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+  font-weight: 500;
 }
 
-.numberPreview strong {
+.more > summary:hover {
   color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+}
+
+.moreBody {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-4);
 }

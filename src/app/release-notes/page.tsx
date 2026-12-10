@@ -44,7 +44,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
         if (!current?.legalEntityId) return null;
         const scope = { tenantId: current.organisationId, legalEntityId: current.legalEntityId };
         const capabilities = await getReleaseNoteCapabilitiesFromRequest(request, scope);
-        const mode =
+        const requestedMode =
           editId && openId === editId
             ? 'edit'
             : viewId && openId === viewId
@@ -52,18 +52,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
               : wantsNew
                 ? 'new'
                 : 'list';
-        const editing = mode === 'new' || mode === 'edit';
+        const editing = requestedMode === 'new' || requestedMode === 'edit';
         const [letterhead, rows, choices, register, detail] = await Promise.all([
           getReleaseNoteLetterheadFromRequest(request, scope),
-          mode === 'list' && tab === 'notes'
+          (requestedMode === 'list' || requestedMode === 'edit') && tab === 'notes'
             ? listReleaseNotesFromRequest(request, { ...scope, limit: 200 })
             : [],
           editing ? getReleaseNoteChoicesFromRequest(request, scope) : { fuels: [], customers: [] },
-          editing || (mode === 'list' && tab !== 'notes')
+          editing || (requestedMode === 'list' && tab !== 'notes')
             ? getReleaseNoteRegisterFromRequest(request, scope)
             : null,
           openId ? getReleaseNoteFromRequest(request, { ...scope, documentId: openId }) : null,
         ]);
+        // Only a draft can be edited. An issued, cancelled or removed note opens to its own page
+        // (or the list) even when someone types the edit address by hand.
+        const mode =
+          requestedMode === 'edit'
+            ? !detail
+              ? 'list'
+              : detail.status === 'DRAFT'
+                ? 'edit'
+                : 'view'
+            : requestedMode;
         return {
           ...scope,
           capabilities,

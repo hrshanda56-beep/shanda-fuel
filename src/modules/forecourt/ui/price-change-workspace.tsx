@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   AccessDeniedState,
@@ -8,9 +10,19 @@ import {
   ErrorState,
   Field,
   LoadingState,
-  StatusBadge,
+  NumericInput,
 } from '@/design-system/primitives';
+import {
+  WizardActions,
+  WizardCard,
+  WizardNotice,
+  WizardStep,
+  WizardSummary,
+  WizardSummaryRow,
+  useWizard,
+} from '@/design-system/wizard';
 import { formatUnitPriceText } from '@/design-system/formatters';
+import { useLocationSearch } from '@/design-system/location-search';
 import { stationLocalToInstant } from '@/platform/domain/business-time';
 import { friendlySetupError } from '@/modules/setup/guided-setup';
 import { StepUpDialog } from '@/modules/setup/ui/step-up-dialog';
@@ -18,15 +30,19 @@ import { StepUpDialog } from '@/modules/setup/ui/step-up-dialog';
 import {
   checkCutoverReading,
   checkNewPrice,
-  describePriceChange,
   nextPriceChangeStep,
+  priceFlowAction,
+  priceFlowScreen,
+  priceFlowSequence,
   quickSteps,
   readingsBlocker,
   whoCanHelp,
   type PriceChangeData,
   type PriceChangeProduct,
+  type PriceFlowScreen,
   type QuickStep,
 } from '../price-change-state';
+import { readReturnPath, returnLabel } from '../price-readings';
 import styles from './price-change.module.css';
 
 type Scope = { tenantId: string; stationId: string };
@@ -73,6 +89,11 @@ export function PriceChangeWorkspace({
   );
   const [pending, setPending] = useState<(() => Promise<void>) | null>(null);
   const confirmedUntil = useRef(0);
+  // The fuel whose price is being worked on. Null shows the list; undefined means not chosen yet.
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  // Sent here from another page (e.g. Settings): the way back, and where it leads.
+  const router = useRouter();
+  const back = readReturnPath(useLocationSearch());
 
   const fetchData = useCallback(
     async (signal?: AbortSignal): Promise<Load> => {
@@ -101,6 +122,21 @@ export function PriceChangeWorkspace({
     return () => controller.abort();
   }, [fetchData, initialData]);
 
+  // Sent here to finish one price (e.g. from Settings): that fuel opens straight away.
+  const auto =
+    back && load.status === 'ready'
+      ? (() => {
+          const { data } = load;
+          const open = data.products.filter(
+            (product) =>
+              product.change &&
+              priceFlowScreen(product.change, product.nozzles, data.capabilities) !== 'waiting',
+          );
+          return open.length === 1 ? open[0]!.productId : null;
+        })()
+      : null;
+  const active = picked === undefined ? auto : picked;
+
   const gate: Gate = (run) => {
     if (Date.now() < confirmedUntil.current) void run();
     else setPending(() => run);
@@ -122,33 +158,48 @@ export function PriceChangeWorkspace({
   const data = load.data;
 
   return (
-    <div className={styles.stack}>
-      <p className={styles.intro}>
-        Type the new price for a fuel. You will then be asked for the number on each pump meter, and
-        the new price starts at that moment. {data.station.name}
-      </p>
+    <div className={active === null ? `${styles.stack} ${styles.listing}` : styles.stack}>
+      {active === null ? (
+        <div className={styles.top}>
+          {back ? (
+            <Link className={styles.back} href={back}>
+              <span aria-hidden="true">←</span> {returnLabel(back)}
+            </Link>
+          ) : null}
+          <p className={styles.intro}>
+            Prices at <span className={styles.station}>{data.station.name}</span>
+          </p>
+        </div>
+      ) : null}
       {data.products.length === 0 ? (
-        <p className={styles.muted}>
-          No fuel with a pump is set up at this station yet. Finish the setup guide first.
-        </p>
+        <p className={styles.empty}>No fuel with a pump is set up here yet.</p>
       ) : (
-        data.products.map((product) => (
-          <ProductCard
-            key={product.productId}
-            data={data}
-            product={product}
-            refresh={refresh}
-            gate={gate}
-            onDenied={() => {
-              confirmedUntil.current = 0;
-            }}
-          />
-        ))
+        <div className={active === null ? styles.cards : undefined}>
+          {data.products
+            .filter((product) => active === null || product.productId === active)
+            .map((product) => (
+              <ProductCard
+                key={product.productId}
+                data={data}
+                product={product}
+                open={active === product.productId}
+                onOpen={() => setPicked(product.productId)}
+                onClose={() => setPicked(null)}
+                refresh={refresh}
+                gate={gate}
+                onDenied={() => {
+                  confirmedUntil.current = 0;
+                }}
+                // The price is now in use: take the person straight back to what they were doing.
+                onSwitched={back ? () => router.push(back) : undefined}
+              />
+            ))}
+        </div>
       )}
       <StepUpDialog
         open={pending !== null}
         tenantId={tenantId}
-        description="Changing a price needs a fresh identity check. Nothing is changed until you confirm."
+        description="Changing a price needs a fresh identity check."
         onCancel={() => setPending(null)}
         onVerified={() => {
           confirmedUntil.current = Date.now() + STEP_UP_REUSE_MS;
@@ -167,9 +218,25 @@ type CardProps = {
   refresh: () => Promise<void>;
   gate: Gate;
   onDenied: () => void;
+  /** Called once the new price is in use. */
+  onSwitched?: () => void;
+  /** The flow for this fuel is showing, instead of its row in the list. */
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
 };
 
-function ProductCard({ data, product, refresh, gate, onDenied }: CardProps) {
+function ProductCard({
+  data,
+  product,
+  refresh,
+  gate,
+  onDenied,
+  onSwitched,
+  open,
+  onOpen,
+  onClose,
+}: CardProps) {
   const per = product.unit === 'KILOGRAMS' ? 'kilogram' : 'litre';
   /** Prices read as money ('US$1.50/L'), never as the stored digits ('1.500000'). */
   const shown = (value: string) =>
@@ -181,13 +248,17 @@ function ProductCard({ data, product, refresh, gate, onDenied }: CardProps) {
   const closed = useRef(new Set<string>());
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>();
-  const [priceError, setPriceError] = useState<string>();
-  const [readings, setReadings] = useState<Record<string, string>>({});
-  const [readingErrors, setReadingErrors] = useState<Record<string, string | undefined>>({});
-  const [attendantId, setAttendantId] = useState(data.attendants[0]?.id ?? '');
+  // Set once the new price is in use: the flow then shows its last screen.
+  const [finished, setFinished] = useState<string | null>(null);
 
   const change = product.change;
+  const screen = priceFlowScreen(change, product.nozzles, data.capabilities);
   const next = change ? nextPriceChangeStep(change, product.nozzles, data.capabilities) : null;
+  const waitingText = !change
+    ? 'A manager or owner needs to start a price change.'
+    : next && next.step !== 'NONE' && next.blockedBy
+      ? whoCanHelp(next.blockedBy)
+      : 'This change is on its way.';
 
   /** One command. A retry of the same body reuses its key, so it can never be applied twice. */
   async function post(url: string, body: Record<string, unknown>): Promise<unknown> {
@@ -237,9 +308,10 @@ function ProductCard({ data, product, refresh, gate, onDenied }: CardProps) {
     state: string | null,
     priceId: string | null,
     unitPrice: string,
+    version: number,
     plannedStart?: Date,
   ) {
-    const plan = quickSteps(state, data.capabilities);
+    const plan = quickSteps(state, data.capabilities, version);
     let id = priceId;
     for (const { step, expectedVersion } of plan.run) {
       if (step === 'DRAFT') {
@@ -268,36 +340,12 @@ function ProductCard({ data, product, refresh, gate, onDenied }: CardProps) {
     return plan.stoppedAt;
   }
 
-  function submitPrice(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const formData = new FormData(form);
-    const checked = checkNewPrice(
-      String(formData.get('price') ?? ''),
-      product.currentPrice,
-      product.unit,
-    );
-    if (!checked.ok) {
-      setPriceError(checked.message);
-      return;
-    }
-    // The planned start is typed in the station's own time, never the browser's.
-    const plannedText = String(formData.get('startsAt') ?? '').trim();
-    const plannedStart = plannedText
-      ? stationLocalToInstant(plannedText, data.station.timezone)
-      : null;
-    if (plannedText && !plannedStart) {
-      setPriceError('Enter the date and time the new price should start, or leave it empty.');
-      return;
-    }
-    setPriceError(undefined);
+  /** Saves the typed price and takes it as far as this person is allowed. */
+  function savePrice(unitPrice: string, plannedStart: Date | null) {
     gate(() =>
       run(async () => {
-        const stoppedAt = await advance(null, null, checked.value, plannedStart ?? undefined);
-        form.reset();
-        return stoppedAt
-          ? `The new price was saved. ${whoCanHelp(stoppedAt)}`
-          : 'The new price is ready. Now enter the pump meter readings.';
+        const stoppedAt = await advance(null, null, unitPrice, 0, plannedStart ?? undefined);
+        return stoppedAt ? `Saved. ${whoCanHelp(stoppedAt)}` : 'Saved. Now read the pump meters.';
       }),
     );
   }
@@ -306,43 +354,42 @@ function ProductCard({ data, product, refresh, gate, onDenied }: CardProps) {
     if (!change) return;
     gate(() =>
       run(async () => {
-        const stoppedAt = await advance(change.state, change.priceId, change.unitPrice);
-        return stoppedAt ? whoCanHelp(stoppedAt) : 'Done. The next step is below.';
+        const stoppedAt = await advance(
+          change.state,
+          change.priceId,
+          change.unitPrice,
+          change.version,
+        );
+        return stoppedAt ? whoCanHelp(stoppedAt) : 'Done. Next step below.';
       }),
     );
+  }
+
+  /** The command that puts the price in use, then the way out of the flow. */
+  async function switchOn(priceChange: NonNullable<typeof change>) {
+    await post('/api/forecourt/commands', {
+      commandType: 'ActivatePriceChange',
+      tenantId,
+      stationId,
+      priceId: priceChange.priceId,
+      expectedVersion: priceChange.version,
+    });
+    const message = `${product.name} now sells at ${shown(priceChange.unitPrice)}.`;
+    setFinished(message);
+    onSwitched?.();
+    return message;
   }
 
   function activate() {
     if (!change) return;
-    gate(() =>
-      run(async () => {
-        await post('/api/forecourt/commands', {
-          commandType: 'ActivatePriceChange',
-          tenantId,
-          stationId,
-          priceId: change.priceId,
-          expectedVersion: change.version,
-        });
-        return `${product.name} now sells at ${shown(change.unitPrice)}.`;
-      }),
-    );
+    gate(() => run(() => switchOn(change)));
   }
 
-  function submitReadings(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!change || !data.shift) return;
+  /** Reads every pump for the old price, then the new one, then switches the price on. */
+  function saveReadings(values: Record<string, string>, attendantId: string) {
+    if (!change || !data.shift || !attendantId) return;
     const shift = data.shift;
     const todo = product.nozzles.filter((nozzle) => !nozzle.done);
-    const errors: Record<string, string | undefined> = {};
-    const values: Record<string, string> = {};
-    for (const nozzle of todo) {
-      const checked = checkCutoverReading(readings[nozzle.nozzleId] ?? '', nozzle.lastReading);
-      if (checked.ok) values[nozzle.nozzleId] = checked.value;
-      else errors[nozzle.nozzleId] = checked.message;
-    }
-    setReadingErrors(errors);
-    if (Object.values(errors).some(Boolean)) return;
-    if (!attendantId) return;
     gate(() =>
       run(async () => {
         const base = {
@@ -392,154 +439,68 @@ function ProductCard({ data, product, refresh, gate, onDenied }: CardProps) {
         if (!data.capabilities.activate) {
           return `Pump readings saved. ${whoCanHelp('activate')}`;
         }
-        await post('/api/forecourt/commands', {
-          commandType: 'ActivatePriceChange',
-          tenantId,
-          stationId,
-          priceId: change.priceId,
-          expectedVersion: change.version,
-        });
-        return `${product.name} now sells at ${shown(change.unitPrice)}.`;
+        return switchOn(change);
       }),
     );
   }
 
-  const blocker = change ? readingsBlocker(data, product) : null;
+  function close() {
+    setFinished(null);
+    setOutcome(undefined);
+    onClose();
+  }
 
+  if (open) {
+    return (
+      <PriceFlow
+        data={data}
+        product={product}
+        screen={screen}
+        waitingText={waitingText}
+        busy={busy}
+        outcome={outcome}
+        finished={finished}
+        shown={shown}
+        per={per}
+        onSavePrice={savePrice}
+        onContinue={continueChange}
+        onSaveReadings={saveReadings}
+        onSwitch={activate}
+        onClearOutcome={() => setOutcome(undefined)}
+        onClose={close}
+      />
+    );
+  }
+
+  const action = priceFlowAction(screen);
   return (
-    <section className={`card ${styles.card}`} aria-label={product.name}>
-      <div className={styles.cardHead}>
-        <h3>{product.name}</h3>
-        <p className={styles.muted}>
-          {product.currentPrice === null
-            ? 'No price in use yet'
-            : `In use now: ${shown(product.currentPrice)}`}
-        </p>
-      </div>
-
-      {!change ? (
-        <form className={styles.form} onSubmit={submitPrice} noValidate>
-          <Field
-            id={`price-${product.productId}`}
-            label={`New price per ${per}`}
-            error={priceError}
-          >
-            <input
-              name="price"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="For example 1.65"
-            />
-          </Field>
-          <Field
-            id={`starts-${product.productId}`}
-            label="Planned start (optional)"
-            hint="The date and time you want it to start, in this station's time. The price really starts when the pump meters are read. Leave empty for now."
-          >
-            <input name="startsAt" type="datetime-local" />
-          </Field>
-          <div className={styles.actions}>
-            <Button type="submit" loading={busy} disabled={!data.capabilities.request}>
-              Change the price
-            </Button>
-          </div>
-          {!data.capabilities.request ? (
-            <p className={styles.muted}>A manager or owner needs to start a price change.</p>
-          ) : null}
-        </form>
-      ) : (
-        <div className={styles.form}>
-          <p className={styles.actions}>
-            <strong>New price: {shown(change.unitPrice)}</strong>
+    <section className={styles.tile} aria-label={product.name}>
+      <div className={styles.identity}>
+        <h2 className={styles.fuelName}>{product.name}</h2>
+        {change ? (
+          <p className={styles.next}>
+            <span className={styles.nextLabel}>New price</span>
+            <strong>{shown(change.unitPrice)}</strong>
             {change.plannedFrom ? (
-              <span className={styles.muted}>
-                Planned for {stationDateTime(change.plannedFrom, data.station.timezone)}
+              <span className={styles.nextWhen}>
+                from {stationDateTime(change.plannedFrom, data.station.timezone)}
               </span>
             ) : null}
-            <StatusBadge tone="pending">
-              {describePriceChange(
-                change.state,
-                product.nozzles.length > 0 && product.nozzles.every((nozzle) => nozzle.done),
-              )}
-            </StatusBadge>
           </p>
-
-          {next && next.step !== 'NONE' && next.blockedBy ? (
-            <p className={styles.muted}>{whoCanHelp(next.blockedBy)}</p>
-          ) : null}
-
-          {next && ['REQUEST', 'APPROVE', 'PREPARE'].includes(next.step) && !next.blockedBy ? (
-            <div className={styles.actions}>
-              <Button onClick={continueChange} loading={busy}>
-                Continue
-              </Button>
-            </div>
-          ) : null}
-
-          {next?.step === 'READINGS' && !next.blockedBy ? (
-            blocker ? (
-              <p className={styles.messageError}>{blocker}</p>
-            ) : (
-              <form className={styles.readings} onSubmit={submitReadings} noValidate>
-                <p className={styles.muted}>
-                  Read the number shown on each pump meter now. Pumps must not sell while you do
-                  this.
-                </p>
-                {data.attendants.length > 1 ? (
-                  <Field id={`who-${product.productId}`} label="Who is reading the meters?">
-                    <select
-                      value={attendantId}
-                      onChange={(event) => setAttendantId(event.target.value)}
-                    >
-                      {data.attendants.map((attendant) => (
-                        <option key={attendant.id} value={attendant.id}>
-                          {attendant.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                ) : null}
-                {product.nozzles
-                  .filter((nozzle) => !nozzle.done)
-                  .map((nozzle) => (
-                    <Field
-                      key={nozzle.nozzleId}
-                      id={`reading-${nozzle.nozzleId}`}
-                      label={nozzle.label}
-                      hint={nozzle.lastReading ? `Last reading: ${nozzle.lastReading}` : undefined}
-                      error={readingErrors[nozzle.nozzleId]}
-                    >
-                      <input
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={readings[nozzle.nozzleId] ?? ''}
-                        onChange={(event) =>
-                          setReadings((current) => ({
-                            ...current,
-                            [nozzle.nozzleId]: event.target.value,
-                          }))
-                        }
-                      />
-                    </Field>
-                  ))}
-                <div className={styles.actions}>
-                  <Button type="submit" loading={busy}>
-                    Save readings and switch the price
-                  </Button>
-                </div>
-              </form>
-            )
-          ) : null}
-
-          {next?.step === 'ACTIVATE' && !next.blockedBy ? (
-            <div className={styles.actions}>
-              <Button onClick={activate} loading={busy}>
-                Switch to {shown(change.unitPrice)} now
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      )}
+        ) : null}
+        {screen === 'waiting' ? <p className={styles.muted}>{waitingText}</p> : null}
+      </div>
+      <div className={styles.now}>
+        <span className={styles.eyebrow}>In use now</span>
+        <span className={styles.nowValue}>
+          {product.currentPrice === null ? 'No price yet' : shown(product.currentPrice)}
+        </span>
+      </div>
+      {action ? (
+        <Button variant={change ? 'primary' : 'secondary'} onClick={onOpen}>
+          {action}
+        </Button>
+      ) : null}
 
       {product.history && product.history.length > 0 ? (
         <details className={styles.history}>
@@ -557,15 +518,369 @@ function ProductCard({ data, product, refresh, gate, onDenied }: CardProps) {
           </ul>
         </details>
       ) : null}
-
-      {outcome ? (
-        <p
-          className={outcome.kind === 'error' ? styles.messageError : styles.message}
-          role={outcome.kind === 'error' ? 'alert' : 'status'}
-        >
-          {outcome.message}
-        </p>
-      ) : null}
     </section>
   );
+}
+
+type FlowStep = 'price' | 'review' | 'approve' | 'meters' | 'check' | 'switch' | 'waiting';
+
+const APPROVE_TITLE: Record<string, string> = {
+  DRAFT: 'Send the new price of {fuel} for approval',
+  PENDING_APPROVAL: 'Approve the new price of {fuel}',
+  APPROVED: 'Get the new price of {fuel} ready',
+};
+
+type FlowProps = {
+  data: PriceChangeData;
+  product: PriceChangeProduct;
+  screen: PriceFlowScreen;
+  waitingText: string;
+  busy: boolean;
+  outcome?: Outcome;
+  /** The sentence shown once the price is in use. */
+  finished: string | null;
+  shown: (value: string) => string;
+  per: string;
+  onSavePrice: (unitPrice: string, plannedStart: Date | null) => void;
+  onContinue: () => void;
+  onSaveReadings: (values: Record<string, string>, attendantId: string) => void;
+  onSwitch: () => void;
+  onClearOutcome: () => void;
+  onClose: () => void;
+};
+
+/**
+ * One fuel's price, one question per screen: the new price, a check, the pump meters, a check,
+ * then the switch. Where it opens, and where it goes after a save, follows the change on the
+ * server, so a reload or another person finishing a step always lands on the right screen.
+ */
+function PriceFlow({
+  data,
+  product,
+  screen,
+  waitingText,
+  busy,
+  outcome,
+  finished,
+  shown,
+  per,
+  onSavePrice,
+  onContinue,
+  onSaveReadings,
+  onSwitch,
+  onClearOutcome,
+  onClose,
+}: FlowProps) {
+  const change = product.change;
+  // Fixed when the flow opens, so "Step 2 of 4" does not change under the person.
+  const [sequence] = useState(() => priceFlowSequence(screen));
+  const wizard = useWizard<FlowStep>({ start: screen, sequence, onCancel: onClose });
+  const { show } = wizard;
+  const lastScreen = useRef(screen);
+  useEffect(() => {
+    if (lastScreen.current === screen) return;
+    lastScreen.current = screen;
+    show(screen);
+  }, [screen, show]);
+
+  const [typed, setTyped] = useState('');
+  const [startsAt, setStartsAt] = useState('');
+  const [value, setValue] = useState('');
+  const [planned, setPlanned] = useState<Date | null>(null);
+  const [readings, setReadings] = useState<Record<string, string>>({});
+  const [checked, setChecked] = useState<Record<string, string>>({});
+  const [attendantId, setAttendantId] = useState(data.attendants[0]?.id ?? '');
+
+  const shownWizard = { ...wizard, total: sequence.length };
+  const alone = { ...wizard, position: 1, total: 0 };
+  const timezone = data.station.timezone;
+  const todo = product.nozzles.filter((nozzle) => !nozzle.done);
+  const result = outcome ? (
+    <p
+      className={outcome.kind === 'error' ? styles.messageError : styles.message}
+      role={outcome.kind === 'error' ? 'alert' : 'status'}
+    >
+      {outcome.message}
+    </p>
+  ) : null;
+
+  let body: ReactNode;
+
+  if (finished) {
+    body = (
+      <WizardStep wizard={alone} title={finished}>
+        <div>
+          <Button onClick={onClose}>Back to prices</Button>
+        </div>
+      </WizardStep>
+    );
+  } else if (wizard.step === 'waiting') {
+    body = (
+      <WizardStep wizard={alone} title={product.name}>
+        <WizardNotice>{waitingText}</WizardNotice>
+        {result}
+        <div>
+          <Button variant="secondary" onClick={onClose}>
+            Back to prices
+          </Button>
+        </div>
+      </WizardStep>
+    );
+  } else if (wizard.step === 'price') {
+    body = (
+      <WizardStep
+        wizard={shownWizard}
+        title={`What is the new price per ${per} of ${product.name}?`}
+        hint={product.currentPrice ? `Now ${shown(product.currentPrice)}` : 'No price yet'}
+      >
+        <NumericInput
+          id="price"
+          label={`New price per ${per}`}
+          unit={`US$ per ${product.unit === 'KILOGRAMS' ? 'kg' : 'L'}`}
+          value={typed}
+          error={wizard.errors.price}
+          required
+          autoComplete="off"
+          placeholder="1.65"
+          onChange={(event) => setTyped(event.target.value)}
+        />
+        <Field id="starts-at" label="Planned start" optional error={wizard.errors['starts-at']}>
+          <input
+            id="starts-at"
+            type="datetime-local"
+            value={startsAt}
+            onChange={(event) => setStartsAt(event.target.value)}
+          />
+        </Field>
+        <WizardActions
+          wizard={wizard}
+          onContinue={() => {
+            const checkedPrice = checkNewPrice(typed, product.currentPrice, product.unit);
+            const errors: Record<string, string> = {};
+            if (!checkedPrice.ok) errors.price = checkedPrice.message;
+            // The planned start is typed in the station's own time, never the browser's.
+            const plannedText = startsAt.trim();
+            const plannedStart = plannedText ? stationLocalToInstant(plannedText, timezone) : null;
+            if (plannedText && !plannedStart) {
+              errors['starts-at'] =
+                'Enter the date and time the new price should start, or leave it empty.';
+            }
+            if (wizard.advance(errors, 'review', 'review') && checkedPrice.ok) {
+              setValue(checkedPrice.value);
+              setPlanned(plannedStart);
+            }
+          }}
+        />
+      </WizardStep>
+    );
+  } else if (wizard.step === 'review') {
+    const plan = quickSteps(null, data.capabilities);
+    body = (
+      <WizardStep wizard={shownWizard} title={`Check the new price of ${product.name}`}>
+        <WizardSummary>
+          <WizardSummaryRow label="Now">
+            {product.currentPrice === null ? 'No price yet' : shown(product.currentPrice)}
+          </WizardSummaryRow>
+          <WizardSummaryRow label="New price" onChange={() => wizard.change('price')}>
+            {shown(value)}
+          </WizardSummaryRow>
+          <WizardSummaryRow label="Starts" onChange={() => wizard.change('price')}>
+            {planned
+              ? stationDateTime(planned.toISOString(), timezone)
+              : 'When the meters are read'}
+          </WizardSummaryRow>
+        </WizardSummary>
+        <WizardNotice>
+          {plan.stoppedAt
+            ? `Saved and sent on. ${whoCanHelp(plan.stoppedAt)}`
+            : 'Saved and approved. Next: read the pump meters.'}
+        </WizardNotice>
+        {result}
+        <WizardActions
+          wizard={wizard}
+          busy={busy}
+          continueLabel="Save the new price"
+          onContinue={() => {
+            onClearOutcome();
+            onSavePrice(value, planned);
+          }}
+        />
+      </WizardStep>
+    );
+  } else if (wizard.step === 'approve' && change) {
+    body = (
+      <WizardStep
+        wizard={shownWizard}
+        title={(APPROVE_TITLE[change.state] ?? 'Move the new price of {fuel} on').replace(
+          '{fuel}',
+          product.name,
+        )}
+      >
+        <WizardSummary>
+          <WizardSummaryRow label="Now">
+            {product.currentPrice === null ? 'No price yet' : shown(product.currentPrice)}
+          </WizardSummaryRow>
+          <WizardSummaryRow label="New price">{shown(change.unitPrice)}</WizardSummaryRow>
+        </WizardSummary>
+        {result}
+        <WizardActions
+          wizard={wizard}
+          busy={busy}
+          continueLabel="Continue"
+          onContinue={() => {
+            onClearOutcome();
+            onContinue();
+          }}
+        />
+      </WizardStep>
+    );
+  } else if (wizard.step === 'meters' && change) {
+    const blocker = readingsBlocker(data, product);
+    body = (
+      <WizardStep
+        wizard={shownWizard}
+        title={`What do the pump meters of ${product.name} show now?`}
+        hint="Pumps must not sell meanwhile."
+      >
+        {blocker ? (
+          <>
+            <p className={styles.blocker}>{blocker}</p>
+            <div>
+              <Button variant="secondary" onClick={onClose}>
+                Back to prices
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            {data.attendants.length > 1 ? (
+              <Field id="who" label="Who is reading the meters?">
+                <select
+                  id="who"
+                  className={styles.who}
+                  value={attendantId}
+                  onChange={(event) => setAttendantId(event.target.value)}
+                >
+                  {data.attendants.map((attendant) => (
+                    <option key={attendant.id} value={attendant.id}>
+                      {attendant.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : null}
+            <ul className={styles.readingList}>
+              {todo.map((nozzle) => (
+                <li key={nozzle.nozzleId} className={styles.reading}>
+                  <NumericInput
+                    id={`reading-${nozzle.nozzleId}`}
+                    label={nozzle.label}
+                    hint={nozzle.lastReading ? `Last reading: ${nozzle.lastReading}` : undefined}
+                    error={wizard.errors[`reading-${nozzle.nozzleId}`]}
+                    autoComplete="off"
+                    value={readings[nozzle.nozzleId] ?? ''}
+                    onChange={(event) =>
+                      setReadings((current) => ({
+                        ...current,
+                        [nozzle.nozzleId]: event.target.value,
+                      }))
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+            {result}
+            <WizardActions
+              wizard={wizard}
+              onContinue={() => {
+                const errors: Record<string, string> = {};
+                const values: Record<string, string> = {};
+                for (const nozzle of todo) {
+                  const check = checkCutoverReading(
+                    readings[nozzle.nozzleId] ?? '',
+                    nozzle.lastReading,
+                  );
+                  if (check.ok) values[nozzle.nozzleId] = check.value;
+                  else errors[`reading-${nozzle.nozzleId}`] = check.message;
+                }
+                if (!attendantId) errors.who = 'Choose who is reading the meters.';
+                onClearOutcome();
+                if (wizard.advance(errors, 'check', 'check')) setChecked(values);
+              }}
+            />
+          </>
+        )}
+      </WizardStep>
+    );
+  } else if (wizard.step === 'check' && change) {
+    const reader = data.attendants.find((attendant) => attendant.id === attendantId);
+    body = (
+      <WizardStep wizard={shownWizard} title={`Check the meter readings of ${product.name}`}>
+        <WizardSummary>
+          {todo.map((nozzle) => (
+            <WizardSummaryRow
+              key={nozzle.nozzleId}
+              label={nozzle.label}
+              onChange={() => wizard.change('meters')}
+            >
+              {checked[nozzle.nozzleId]}
+            </WizardSummaryRow>
+          ))}
+          {data.attendants.length > 1 && reader ? (
+            <WizardSummaryRow label="Read by" onChange={() => wizard.change('meters')}>
+              {reader.name}
+            </WizardSummaryRow>
+          ) : null}
+        </WizardSummary>
+        <WizardNotice>
+          {data.capabilities.activate
+            ? `Puts ${shown(change.unitPrice)} in use now.`
+            : `Readings are saved. ${whoCanHelp('activate')}`}
+        </WizardNotice>
+        {result}
+        <WizardActions
+          wizard={wizard}
+          busy={busy}
+          continueLabel={
+            data.capabilities.activate ? 'Save and switch the price' : 'Save the readings'
+          }
+          onContinue={() => {
+            onClearOutcome();
+            onSaveReadings(checked, attendantId);
+          }}
+        />
+      </WizardStep>
+    );
+  } else if (wizard.step === 'switch' && change) {
+    body = (
+      <WizardStep
+        wizard={alone}
+        title={`Start using ${shown(change.unitPrice)} for ${product.name}?`}
+      >
+        {result}
+        <WizardActions
+          wizard={wizard}
+          busy={busy}
+          continueLabel={`Switch to ${shown(change.unitPrice)} now`}
+          onContinue={() => {
+            onClearOutcome();
+            onSwitch();
+          }}
+        />
+      </WizardStep>
+    );
+  } else {
+    body = (
+      <WizardStep wizard={alone} title={product.name}>
+        <WizardNotice>{waitingText}</WizardNotice>
+        <div>
+          <Button variant="secondary" onClick={onClose}>
+            Back to prices
+          </Button>
+        </div>
+      </WizardStep>
+    );
+  }
+
+  return <WizardCard>{body}</WizardCard>;
 }

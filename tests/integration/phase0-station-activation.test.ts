@@ -176,7 +176,9 @@ describe('Phase 0 station activation in PostgreSQL', () => {
       ]),
     );
 
-    const editedSchedule = await postCommand(
+    // An owner may change the shifts of a live station. With no shift open,
+    // retiming takes effect straight away and can be put back.
+    const retimed = await postCommand(
       {
         commandType: 'DefineShiftTemplate',
         tenantId: ids.tenant,
@@ -186,29 +188,28 @@ describe('Phase 0 station activation in PostgreSQL', () => {
         code: 'DAY',
         name: 'Day Shift',
         startTime: '07:00',
-        durationMinutes: 720,
+        durationMinutes: 660,
         active: true,
       },
-      `phase0-edit-activated-schedule-${ids.onboarding}`,
+      `phase0-retime-activated-schedule-${ids.onboarding}`,
     );
-    expect(editedSchedule.status).toBe(409);
-
-    const disabledSchedule = await postCommand(
+    expect(retimed.status, await retimed.clone().text()).toBe(200);
+    const restored = await postCommand(
       {
         commandType: 'DefineShiftTemplate',
         tenantId: ids.tenant,
         stationId: ids.onboarding,
-        shiftTemplateId: ids.nightTemplate,
-        expectedVersion: 0,
-        code: 'NIGHT',
-        name: 'Night Shift',
-        startTime: '18:00',
+        shiftTemplateId: ids.dayTemplate,
+        expectedVersion: 1,
+        code: 'DAY',
+        name: 'Day Shift',
+        startTime: '06:00',
         durationMinutes: 720,
-        active: false,
+        active: true,
       },
-      `phase0-disable-activated-schedule-${ids.onboarding}`,
+      `phase0-restore-activated-schedule-${ids.onboarding}`,
     );
-    expect(disabledSchedule.status).toBe(409);
+    expect(restored.status, await restored.clone().text()).toBe(200);
 
     const station = await client<{ status: string; timezone: string }[]>`
       select status, timezone from app.stations where tenant_id = ${ids.tenant} and id = ${ids.onboarding}
@@ -326,6 +327,38 @@ describe('Phase 0 station activation in PostgreSQL', () => {
       await expect(again.json()).resolves.toMatchObject({
         message: expect.stringContaining('already been opened'),
       });
+
+      // While that shift is open, its times cannot change and it cannot be turned off,
+      // but it can be renamed.
+      const [open] = await client<{ version: number }[]>`
+        select version from app.shift_templates
+        where tenant_id = ${ids.tenant} and station_id = ${ids.onboarding} and id = ${opening.template}
+      `;
+      const edit = (patch: Record<string, unknown>) =>
+        postCommand(
+          {
+            commandType: 'DefineShiftTemplate',
+            tenantId: ids.tenant,
+            stationId: ids.onboarding,
+            shiftTemplateId: opening.template,
+            expectedVersion: open!.version,
+            code: nightOpen ? 'NIGHT' : 'DAY',
+            name: nightOpen ? 'Night Shift' : 'Day Shift',
+            startTime: opening.local,
+            durationMinutes: 720,
+            active: true,
+            ...patch,
+          },
+          `phase0-open-edit-${randomUUID()}`,
+        );
+      const whileOpen = await edit({ startTime: '09:00' });
+      expect(whileOpen.status).toBe(409);
+      await expect(whileOpen.json()).resolves.toMatchObject({
+        message: expect.stringContaining('still open'),
+      });
+      expect((await edit({ active: false })).status).toBe(409);
+      const renamed = await edit({ name: 'Renamed shift' });
+      expect(renamed.status, await renamed.clone().text()).toBe(200);
     }
     if (!nightOpen) {
       // More than 30 minutes before its start, a shift is refused and told when it can be opened.
@@ -412,6 +445,72 @@ describe('Phase 0 station activation in PostgreSQL', () => {
       where station.tenant_id = ${ids.tenant} and station.id = ${ids.raceEditStation}
     `;
     expect(editRaceState).toEqual([{ status: 'ACTIVE', start_time: '07:00' }]);
+
+    // A live station may switch a shift off while another stays, but never its last one.
+    const raceVersions = await client<{ id: string; version: number }[]>`
+      select id, version from app.shift_templates
+      where tenant_id = ${ids.tenant} and station_id = ${ids.raceEditStation}
+    `;
+    const versionOf = (id: string) => raceVersions.find((row) => row.id === id)!.version;
+    const switchOff = (id: string, code: string, startTime: string, expectedVersion: number) =>
+      postCommand(
+        {
+          commandType: 'DefineShiftTemplate',
+          tenantId: ids.tenant,
+          stationId: ids.raceEditStation,
+          shiftTemplateId: id,
+          expectedVersion,
+          code,
+          name: code,
+          startTime,
+          durationMinutes: 720,
+          active: false,
+        },
+        `phase0-switch-off-${id}-${expectedVersion}`,
+      );
+    const nightOff = await switchOff(
+      ids.raceEditNightTemplate,
+      'NIGHT',
+      '18:00',
+      versionOf(ids.raceEditNightTemplate),
+    );
+    expect(nightOff.status, await nightOff.clone().text()).toBe(200);
+    const lastOff = await switchOff(
+      ids.raceEditDayTemplate,
+      'DAY',
+      '07:00',
+      versionOf(ids.raceEditDayTemplate),
+    );
+    expect(lastOff.status).toBe(409);
+    await expect(lastOff.json()).resolves.toMatchObject({
+      message: expect.stringContaining('at least one active shift'),
+    });
+
+    // A switched-off shift keeps its code. Adding a new shift that asks for the same code
+    // still succeeds: the server hands out the next free one instead of refusing.
+    const addedTemplate = randomUUID();
+    const added = await postCommand(
+      {
+        commandType: 'DefineShiftTemplate',
+        tenantId: ids.tenant,
+        stationId: ids.raceEditStation,
+        shiftTemplateId: addedTemplate,
+        expectedVersion: 0,
+        code: 'NIGHT',
+        name: 'Night Shift',
+        startTime: '19:00',
+        durationMinutes: 600,
+        active: true,
+      },
+      `phase0-add-after-off-${addedTemplate}`,
+    );
+    expect(added.status, await added.clone().text()).toBe(200);
+    const addedRow = await client<{ code: string; active: boolean }[]>`
+      select code, active from app.shift_templates
+      where tenant_id = ${ids.tenant} and station_id = ${ids.raceEditStation}
+        and id = ${addedTemplate}
+    `;
+    expect(addedRow).toEqual([{ code: 'NIGHT-2', active: true }]);
   });
 
   it('denies wrong-tenant and missing station.manage requests and rejects an invalid source state', async () => {

@@ -71,7 +71,7 @@ three questions asked in the working session).
   (`INVENTORY.TANK_UPDATED`, `SETUP.PUMP_UPDATED`, `SETUP.NOZZLE_UPDATED`; shifts keep their existing audit).
 - **Not changeable:** the fuel in a tank or on a nozzle, and a nozzle's meter. Past dips, deliveries and
   sales are recorded against them; a different fuel means a new tank or nozzle. A shift schedule on an
-  already-activated station with start times stays refused by the existing rule.
+  already-activated station with start times was refused by this rule; **superseded by DEC-067**.
 - **Prices.** A supervisor holds `price.change.request` (migration 0090), so they can start a change for
   their own station (an area manager, which holds the supervisor's permissions, can do the same over its stations) and, as before, prepare it and take the meter readings. Approving and activating
   remain with the owner/administrator, and DEC-049 (the requester may not approve unless nobody else
@@ -1425,3 +1425,15 @@ Date: 2026-12-08. Source: the client, through the team ("write several release n
 6. **Removing a draft (project lead, 2026-12-08).** A draft that is no longer wanted can be removed from its page ("More" > "Remove draft…", with a confirmation). Anyone who may prepare drafts (`release_note.create`) may remove one; no new permission. Nothing is deleted: the draft moves to a `DISCARDED` state, leaves every list and cannot be opened, edited, issued or brought back. It never had a number, so no number is lost. An issued note can never be removed, only cancelled as before. Enforced by the database too (trigger `release_notes_discard_guard`) and recorded in the audit log (`RELEASE_NOTE.DRAFT_DISCARDED`) with who and when.
 7. **The date on the note is the person's choice (project lead, 2026-12-08).** Issuing asks which date the note should carry: the date it was written, today, or any other date. The chosen date is the printed date and sets the numbering year, so a note issued in January can still be dated and numbered in December if the person chooses so. The date is checked as a real date and must not be after "valid until". The date is still fixed once the note is issued. Left unspecified by an older client, the draft's own date stays.
 8. **Schema (addition).** Migration 0133 also adds `discarded_at` and `discarded_by`, the `DISCARDED` status, and the discard trigger; the numbered check now allows `DISCARDED` to have no number. Still additive, still not applied to production.
+
+## DEC-067 — Owners and administrators can change the shifts of a live station (2026-12-09)
+
+Date: 2026-12-09. Source: the project lead, after a "night shift 18:01 to 06:00" could not be added to a live station. Supersedes the line in the station-edit decision that kept an activated station's shift schedule refused.
+
+1. **Who.** Only OWNER and ADMINISTRATOR (permission `shift.template.manage`, step-up, audit event per change). Supervisors cannot.
+2. **When it takes effect.** Immediately.
+3. **Adding or renaming a shift** is always allowed. Old days show the new name.
+4. **Changing the times of a shift, or turning it off, is refused while a shift from it is still open** (anything not completed, cancelled or not operated), with a plain message. Shifts already worked keep their own recorded times.
+5. **The last active shift cannot be turned off.**
+6. **No overlap.** The setup wizard blocks a shift that overlaps another active shift (including across midnight) and suggests the previous shift's end as the next start (06:00 to 18:00, then 18:00). The database trigger from migration 0092 remains the final guard.
+7. **No migration.** The refusal was in the command only; nothing in the schema changes.

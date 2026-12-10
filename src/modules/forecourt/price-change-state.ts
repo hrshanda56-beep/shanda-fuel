@@ -191,26 +191,31 @@ export function readingsBlocker(data: PriceChangeData, product: PriceChangeProdu
 
 export type QuickStep = 'DRAFT' | 'REQUEST' | 'APPROVE' | 'PREPARE';
 
-/** The order a price travels in, the permission each step needs and the version it expects. */
+/** The order a price travels in and the permission each step needs. */
 const QUICK_STEPS: Array<{
   step: QuickStep;
   needs: keyof PriceChangeCapabilities;
   after: string | null;
-  expectedVersion: number;
 }> = [
-  { step: 'DRAFT', needs: 'request', after: null, expectedVersion: 0 },
-  { step: 'REQUEST', needs: 'request', after: 'DRAFT', expectedVersion: 0 },
-  { step: 'APPROVE', needs: 'approve', after: 'PENDING_APPROVAL', expectedVersion: 1 },
-  { step: 'PREPARE', needs: 'prepare', after: 'APPROVED', expectedVersion: 2 },
+  { step: 'DRAFT', needs: 'request', after: null },
+  { step: 'REQUEST', needs: 'request', after: 'DRAFT' },
+  { step: 'APPROVE', needs: 'approve', after: 'PENDING_APPROVAL' },
+  { step: 'PREPARE', needs: 'prepare', after: 'APPROVED' },
 ];
 
 /**
  * The steps to run in one go for a price in `state` (null when there is no change yet), in order,
  * stopping at the first one this person is not allowed to do. `stoppedAt` names that permission.
+ *
+ * Every step moves the price's version on by one (making the draft does not), and the server
+ * refuses a step sent against any other version. So each step is given the price's real version,
+ * `version`, and counts up from it. A new price starts at 0. Nothing here assumes how many steps
+ * the price has already been through.
  */
 export function quickSteps(
   state: string | null,
   can: PriceChangeCapabilities,
+  version = 0,
 ): {
   run: Array<{ step: QuickStep; expectedVersion: number }>;
   stoppedAt?: keyof PriceChangeCapabilities;
@@ -218,9 +223,65 @@ export function quickSteps(
   const start = QUICK_STEPS.findIndex((entry) => entry.after === state);
   if (start === -1) return { run: [] };
   const run: Array<{ step: QuickStep; expectedVersion: number }> = [];
+  let expectedVersion = state === null ? 0 : version;
   for (const entry of QUICK_STEPS.slice(start)) {
     if (!can[entry.needs]) return { run, stoppedAt: entry.needs };
-    run.push({ step: entry.step, expectedVersion: entry.expectedVersion });
+    run.push({ step: entry.step, expectedVersion });
+    if (entry.step !== 'DRAFT') expectedVersion += 1;
   }
   return { run };
+}
+
+/** The screens of one fuel's price flow. */
+export type PriceFlowScreen = 'price' | 'approve' | 'meters' | 'switch' | 'waiting';
+
+/**
+ * The screen a fuel's price flow opens on, from where its change has got to. `waiting` means this
+ * person cannot take the next step (or there is none), so the flow only says who can.
+ */
+export function priceFlowScreen(
+  change: Pick<PriceChange, 'state'> | null,
+  nozzles: Array<Pick<PriceChangeNozzle, 'done'>>,
+  can: PriceChangeCapabilities,
+): PriceFlowScreen {
+  if (!change) return can.request ? 'price' : 'waiting';
+  const next = nextPriceChangeStep(change, nozzles, can);
+  if (next.step === 'NONE' || next.blockedBy) return 'waiting';
+  if (next.step === 'READINGS') return 'meters';
+  if (next.step === 'ACTIVATE') return 'switch';
+  return 'approve';
+}
+
+/** The steps still ahead from a screen, for "Step 2 of 4". Fixed when the flow opens. */
+export function priceFlowSequence(
+  screen: PriceFlowScreen,
+): Array<'price' | 'review' | 'approve' | 'meters' | 'check' | 'switch' | 'waiting'> {
+  switch (screen) {
+    case 'price':
+      return ['price', 'review', 'meters', 'check'];
+    case 'approve':
+      return ['approve', 'meters', 'check'];
+    case 'meters':
+      return ['meters', 'check'];
+    case 'switch':
+      return ['switch'];
+    default:
+      return ['waiting'];
+  }
+}
+
+/** The button on a fuel's row that opens its flow, or null when there is nothing this person can do. */
+export function priceFlowAction(screen: PriceFlowScreen): string | null {
+  switch (screen) {
+    case 'price':
+      return 'Change the price';
+    case 'approve':
+      return 'Approve the price';
+    case 'meters':
+      return 'Read the pump meters';
+    case 'switch':
+      return 'Switch the price now';
+    default:
+      return null;
+  }
 }
