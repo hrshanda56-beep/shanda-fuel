@@ -406,9 +406,18 @@ export function WizardActions({
   );
 }
 
-export function WizardChoices({ label, children }: { label: string; children: ReactNode }) {
+export function WizardChoices({
+  label,
+  children,
+  multiple,
+}: {
+  label: string;
+  children: ReactNode;
+  /** The cards inside are ticked boxes, not one-of-several, so the group is not a radio group. */
+  multiple?: boolean;
+}) {
   return (
-    <div className={styles.choices} role="radiogroup" aria-label={label}>
+    <div className={styles.choices} role={multiple ? 'group' : 'radiogroup'} aria-label={label}>
       {children}
     </div>
   );

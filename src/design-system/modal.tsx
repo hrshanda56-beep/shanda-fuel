@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { ShellBack } from './shell-back';
 import { Icon } from './icons';
 import { acquireModalLock, isTopmostModal } from './modal-lock';
 
@@ -196,16 +197,6 @@ export function Modal({
       <>
         {createPortal(
           <div ref={overlayRef} className="wizard-page" data-modal-overlay="true">
-            <div className="wizard-page-back">
-              <button
-                type="button"
-                className="button button-quiet button-sm"
-                onClick={() => requestCloseRef.current()}
-                disabled={!dismissible}
-              >
-                ← {backLabel ? `All ${backLabel}` : 'Back'}
-              </button>
-            </div>
             <section
               ref={panelRef}
               className={`card wizard-page-card ${className}`.trim()}
@@ -213,6 +204,11 @@ export function Modal({
               aria-label={title}
               tabIndex={-1}
             >
+              <ShellBack
+                label={backLabel ? `All ${backLabel}` : 'Back'}
+                onClick={() => requestCloseRef.current()}
+                disabled={!dismissible}
+              />
               {content}
               {footer ? <div className="dialog-footer">{footer}</div> : null}
             </section>

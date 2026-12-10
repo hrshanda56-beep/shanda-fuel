@@ -547,25 +547,19 @@ export function CustomerDetailWorkspace({
   if (setupOpen === null && reason !== null && customer?.canManageConfiguration) setSetupOpen(true);
   const showProduct = customer?.recentTransactions.some((t) => t.productId !== null) ?? false;
 
-  const backLink = (
-    <>
-      {current ? (
-        <Link
-          className="button button-quiet"
-          href={buildContextHref('/customers/account-controls', search, current)}
-        >
-          Credit limits and details
-        </Link>
-      ) : null}
-      <Link className="button button-quiet" href={backHref}>
-        Back to customers
-      </Link>
-    </>
-  );
+  const backLink = current ? (
+    <Link
+      className="button button-quiet"
+      href={buildContextHref('/customers/account-controls', search, current)}
+    >
+      Credit limits and details
+    </Link>
+  ) : null;
 
   return (
     <div className="content-grid customer-workspace">
       <PageHeader
+        back={{ label: 'All customers', href: backHref }}
         eyebrow={scopeLabel ?? 'Customers'}
         title={customer?.displayName ?? 'Customer detail'}
         headingLevel="h2"
@@ -621,11 +615,6 @@ export function CustomerDetailWorkspace({
         <EmptyState
           title="We could not find this customer"
           message="They may belong to a different business than the one you have chosen at the top of the page."
-          action={
-            <Link className="button button-secondary" href={backHref}>
-              Back to customers
-            </Link>
-          }
         />
       ) : null}
 

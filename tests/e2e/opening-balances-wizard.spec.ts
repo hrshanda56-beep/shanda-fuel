@@ -102,15 +102,10 @@ test.describe('Opening balances wizard', () => {
     const seen = await mockApi(page);
     await startWizard(page);
 
-    // The question comes first, and No leaves without asking anything else.
+    // The first question is the day: there is no "do you want to?" screen in front of it.
     await expect(
-      page.getByRole('heading', { name: /add the opening balances now/i }),
+      page.getByRole('heading', { name: /which day are the figures for/i }),
     ).toBeVisible();
-    await next(page).click();
-    await expect(page.getByText('Choose Yes or No.')).toBeVisible();
-    await page.getByText('Yes', { exact: true }).click();
-    await next(page).click();
-
     await next(page).click();
     await expect(page.getByText('Choose the day these figures are for.')).toBeVisible();
     await page.locator('#asOf').fill('2026-11-20');
@@ -137,26 +132,29 @@ test.describe('Opening balances wizard', () => {
     await page.locator('#amount').fill('0');
     await next(page).click();
 
-    // A customer, then a supplier invoice.
-    await page.getByText('Yes', { exact: true }).click();
-    await next(page).click();
+    // A customer (amount and the optional due day on one screen), then a supplier invoice. The
+    // only choice after each is "No, that is all": there is no separate "any more?" question.
+    await expect(page.getByRole('heading', { name: /which customer owes money/i })).toBeVisible();
     await page.getByText('Moyo Transport', { exact: true }).click();
     await next(page).click();
+    await next(page).click();
+    await expect(page.getByText(/Enter how much they owe/)).toBeVisible();
     await page.locator('#amount').fill('320.50');
-    await next(page).click();
     await next(page).click(); // no due day
-    await page.getByRole('button', { name: 'No, that is all' }).click();
-    await page.getByText('Yes', { exact: true }).click();
-    await next(page).click();
+    await expect(
+      page.getByRole('heading', { name: /which supplier is still owed/i }),
+    ).toBeVisible();
     await page.getByText('Zuva Petroleum', { exact: true }).click();
     await next(page).click();
     await next(page).click();
     await expect(page.getByText('Enter the invoice number or reference.')).toBeVisible();
+    await expect(page.getByText(/Enter the unpaid amount/)).toBeVisible();
     await page.locator('#reference').fill('INV-1');
-    await next(page).click();
     await page.locator('#amount').fill('900');
-    await next(page).click();
     await next(page).click(); // no due day
+    await expect(
+      page.getByRole('heading', { name: /which supplier is owed for another invoice/i }),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'No, that is all' }).click();
 
     // Check: every figure in words, cash left out because of None.
@@ -169,17 +167,17 @@ test.describe('Opening balances wizard', () => {
     // The tank has fuel but no value, so the check screen says the station cannot go live yet.
     await expect(page.getByText(/Tank 1 has fuel but no value/)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Save as a draft' }).click();
-    await expect(page.getByRole('heading', { name: /Saved as a draft/i })).toBeVisible();
+    // One press saves and approves; the only thing left is the deliberate lock.
+    await page.getByRole('button', { name: 'Save and approve' }).click();
+    await expect(page.getByRole('heading', { name: /Approved/i })).toBeVisible();
     expect(seen.csv).toContain('TANK_STOCK');
     expect(seen.csv).toContain(',12500.5,');
     expect(seen.csv).toContain('CUSTOMER_CHARGE');
     expect(seen.csv).toContain('SUPPLIER_INVOICE');
     expect(seen.csv).not.toContain('CASH_BALANCE');
-    expect(seen.commands).toEqual(['CreateOpeningBalanceBatch']);
+    expect(seen.commands).toEqual(['CreateOpeningBalanceBatch', 'ApproveOpeningBalanceBatch']);
 
-    // Approve, then lock: locking needs the tick first.
-    await page.getByRole('button', { name: 'Approve the figures' }).click();
+    // Locking needs the tick first.
     const lock = page.getByRole('button', { name: 'Lock and post' });
     await expect(lock).toBeDisabled();
     await page.getByLabel(/locked figures cannot be edited/i).check();
@@ -195,8 +193,6 @@ test.describe('Opening balances wizard', () => {
   test('a reload part way through keeps the answers and offers to carry on', async ({ page }) => {
     await mockApi(page);
     await startWizard(page);
-    await page.getByText('Yes', { exact: true }).click();
-    await next(page).click();
     await page.locator('#asOf').fill('2026-11-20');
     await next(page).click();
     await page.locator('#litres').fill('12500.5');
@@ -227,8 +223,6 @@ test.describe('Opening balances wizard', () => {
   }) => {
     const seen = await mockApi(page, { id: 'b1', state: 'DRAFT' });
     await startWizard(page);
-    await page.getByText('Yes', { exact: true }).click();
-    await next(page).click();
     await page.locator('#asOf').fill('2026-11-20');
     await next(page).click();
     await page.locator('#litres').fill('1000');
@@ -236,27 +230,55 @@ test.describe('Opening balances wizard', () => {
     await page.getByRole('button', { name: 'None' }).click();
     await page.locator('#amount').fill('0');
     await next(page).click();
-    await page.getByText('No', { exact: true }).click(); // no customers owe
-    await next(page).click();
-    await page.getByText('No', { exact: true }).click(); // no supplier invoices
-    await next(page).click();
+    await page.getByRole('button', { name: 'No customer owes money' }).click();
+    await page.getByRole('button', { name: 'No unpaid invoices' }).click();
 
-    await page.getByRole('button', { name: 'Save as a draft' }).click();
-    // The same file is already a draft: nothing is created again, the wizard goes on to approval.
-    await expect(page.getByRole('heading', { name: /Saved as a draft/i })).toBeVisible();
-    expect(seen.commands).toEqual([]);
-    await page.getByRole('button', { name: 'Approve the figures' }).click();
+    await page.getByRole('button', { name: 'Save and approve' }).click();
+    // The same file is already a draft: nothing is created again, it is simply approved.
     await expect(page.getByRole('heading', { name: /Approved/i })).toBeVisible();
     expect(seen.commands).toEqual(['ApproveOpeningBalanceBatch']);
   });
 
-  test('No on the first question leaves without saving anything', async ({ page }) => {
+  test('Cancel on the first question leaves without saving anything', async ({ page }) => {
     const seen = await mockApi(page);
     await startWizard(page);
-    await page.getByText('No', { exact: true }).click();
-    await next(page).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'The whole station' })).toBeVisible();
     expect(seen.commands).toEqual([]);
+  });
+
+  test('going back and continuing again never doubles a customer or an invoice', async ({
+    page,
+  }) => {
+    const seen = await mockApi(page);
+    await startWizard(page);
+    await page.locator('#asOf').fill('2026-11-20');
+    await next(page).click();
+    await page.getByRole('button', { name: 'None' }).click();
+    await page.getByRole('button', { name: 'None' }).click();
+    await page.getByRole('button', { name: 'None' }).click();
+
+    await page.getByText('Moyo Transport', { exact: true }).click();
+    await next(page).click();
+    await page.locator('#amount').fill('100');
+    await next(page).click();
+    await page.getByText('Zuva Petroleum', { exact: true }).click();
+    await next(page).click();
+    await page.locator('#reference').fill('INV-1');
+    await page.locator('#amount').fill('50');
+    await next(page).click();
+    // Back to the invoice, change nothing, continue: still one invoice, no "already added" error.
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page.locator('#reference')).toHaveValue('INV-1');
+    await next(page).click();
+    await page.getByRole('button', { name: 'No, that is all' }).click();
+
+    await expect(page.getByRole('heading', { name: /Check the 2 opening figures/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Save as a draft only' }).click();
+    await expect(page.getByRole('heading', { name: /Saved as a draft/i })).toBeVisible();
+    expect(seen.csv.match(/SUPPLIER_INVOICE/g)).toHaveLength(1);
+    expect(seen.csv.match(/CUSTOMER_CHARGE/g)).toHaveLength(1);
+    expect(seen.commands).toEqual(['CreateOpeningBalanceBatch']);
   });
 
   for (const width of [320, 1280]) {
@@ -265,7 +287,7 @@ test.describe('Opening balances wizard', () => {
       await page.setViewportSize({ width, height: 900 });
       await startWizard(page);
       await expect(
-        page.getByRole('heading', { name: /add the opening balances now/i }),
+        page.getByRole('heading', { name: /which day are the figures for/i }),
       ).toBeVisible();
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { ShellBack } from '@/design-system/shell-back';
 import { buildContextHref, type ContextSelection } from '@/modules/context';
 import { Card, EmptyState, StatusBadge } from '@/design-system/primitives';
 import { formatTileMoney } from '@/modules/reporting/format';
@@ -40,11 +40,9 @@ export function SupplierPaymentProofView({
         <div className="panel-heading">
           <div>
             <p className="eyebrow">{supplierName}</p>
+            <ShellBack label="Back to supplier" href={backHref} />
             <h2 id="payment-proof-title">Payments and proof of payment</h2>
           </div>
-          <Link className="button button-secondary" href={backHref}>
-            Back to supplier
-          </Link>
         </div>
         <InfoTip>
           Add a photo or PDF of the bank slip or transfer confirmation to each payment. Proof is

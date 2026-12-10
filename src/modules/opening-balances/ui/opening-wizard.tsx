@@ -22,11 +22,9 @@ import {
 } from '@/design-system/wizard';
 import { wizardDraftKey } from '@/design-system/wizard-draft';
 import {
-  WizardAnother,
   WizardConfirm,
   WizardOptions,
   WizardResumeNotice,
-  WizardYesNo,
   useWizardDraft,
 } from '@/design-system/wizard-kit';
 import { tankLabel } from '@/modules/inventory/ui/tank-overview-model';
@@ -56,20 +54,12 @@ import {
 } from '../wizard';
 
 type Screen =
-  | 'ask'
   | 'date'
   | Section
-  | 'custAsk'
   | 'custPick'
   | 'custAmount'
-  | 'custDue'
-  | 'custMore'
-  | 'suppAsk'
   | 'suppPick'
-  | 'suppRef'
-  | 'suppAmount'
-  | 'suppDue'
-  | 'suppMore'
+  | 'suppInvoice'
   | 'review'
   | 'draft'
   | 'approved'
@@ -89,7 +79,7 @@ type Preview = Readonly<{
 }>;
 
 /** The screens a saved draft may bring the person back to (never the ones after saving). */
-const RESUMABLE: readonly Screen[] = ['ask', 'date', 'custAsk', 'suppAsk', 'review'];
+const RESUMABLE: readonly Screen[] = ['date', 'custPick', 'suppPick', 'review'];
 
 /** The screen to rest on when the one showing needs an item picked first. */
 function restingScreen(step: Screen): Screen {
@@ -97,7 +87,7 @@ function restingScreen(step: Screen): Screen {
     return step;
   }
   if (step === 'tank' || step === 'cash' || step === 'bank') return 'date';
-  return step.startsWith('cust') ? 'custAsk' : 'suppAsk';
+  return step.startsWith('cust') ? 'custPick' : 'suppPick';
 }
 
 const BLANK_ENTRY = { litres: '', value: '', amount: '', reference: '', due: '' };
@@ -193,11 +183,11 @@ function Questions({
 }) {
   const left = todo(options);
   const [answers, setAnswers] = useState<OpeningAnswers>(BLANK_OPENING);
-  const [yes, setYes] = useState<boolean | null>(null);
   const [entry, setEntry] = useState(BLANK_ENTRY);
+  // `pick` is the customer or supplier being filled in; `choice` is the ticked one on a pick screen.
+  // They differ so Back from the next pick screen finds the details screen still knowing its item.
   const [pick, setPick] = useState<string | null>(null);
-  const [custYes, setCustYes] = useState<boolean | null>(null);
-  const [suppYes, setSuppYes] = useState<boolean | null>(null);
+  const [choice, setChoice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -205,8 +195,10 @@ function Questions({
   const [stepUp, setStepUp] = useState(false);
   const retry = useRef<(() => void) | null>(null);
   const keys = useRef(new Map<string, string>());
+  /** The supplier invoice last saved from the invoice screen (supplier and number). */
+  const editing = useRef<string | null>(null);
 
-  const wizard = useWizard<Screen>({ start: 'ask', sequence: [], onCancel: onClose });
+  const wizard = useWizard<Screen>({ start: 'date', sequence: [], onCancel: onClose });
   const alone = { ...wizard, position: 1, total: 0 };
   const errors = wizard.errors;
   const setE = (patch: Partial<typeof BLANK_ENTRY>) => setEntry((c) => ({ ...c, ...patch }));
@@ -218,7 +210,7 @@ function Questions({
   // answers already given kept.
   const draft = useWizardDraft<Screen, { answers?: OpeningAnswers }>({
     key: wizardDraftKey(['opening', tenantId, options.station.id]),
-    version: `${left.tank.length}.${left.cash.length}.${left.bank.length}.${left.customers.length}`,
+    version: `${left.tank.length}.${left.cash.length}.${left.bank.length}.${left.customers.length}.${options.suppliers.length}`,
     steps: RESUMABLE,
     wizard: {
       step: restingScreen(wizard.step),
@@ -256,13 +248,13 @@ function Questions({
   }
   function toCustomers() {
     if (left.customers.length === 0) return toSuppliers();
-    setCustYes(null);
-    wizard.go('custAsk', 0);
+    setChoice(null);
+    wizard.go('custPick', 0);
   }
   function toSuppliers() {
     if (options.suppliers.length === 0) return wizard.go('review', 0);
-    setSuppYes(null);
-    wizard.go('suppAsk', 0);
+    setChoice(null);
+    wizard.go('suppPick', 0);
   }
 
   /** Records or clears the figure of the item on screen, then moves to the next item. */
@@ -299,7 +291,33 @@ function Questions({
     return k;
   };
 
-  async function saveDraft() {
+  type Saved = { id: string; version: number };
+
+  /** Sends one step (approve or lock) for a batch. Says whether it went through, needs the identity check, or failed. */
+  async function transition(
+    commandType: 'ApproveOpeningBalanceBatch' | 'LockOpeningBalanceBatch',
+    target: Saved,
+    again: () => void,
+  ): Promise<'done' | 'stepUp' | 'failed'> {
+    const response = await post(
+      { commandType, tenantId, batchId: target.id, expectedVersion: target.version },
+      // The batch is part of the key, so a different set of figures never reuses an old answer.
+      keyFor(`${commandType}:${target.id}:${target.version}`),
+    );
+    if (await needsStepUp(response)) {
+      retry.current = again;
+      setStepUp(true);
+      return 'stepUp';
+    }
+    if (!response.ok) {
+      setFailure(await readError(response));
+      return 'failed';
+    }
+    return 'done';
+  }
+
+  /** Checks and saves the figures, and approves them straight away unless only a draft is wanted. */
+  async function save(approve: boolean) {
     setBusy(true);
     setProblems([]);
     setFailure(null);
@@ -315,44 +333,52 @@ function Questions({
       );
       if (!preview.ok) return setFailure(await readError(preview));
       const checked = (await preview.json()) as Preview;
+      let saved: Saved;
       if (checked.duplicateBatch) {
         // The same figures were saved before (for instance, then the page was left). Carry on from
         // where that batch is instead of leaving the person at a dead end.
         const { id, state } = checked.duplicateBatch;
-        if (state === 'DRAFT') {
-          setBatch({ id, version: 0 });
-          return wizard.go('draft', 0);
-        }
+        if (state === 'LOCKED') return wizard.go('locked', 0);
         if (state === 'APPROVED') {
           setBatch({ id, version: 1 });
           return wizard.go('approved', 0);
         }
-        if (state === 'LOCKED') return wizard.go('locked', 0);
-        return setFailure('These exact figures were already saved. Nothing more was saved.');
-      }
-      if (!checked.valid) {
-        return setProblems(
-          describeIssues(files.lines, [...checked.parserIssues, ...checked.resolutionIssues]),
+        if (state !== 'DRAFT') {
+          return setFailure('These exact figures were already saved. Nothing more was saved.');
+        }
+        saved = { id, version: 0 };
+      } else {
+        if (!checked.valid) {
+          return setProblems(
+            describeIssues(files.lines, [...checked.parserIssues, ...checked.resolutionIssues]),
+          );
+        }
+        const response = await post(
+          {
+            commandType: 'CreateOpeningBalanceBatch',
+            tenantId,
+            asOfDate: answers.asOf,
+            sourceFilename: `Opening balances, ${stationName}`,
+            csv: files.csv,
+          },
+          keyFor(files.csv),
         );
+        if (await needsStepUp(response)) {
+          retry.current = () => void save(approve);
+          return setStepUp(true);
+        }
+        if (!response.ok) return setFailure(await readError(response));
+        const made = (await response.json()) as { batchId: string; version: number };
+        saved = { id: made.batchId, version: made.version };
       }
-      const response = await post(
-        {
-          commandType: 'CreateOpeningBalanceBatch',
-          tenantId,
-          asOfDate: answers.asOf,
-          sourceFilename: `Opening balances, ${stationName}`,
-          csv: files.csv,
-        },
-        keyFor(files.csv),
-      );
-      if (await needsStepUp(response)) {
-        retry.current = () => void saveDraft();
-        return setStepUp(true);
-      }
-      if (!response.ok) return setFailure(await readError(response));
-      const made = (await response.json()) as { batchId: string; version: number };
-      setBatch({ id: made.batchId, version: made.version });
-      wizard.go('draft', 0);
+      setBatch(saved);
+      if (!approve) return wizard.go('draft', 0);
+      const result = await transition('ApproveOpeningBalanceBatch', saved, () => void save(true));
+      if (result === 'stepUp') return;
+      // Saved but not approved: the draft screen shows why and lets the person try again.
+      if (result === 'failed') return wizard.go('draft', 0);
+      setBatch({ id: saved.id, version: saved.version + 1 });
+      wizard.go('approved', 0);
     } catch {
       setFailure('That could not be saved. Check your connection and try again.');
     } finally {
@@ -365,15 +391,8 @@ function Questions({
     setBusy(true);
     setFailure(null);
     try {
-      const response = await post(
-        { commandType, tenantId, batchId: batch.id, expectedVersion: batch.version },
-        keyFor(`${commandType}:${batch.version}`),
-      );
-      if (await needsStepUp(response)) {
-        retry.current = () => void advance(commandType);
-        return setStepUp(true);
-      }
-      if (!response.ok) return setFailure(await readError(response));
+      const result = await transition(commandType, batch, () => void advance(commandType));
+      if (result !== 'done') return;
       if (commandType === 'ApproveOpeningBalanceBatch') {
         setBatch({ id: batch.id, version: batch.version + 1 });
         wizard.go('approved', 0);
@@ -405,40 +424,11 @@ function Questions({
   );
 
   const taken = answers.customers.map((c) => c.accountId);
-  const customersLeft = left.customers.filter((c) => !taken.includes(c.accountId));
+  const customersLeft = left.customers.filter(
+    (c) => !taken.includes(c.accountId) || c.accountId === pick,
+  );
   const element = ((): React.ReactNode => {
-    /* -------------------------------- the question -------------------------------- */
-    if (wizard.step === 'ask') {
-      return (
-        <WizardStep
-          wizard={alone}
-          title="Do you want to add the opening balances now?"
-          hint="Fuel, cash, bank, debts. You can skip any."
-        >
-          <WizardResumeNotice
-            offer={draft.offer}
-            onResume={draft.resume}
-            onDiscard={draft.discard}
-          />
-          <WizardYesNo
-            label="Add the opening balances now"
-            name="opening-ask"
-            value={yes}
-            onPick={setYes}
-          />
-          <FieldError text={errors.ask} />
-          <WizardActions
-            wizard={wizard}
-            onContinue={() => {
-              if (yes === null) return wizard.setErrors({ ask: 'Choose Yes or No.' });
-              if (yes) wizard.go('date', 0);
-              else onClose();
-            }}
-          />
-        </WizardStep>
-      );
-    }
-
+    /* -------------------------------- the day -------------------------------- */
     if (wizard.step === 'date') {
       return (
         <WizardStep
@@ -446,6 +436,11 @@ function Questions({
           title="Which day are the figures for?"
           hint="Use the day you counted the fuel and cash."
         >
+          <WizardResumeNotice
+            offer={draft.offer}
+            onResume={draft.resume}
+            onDiscard={draft.discard}
+          />
           <Field id="asOf" label="The day" error={errors.asOf} required>
             <input
               id="asOf"
@@ -572,7 +567,7 @@ function Questions({
         <WizardStep
           wizard={alone}
           title={`What is the balance of ${account.name}?`}
-          hint={`${account.bankName}. Bank account ${wizard.index + 1} of ${left.bank.length}. It belongs to the whole company, so it is asked once. A balance of 0 is fine.`}
+          hint={`${account.bankName}. Bank account ${wizard.index + 1} of ${left.bank.length}. A balance of 0 is fine.`}
         >
           <Field id="amount" label="Balance in US$" error={errors.amount} required>
             <input
@@ -606,52 +601,41 @@ function Questions({
     }
 
     /* ---------------------------------- customers ---------------------------------- */
-    if (wizard.step === 'custAsk') {
+    if (wizard.step === 'custPick') {
+      const first = answers.customers.length === 0;
       return (
         <WizardStep
           wizard={alone}
-          title="Did any customers owe you money before today?"
-          hint="Customer balances belong to the whole company."
+          title={first ? 'Which customer owes money?' : 'Which other customer owes money?'}
+          hint={first ? 'Customer balances belong to the whole company.' : undefined}
         >
-          <WizardYesNo
-            label="Customers owing money"
-            name="cust-ask"
-            value={custYes}
-            onPick={setCustYes}
-          />
-          <FieldError text={errors.ask} />
-          <WizardActions
-            wizard={wizard}
-            onContinue={() => {
-              if (custYes === null) return wizard.setErrors({ ask: 'Choose Yes or No.' });
-              if (custYes) {
-                setPick(null);
-                wizard.go('custPick', 0);
-              } else toSuppliers();
-            }}
-          />
-        </WizardStep>
-      );
-    }
-    if (wizard.step === 'custPick') {
-      return (
-        <WizardStep wizard={alone} title="Which customer owes money?">
           <WizardOptions<string>
             label="Customer"
             name="cust-pick"
-            value={pick}
-            onPick={setPick}
+            value={choice}
+            onPick={setChoice}
             options={customersLeft.map((c) => ({ value: c.accountId, label: c.name }))}
           />
           <FieldError text={errors.pick} />
           <WizardActions
             wizard={wizard}
             onContinue={() => {
-              const found = checkPick(pick, 'a customer');
+              const found = checkPick(choice, 'a customer');
               if (Object.keys(found).length > 0) return wizard.setErrors(found);
-              setEntry(BLANK_ENTRY);
+              setPick(choice);
+              const earlier = answers.customers.find((c) => c.accountId === choice);
+              setEntry(
+                earlier
+                  ? { ...BLANK_ENTRY, amount: earlier.amount, due: earlier.due }
+                  : BLANK_ENTRY,
+              );
               wizard.go('custAmount', 0);
             }}
+            extra={
+              <Button type="button" variant="quiet" onClick={toSuppliers}>
+                {first ? 'No customer owes money' : 'No, that is all'}
+              </Button>
+            }
           />
         </WizardStep>
       );
@@ -669,24 +653,7 @@ function Questions({
               onChange={(event) => setE({ amount: event.target.value })}
             />
           </Field>
-          <WizardActions
-            wizard={wizard}
-            onContinue={() =>
-              wizard.advance(checkAmount(entry.amount, 'how much they owe'), 'custDue')
-            }
-          />
-        </WizardStep>
-      );
-    }
-    if (wizard.step === 'custDue') {
-      const who = options.customers.find((c) => c.accountId === pick);
-      return (
-        <WizardStep
-          wizard={alone}
-          title="When is it due?"
-          hint="Optional. Leave it empty if there is no due day."
-        >
-          <Field id="due" label="Due day" error={errors.due} optional>
+          <Field id="due" label="Due day" hint="Optional." error={errors.due} optional>
             <input
               id="due"
               type="date"
@@ -697,13 +664,19 @@ function Questions({
           <WizardActions
             wizard={wizard}
             onContinue={() => {
-              const found = checkDue(entry.due, answers.asOf);
+              const found = {
+                ...checkAmount(entry.amount, 'how much they owe'),
+                ...checkDue(entry.due, answers.asOf),
+              };
               wizard.setErrors(found);
-              if (Object.keys(found).length > 0 || !who) return wizard.setFocusId('due');
+              if (Object.keys(found).length > 0 || !who) {
+                return wizard.setFocusId(Object.keys(found)[0] ?? 'amount');
+              }
+              // A customer is added once: going back and continuing again replaces, never doubles.
               setAnswers((c) => ({
                 ...c,
                 customers: [
-                  ...c.customers,
+                  ...c.customers.filter((other) => other.accountId !== who.accountId),
                   {
                     accountId: who.accountId,
                     name: who.name,
@@ -712,83 +685,58 @@ function Questions({
                   },
                 ],
               }));
-              wizard.go('custMore', 0);
+              const remaining = customersLeft.filter((c) => c.accountId !== who.accountId);
+              if (remaining.length === 0) return toSuppliers();
+              setChoice(null);
+              wizard.go('custPick', 0);
             }}
           />
         </WizardStep>
-      );
-    }
-    if (wizard.step === 'custMore') {
-      return (
-        <WizardAnother
-          wizard={alone}
-          title="Does another customer owe money?"
-          yesLabel="Yes, add another customer"
-          noLabel="No, that is all"
-          onYes={() => {
-            if (customersLeft.length === 0) return toSuppliers();
-            setPick(null);
-            wizard.go('custPick', 0);
-          }}
-          onNo={toSuppliers}
-        />
       );
     }
 
     /* ---------------------------------- suppliers ---------------------------------- */
-    if (wizard.step === 'suppAsk') {
+    if (wizard.step === 'suppPick') {
+      const first = answers.suppliers.length === 0;
       return (
         <WizardStep
           wizard={alone}
-          title="Do you have unpaid supplier invoices from before today?"
-          hint="Supplier invoices belong to the whole company."
+          title={
+            first ? 'Which supplier is still owed?' : 'Which supplier is owed for another invoice?'
+          }
+          hint={first ? 'Supplier invoices belong to the whole company.' : undefined}
         >
-          <WizardYesNo
-            label="Unpaid supplier invoices"
-            name="supp-ask"
-            value={suppYes}
-            onPick={setSuppYes}
-          />
-          <FieldError text={errors.ask} />
-          <WizardActions
-            wizard={wizard}
-            onContinue={() => {
-              if (suppYes === null) return wizard.setErrors({ ask: 'Choose Yes or No.' });
-              if (suppYes) {
-                setPick(null);
-                wizard.go('suppPick', 0);
-              } else wizard.go('review', 0);
-            }}
-          />
-        </WizardStep>
-      );
-    }
-    if (wizard.step === 'suppPick') {
-      return (
-        <WizardStep wizard={alone} title="Which supplier is still owed?">
           <WizardOptions<string>
             label="Supplier"
             name="supp-pick"
-            value={pick}
-            onPick={setPick}
+            value={choice}
+            onPick={setChoice}
             options={options.suppliers.map((s) => ({ value: s.code, label: s.name }))}
           />
           <FieldError text={errors.pick} />
           <WizardActions
             wizard={wizard}
             onContinue={() => {
-              const found = checkPick(pick, 'a supplier');
+              const found = checkPick(choice, 'a supplier');
               if (Object.keys(found).length > 0) return wizard.setErrors(found);
+              setPick(choice);
               setEntry(BLANK_ENTRY);
-              wizard.go('suppRef', 0);
+              editing.current = null;
+              wizard.go('suppInvoice', 0);
             }}
+            extra={
+              <Button type="button" variant="quiet" onClick={() => wizard.go('review', 0)}>
+                {first ? 'No unpaid invoices' : 'No, that is all'}
+              </Button>
+            }
           />
         </WizardStep>
       );
     }
-    if (wizard.step === 'suppRef') {
+    if (wizard.step === 'suppInvoice') {
+      const who = options.suppliers.find((s) => s.code === pick);
       return (
-        <WizardStep wizard={alone} title="What is the invoice number?">
+        <WizardStep wizard={alone} title={`What is still owed to ${who?.name ?? 'the supplier'}?`}>
           <Field
             id="reference"
             label="Invoice number or reference"
@@ -803,25 +751,7 @@ function Questions({
               onChange={(event) => setE({ reference: event.target.value })}
             />
           </Field>
-          <WizardActions
-            wizard={wizard}
-            onContinue={() =>
-              wizard.advance(
-                checkReference(
-                  entry.reference,
-                  answers.suppliers.filter((s) => s.code === pick).map((s) => s.reference),
-                ),
-                'suppAmount',
-              )
-            }
-          />
-        </WizardStep>
-      );
-    }
-    if (wizard.step === 'suppAmount') {
-      return (
-        <WizardStep wizard={alone} title="How much is still unpaid on it?">
-          <Field id="amount" label="Amount in US$" error={errors.amount} required>
+          <Field id="amount" label="Amount still unpaid in US$" error={errors.amount} required>
             <input
               id="amount"
               inputMode="decimal"
@@ -830,24 +760,7 @@ function Questions({
               onChange={(event) => setE({ amount: event.target.value })}
             />
           </Field>
-          <WizardActions
-            wizard={wizard}
-            onContinue={() =>
-              wizard.advance(checkAmount(entry.amount, 'the unpaid amount'), 'suppDue')
-            }
-          />
-        </WizardStep>
-      );
-    }
-    if (wizard.step === 'suppDue') {
-      const who = options.suppliers.find((s) => s.code === pick);
-      return (
-        <WizardStep
-          wizard={alone}
-          title="When is it due?"
-          hint="Optional. Leave it empty if there is no due day."
-        >
-          <Field id="due" label="Due day" error={errors.due} optional>
+          <Field id="due" label="Due day" hint="Optional." error={errors.due} optional>
             <input
               id="due"
               type="date"
@@ -858,13 +771,29 @@ function Questions({
           <WizardActions
             wizard={wizard}
             onContinue={() => {
-              const found = checkDue(entry.due, answers.asOf);
+              if (!who) return;
+              // The invoice just saved from this screen (reached again with Back) is replaced, not
+              // counted as a second one with the same number.
+              const others = answers.suppliers.filter(
+                (s) => `${s.code}\n${s.reference}` !== editing.current,
+              );
+              const found = {
+                ...checkReference(
+                  entry.reference,
+                  others.filter((s) => s.code === who.code).map((s) => s.reference),
+                ),
+                ...checkAmount(entry.amount, 'the unpaid amount'),
+                ...checkDue(entry.due, answers.asOf),
+              };
               wizard.setErrors(found);
-              if (Object.keys(found).length > 0 || !who) return wizard.setFocusId('due');
+              if (Object.keys(found).length > 0) {
+                return wizard.setFocusId(Object.keys(found)[0] ?? 'reference');
+              }
+              editing.current = `${who.code}\n${entry.reference}`;
               setAnswers((c) => ({
                 ...c,
                 suppliers: [
-                  ...c.suppliers,
+                  ...others,
                   {
                     code: who.code,
                     name: who.name,
@@ -874,25 +803,11 @@ function Questions({
                   },
                 ],
               }));
-              wizard.go('suppMore', 0);
+              setChoice(null);
+              wizard.go('suppPick', 0);
             }}
           />
         </WizardStep>
-      );
-    }
-    if (wizard.step === 'suppMore') {
-      return (
-        <WizardAnother
-          wizard={alone}
-          title="Is there another unpaid invoice?"
-          yesLabel="Yes, add another invoice"
-          noLabel="No, that is all"
-          onYes={() => {
-            setPick(null);
-            wizard.go('suppPick', 0);
-          }}
-          onNo={() => wizard.go('review', 0)}
-        />
       );
     }
 
@@ -949,9 +864,19 @@ function Questions({
           ) : (
             <WizardActions
               wizard={wizard}
-              continueLabel="Save as a draft"
+              continueLabel="Save and approve"
               busy={busy}
-              onContinue={() => void saveDraft()}
+              onContinue={() => void save(true)}
+              extra={
+                <Button
+                  type="button"
+                  variant="quiet"
+                  disabled={busy}
+                  onClick={() => void save(false)}
+                >
+                  Save as a draft only
+                </Button>
+              }
             />
           )}
         </WizardStep>

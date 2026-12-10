@@ -1,10 +1,10 @@
-import Link from 'next/link';
 import { ContextRequiredState } from '@/design-system/primitives';
 import { ServerDataPage, type PageSearch } from '@/modules/context/server-page';
 import { findReport } from '@/modules/reporting/catalog';
 import { businessToday } from '@/modules/reporting/period';
 import { ZeraReturnWizard } from '@/modules/reporting/zera/ui/zera-return-wizard';
 import { recentMonths } from '@/modules/reporting/zera/zera-wizard-checks';
+import { ShellBack } from '../../../design-system/shell-back';
 
 const SLUG = 'zera-return';
 
@@ -37,11 +37,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
       render={(data) =>
         data ? (
           <div className="reports-stack">
-            <p>
-              <Link href={`/reports?tenantId=${encodeURIComponent(data.tenantId)}`}>
-                ← All reports
-              </Link>
-            </p>
+            <ShellBack
+              label="All reports"
+              href={`/reports?tenantId=${encodeURIComponent(data.tenantId)}`}
+            />
             {data.stations.length === 0 ? (
               <ContextRequiredState
                 title="No live stations yet"

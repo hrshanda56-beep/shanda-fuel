@@ -50,6 +50,9 @@ const COMMAND_SUCCESS_MESSAGES: Record<string, string> = {
   RemoveStaffMember: 'Staff member removed.',
 };
 
+/** Commands the server rejects unless the person has just passed the security check. */
+const STEP_UP_COMMANDS = new Set(['RevokeStaffInvitation', 'RemoveStaffMember']);
+
 type StaffFilter = 'all' | 'active' | 'invited' | 'deactivated';
 
 const FILTERS: ReadonlyArray<{ value: StaffFilter; label: string }> = [
@@ -233,6 +236,17 @@ function StaffPanelView({
     setBusy(true);
     setMessage(undefined);
     try {
+      // The server only accepts these after a recent security check, so ask for it first.
+      if (STEP_UP_COMMANDS.has(String(body.commandType))) {
+        try {
+          await verifyStaffManagement();
+        } catch {
+          const refused = 'Security verification was not completed. Nothing was changed.';
+          setMessage(refused);
+          toast.error(refused);
+          return false;
+        }
+      }
       const response = await fetch('/api/staff/commands', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -240,9 +254,10 @@ function StaffPanelView({
       });
       if (!response.ok) {
         const failure = (await response.json().catch(() => null)) as { message?: string } | null;
-        setMessage(
-          failure?.message ?? 'That action could not be completed. Check your access or try again.',
-        );
+        const reason =
+          failure?.message ?? 'That action could not be completed. Check your access or try again.';
+        setMessage(reason);
+        toast.error(reason);
         return false;
       }
       const result = (await response.json().catch(() => null)) as unknown;
@@ -252,7 +267,9 @@ function StaffPanelView({
       if (reload) window.location.reload();
       return result;
     } catch {
-      setMessage('That action could not be completed. Check your connection and try again.');
+      const offline = 'That action could not be completed. Check your connection and try again.';
+      setMessage(offline);
+      toast.error(offline);
       return false;
     } finally {
       setBusy(false);
@@ -501,6 +518,7 @@ function StaffPanelView({
               variant="quiet"
               className={styles.staffDanger}
               size="sm"
+              disabled={busy}
               onClick={() =>
                 command({ commandType: 'RevokeStaffInvitation', invitationId: invitation.id })
               }
@@ -836,7 +854,7 @@ function StaffPanelView({
           <>
             <Button
               type="button"
-              variant="quiet"
+              variant="secondary"
               onClick={async () => {
                 if (!manualActivation) return;
                 try {
@@ -854,7 +872,7 @@ function StaffPanelView({
             >
               Copy invitation
             </Button>
-            <Button type="button" variant="quiet" onClick={() => window.print()}>
+            <Button type="button" variant="secondary" onClick={() => window.print()}>
               Print
             </Button>
             <Button type="button" variant="primary" onClick={() => setManualActivation(undefined)}>
@@ -864,16 +882,16 @@ function StaffPanelView({
         }
       >
         {manualActivation ? (
-          <dl>
-            <div>
+          <dl className={styles.credential}>
+            <div className={styles.credentialRow}>
               <dt>Staff number</dt>
-              <dd>{manualActivation.staffNumber}</dd>
+              <dd className={styles.credentialValue}>{manualActivation.staffNumber}</dd>
             </div>
-            <div>
+            <div className={`${styles.credentialRow} ${styles.credentialCode}`}>
               <dt>Activation code</dt>
               <dd>{manualActivation.activationCode}</dd>
             </div>
-            <div>
+            <div className={styles.credentialRow}>
               <dt>Expires</dt>
               <dd>{formatDateTime(new Date(manualActivation.expiresAt))}</dd>
             </div>

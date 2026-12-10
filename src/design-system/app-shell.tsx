@@ -1,5 +1,6 @@
 'use client';
 
+import { ShellBackHost } from './shell-back';
 import {
   NO_SEARCH_RESULTS,
   SEARCH_DEBOUNCE_MS,
@@ -429,7 +430,12 @@ export function AppShell({
             >
               {resolvedPageTitle ? (
                 <div className="shell-page-heading">
-                  <h1 id="page-title">{resolvedPageTitle}</h1>
+                  <div className="shell-page-titlerow">
+                    <span className="shell-back-slot">
+                      <ShellBackHost />
+                    </span>
+                    <h1 id="page-title">{resolvedPageTitle}</h1>
+                  </div>
                   {pageSubtitle ? <p className="shell-page-subtitle">{pageSubtitle}</p> : null}
                   {contextLabel ? (
                     <p className="shell-station-line" aria-hidden="true">

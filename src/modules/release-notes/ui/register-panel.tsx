@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { Button, StatusBadge } from '@/design-system/primitives';
-import { CardEmpty, CardRow, CardRows, SectionCard } from '@/design-system/section-card';
 import { useReleaseNoteCommand } from './use-release-note-command';
 import type {
   ReleaseNoteDepotRow,
@@ -11,6 +10,7 @@ import type {
   ReleaseNoteTruckRow,
 } from '../queries';
 import { DepotWizard, DriverWizard, TruckWizard } from './entry-wizards';
+import { PanelCard, PanelEmpty, PanelRow, PanelRows, initials } from './panel-parts';
 import styles from './release-notes.module.css';
 
 type Editing =
@@ -97,12 +97,21 @@ export function RegisterPanel({
     (name) => !register.depots.some((d) => d.name.trim().toLowerCase() === name.toLowerCase()),
   );
 
+  const notInUse = <StatusBadge tone="pending">Not in use</StatusBadge>;
+  const editButton = (label: string, onClick: () => void) =>
+    canManage ? (
+      <Button variant="secondary" size="sm" aria-label={label} onClick={onClick}>
+        Edit
+      </Button>
+    ) : null;
+
   return (
-    <div className={`${styles.page} ${styles.twoUp}`}>
-      <SectionCard
+    <div className={styles.registerGrid}>
+      <PanelCard
         id="rn-depots"
         title="Depots"
-        note="The depots a note can be released to. Typed depots can be saved here too."
+        count={register.depots.length}
+        note="Where a note can be released from. Depots typed on a note can be saved here too."
         action={
           canManage ? (
             <div className={styles.actions}>
@@ -125,39 +134,28 @@ export function RegisterPanel({
         }
       >
         {register.depots.length === 0 ? (
-          <CardEmpty>No depots saved yet.</CardEmpty>
+          <PanelEmpty icon="factory">No depots saved yet.</PanelEmpty>
         ) : (
-          <CardRows label="Depots">
+          <PanelRows label="Depots">
             {register.depots.map((depot) => (
-              <CardRow
+              <PanelRow
                 key={depot.depotId}
+                icon="factory"
                 title={depot.name}
-                badge={
-                  depot.status === 'INACTIVE' ? (
-                    <StatusBadge tone="pending">Not in use</StatusBadge>
-                  ) : null
-                }
-                aside={
-                  canManage ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => open({ kind: 'depot', row: depot })}
-                    >
-                      Edit
-                    </Button>
-                  ) : null
-                }
+                muted={depot.status === 'INACTIVE'}
+                badge={depot.status === 'INACTIVE' ? notInUse : null}
+                aside={editButton(`Edit ${depot.name}`, () => open({ kind: 'depot', row: depot }))}
               />
             ))}
-          </CardRows>
+          </PanelRows>
         )}
-      </SectionCard>
+      </PanelCard>
 
-      <SectionCard
+      <PanelCard
         id="rn-trucks"
         title="Trucks"
-        note="Trucks you type on a release note are saved here automatically."
+        count={register.trucks.length}
+        note="Trucks typed on a release note are saved here automatically."
         action={
           canManage ? (
             <Button onClick={() => open({ kind: 'truck', row: null })}>Add truck</Button>
@@ -165,40 +163,33 @@ export function RegisterPanel({
         }
       >
         {register.trucks.length === 0 ? (
-          <CardEmpty>No trucks saved yet.</CardEmpty>
+          <PanelEmpty icon="truck">No trucks saved yet.</PanelEmpty>
         ) : (
-          <CardRows label="Trucks">
-            {register.trucks.map((truck) => (
-              <CardRow
-                key={truck.truckId}
-                title={`${truck.truckReg}${truck.trailerReg ? ` + ${truck.trailerReg}` : ''}`}
-                badge={
-                  truck.status === 'INACTIVE' ? (
-                    <StatusBadge tone="pending">Not in use</StatusBadge>
-                  ) : null
-                }
-                detail={truck.transporterName ?? 'No transporter'}
-                aside={
-                  canManage ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => open({ kind: 'truck', row: truck })}
-                    >
-                      Edit
-                    </Button>
-                  ) : null
-                }
-              />
-            ))}
-          </CardRows>
+          <PanelRows label="Trucks">
+            {register.trucks.map((truck) => {
+              const reg = `${truck.truckReg}${truck.trailerReg ? ` + ${truck.trailerReg}` : ''}`;
+              return (
+                <PanelRow
+                  key={truck.truckId}
+                  icon="truck"
+                  plate
+                  title={reg}
+                  muted={truck.status === 'INACTIVE'}
+                  badge={truck.status === 'INACTIVE' ? notInUse : null}
+                  details={[truck.transporterName ?? 'No transporter']}
+                  aside={editButton(`Edit ${reg}`, () => open({ kind: 'truck', row: truck }))}
+                />
+              );
+            })}
+          </PanelRows>
         )}
-      </SectionCard>
+      </PanelCard>
 
-      <SectionCard
+      <PanelCard
         id="rn-drivers"
         title="Drivers"
-        note="Drivers you type on a release note are saved here automatically."
+        count={register.drivers.length}
+        note="Drivers typed on a release note are saved here automatically."
         action={
           canManage ? (
             <Button onClick={() => open({ kind: 'driver', row: null })}>Add driver</Button>
@@ -206,35 +197,29 @@ export function RegisterPanel({
         }
       >
         {register.drivers.length === 0 ? (
-          <CardEmpty>No drivers saved yet.</CardEmpty>
+          <PanelEmpty icon="person">No drivers saved yet.</PanelEmpty>
         ) : (
-          <CardRows label="Drivers">
+          <PanelRows label="Drivers">
             {register.drivers.map((driver) => (
-              <CardRow
+              <PanelRow
                 key={driver.driverId}
+                mark={initials(driver.fullName)}
                 title={driver.fullName}
-                badge={
-                  driver.status === 'INACTIVE' ? (
-                    <StatusBadge tone="pending">Not in use</StatusBadge>
-                  ) : null
+                muted={driver.status === 'INACTIVE'}
+                badge={driver.status === 'INACTIVE' ? notInUse : null}
+                details={
+                  [driver.idNumber, driver.phone].some(Boolean)
+                    ? [driver.idNumber, driver.phone]
+                    : ['No details']
                 }
-                detail={[driver.idNumber, driver.phone].filter(Boolean).join(' · ') || 'No details'}
-                aside={
-                  canManage ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => open({ kind: 'driver', row: driver })}
-                    >
-                      Edit
-                    </Button>
-                  ) : null
-                }
+                aside={editButton(`Edit ${driver.fullName}`, () =>
+                  open({ kind: 'driver', row: driver }),
+                )}
               />
             ))}
-          </CardRows>
+          </PanelRows>
         )}
-      </SectionCard>
+      </PanelCard>
 
       {command.stepUp}
     </div>

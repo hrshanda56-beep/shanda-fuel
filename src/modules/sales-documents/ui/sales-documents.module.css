@@ -38,7 +38,7 @@
 }
 
 .row:hover {
-  background: var(--bg-subtle, rgb(0 0 0 / 3%));
+  background: var(--bg-subtle);
 }
 
 .rowTitle {
@@ -330,10 +330,14 @@
   align-items: stretch;
   gap: 2px;
   padding: var(--space-2, 0.5rem);
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #d8dee0);
+  background: var(--bg-surface-raised);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md, 8px);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+  box-shadow: var(--shadow-md);
+}
+
+.moreMenu :global(.button-quiet) {
+  color: var(--text-primary);
 }
 
 /* The documents table follows the Expenses table: toolbar, count chips, column heads, rows. */
@@ -656,4 +660,8 @@
   justify-content: space-between;
   gap: var(--space-4);
   font-variant-numeric: tabular-nums;
+}
+
+.head:empty {
+  display: none;
 }

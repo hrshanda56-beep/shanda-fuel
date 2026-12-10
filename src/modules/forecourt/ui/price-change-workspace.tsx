@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -43,6 +42,7 @@ import {
   type QuickStep,
 } from '../price-change-state';
 import { readReturnPath, returnLabel } from '../price-readings';
+import { ShellBack } from '@/design-system/shell-back';
 import styles from './price-change.module.css';
 
 type Scope = { tenantId: string; stationId: string };
@@ -161,11 +161,7 @@ export function PriceChangeWorkspace({
     <div className={active === null ? `${styles.stack} ${styles.listing}` : styles.stack}>
       {active === null ? (
         <div className={styles.top}>
-          {back ? (
-            <Link className={styles.back} href={back}>
-              <span aria-hidden="true">←</span> {returnLabel(back)}
-            </Link>
-          ) : null}
+          {back ? <ShellBack label={returnLabel(back)} href={back} /> : null}
           <p className={styles.intro}>
             Prices at <span className={styles.station}>{data.station.name}</span>
           </p>

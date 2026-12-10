@@ -25,7 +25,7 @@ import {
   checkInviteScope,
   checkInviteStaffNumber,
 } from '../staff-invite-checks';
-import styles from './settings-workspace.module.css';
+import { StaffStationPicker } from './staff-station-picker';
 
 /** Roles not offered when inviting for now. Existing people keep them; only the invite pick hides them. */
 const HIDDEN_INVITE_ROLES: readonly RoleCode[] = ['ATTENDANT'];
@@ -258,7 +258,11 @@ export function StaffInviteWizard({
         </WizardStep>
       ) : null}
       {step === 'scope' ? (
-        <WizardStep wizard={wizard} title="Where will they work?">
+        <WizardStep
+          wizard={wizard}
+          title="Where will they work?"
+          hint="They can only use the stations you choose."
+        >
           {onlyCompany ? null : (
             <Field id="inv-company" label="Company" error={errors['inv-company']} required>
               <Select
@@ -298,42 +302,18 @@ export function StaffInviteWizard({
             </WizardChoices>
           ) : null}
           {scopeType === 'STATION' ? (
-            <fieldset
-              id="inv-stations"
-              tabIndex={-1}
-              className={styles.staffStations}
-              aria-invalid={errors['inv-stations'] ? true : undefined}
-            >
-              <legend>Stations</legend>
-              {company?.stations.length ? (
-                company.stations.map((station) => (
-                  <label key={station.id} className={styles.staffCheck}>
-                    <input
-                      type="checkbox"
-                      checked={stationIds.includes(station.id)}
-                      onChange={() =>
-                        setStationIds((current) =>
-                          current.includes(station.id)
-                            ? current.filter((id) => id !== station.id)
-                            : [...current, station.id],
-                        )
-                      }
-                    />
-                    <span>
-                      {station.name} <small>{station.code}</small>
-                      {station.setup ? <small> · Setting up</small> : null}
-                    </span>
-                  </label>
-                ))
-              ) : (
-                <p className={styles.note}>Choose a company to see its stations.</p>
-              )}
-              {errors['inv-stations'] ? (
-                <p className="field-error" role="alert">
-                  {errors['inv-stations']}
-                </p>
-              ) : null}
-            </fieldset>
+            <StaffStationPicker
+              stations={company?.stations ?? []}
+              selected={stationIds}
+              error={errors['inv-stations']}
+              onToggle={(stationId) =>
+                setStationIds((current) =>
+                  current.includes(stationId)
+                    ? current.filter((id) => id !== stationId)
+                    : [...current, stationId],
+                )
+              }
+            />
           ) : null}
           <WizardActions wizard={wizard} onContinue={next} />
         </WizardStep>

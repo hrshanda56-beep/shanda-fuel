@@ -1,0 +1,271 @@
+/* The "Opening balances" screens. The import itself is the shared guided flow (wizard.module.css),
+   so this file only holds the parts the wizard does not already give: the file drop area, the list
+   of what the file can hold, the check results and the table of imports. */
+
+/* The file drop area ------------------------------------------------------ */
+
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.drop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 5.5rem;
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width-strong) dashed var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-base) var(--ease-out),
+    background var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out);
+}
+
+.drop:hover,
+.dropActive {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+}
+
+.fileInput:focus-visible + .drop {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Once a file is chosen the dashes go solid and quiet: it is no longer an invitation. */
+.dropFilled {
+  border-style: solid;
+  border-color: var(--accent-border);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.dropIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow:
+    0 0 0 var(--border-width) var(--border-subtle),
+    var(--shadow-sm);
+  color: var(--accent-text);
+}
+
+.dropFilled .dropIcon {
+  background: var(--accent-subtle);
+  box-shadow: none;
+}
+
+.dropText {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+  flex: 1;
+}
+
+.dropMain {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropSub {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+
+.dropAction {
+  flex: none;
+  padding: var(--space-1-5) var(--space-3);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.drop:hover .dropAction {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+/* What the file can hold: small quiet pills, not a paragraph to read. */
+.covers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coversLabel {
+  margin-right: var(--space-1);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-caps);
+  text-transform: uppercase;
+}
+
+.pill {
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+/* The check screen --------------------------------------------------------- */
+
+.fileMeta {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+
+.checking {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.feedback {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.issues {
+  display: grid;
+  gap: var(--space-1-5);
+  margin: var(--space-2) 0 0;
+  padding: 0 0 0 var(--space-5);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
+.issuesMore {
+  margin: var(--space-2) 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+
+/* The list of imports ------------------------------------------------------ */
+
+.list {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.listHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+}
+
+.listText {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.listTitle {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.listNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-10) var(--space-5);
+  border: var(--border-width) dashed var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--bg-subtle);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+.emptyText {
+  margin: 0 0 var(--space-3);
+  max-width: 28rem;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
+.finalNote {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+
+.fileName {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+/* Phones ------------------------------------------------------------------- */
+
+@media (max-width: 40rem) {
+  .drop {
+    flex-wrap: wrap;
+  }
+
+  .dropAction {
+    width: 100%;
+    text-align: center;
+  }
+
+  .listHead > button {
+    flex: 1 1 100%;
+  }
+}

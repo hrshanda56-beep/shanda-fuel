@@ -8,7 +8,6 @@ import { Checkbox, Select } from '@/design-system/forms';
 import { InfoTip } from '@/design-system/info-tip';
 import { Button, ErrorState, Field, FieldError, NumericInput } from '@/design-system/primitives';
 import {
-  WIZARD_REVIEW_HINT,
   WizardActions,
   WizardCard,
   WizardChoice,
@@ -17,8 +16,6 @@ import {
   WizardQuiet,
   WizardNotice,
   WizardStep,
-  WizardSummary,
-  WizardSummaryRow,
   useWizard,
 } from '@/design-system/wizard';
 import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
@@ -34,6 +31,7 @@ import type {
   ReleaseNoteSignatoryRow,
 } from '../queries';
 import { SignerWizard } from './entry-wizards';
+import { ReviewFoot, ReviewLine, ReviewSection, WalkButton } from './note-review-parts';
 import {
   checkDates,
   checkDepot,
@@ -93,6 +91,20 @@ const unitText = (unit: 'LITRES' | 'KILOGRAMS'): string =>
   unit === 'KILOGRAMS' ? 'Kilograms' : 'Litres';
 
 const FUEL_OTHER = '__other__';
+
+/** Which group on the check screen each question belongs to. */
+const REVIEW_GROUP: Partial<Record<NoteStep, string>> = {
+  depot: 'Delivery',
+  attention: 'Delivery',
+  date: 'Delivery',
+  truck: 'Transport',
+  driver: 'Transport',
+  product: 'Fuel',
+  sord: 'Fuel',
+  sign: 'Signing and print',
+  letterhead: 'Signing and print',
+  notes: 'Signing and print',
+};
 
 /** Makes (or edits) a release note one question at a time. Saving always makes a draft; issuing is a separate step. */
 export function NoteEditor({
@@ -193,6 +205,14 @@ export function NoteEditor({
   );
   const [another, setAnother] = useState<boolean | null>(null);
   const [addedFromReview, setAddedFromReview] = useState(false);
+  /** True while a saved draft is being walked through from the first question to the last. */
+  const [walking, setWalking] = useState(false);
+  /** Which groups on the check screen are dropped open; all start closed. */
+  const [openGroups, setOpenGroups] = useState<string[]>([]);
+  const toggleGroup = (name: string) =>
+    setOpenGroups((list) =>
+      list.includes(name) ? list.filter((item) => item !== name) : [...list, name],
+    );
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [signMode, setSignMode] = useState<'HAND' | 'STORED'>(existing?.signMode ?? 'HAND');
   const [signatoryId, setSignatoryId] = useState(existing?.signatoryId ?? '');
@@ -220,6 +240,16 @@ export function NoteEditor({
   const driverIsNew = driverId === NEW_VALUE;
   const quantities = lines.map((line) => line.quantity.trim()).filter((q) => QUANTITY.test(q));
   const total = quantities.length ? totalQuantity(quantities) : '0';
+  const peekFuel =
+    lines.length > 1
+      ? `${lines.length} products`
+      : `${lines[0]?.description.trim() ?? ''} · ${formatAmount(lines[0]?.quantity.trim() || '0', 3, 0)} ${
+          lines[0]?.unitLabel === 'Kilograms' ? 'kg' : 'L'
+        }`;
+  const peekSigner = [signatoryId, ...furtherSigners]
+    .map((id) => signers.find((x) => x.signatoryId === id)?.fullName)
+    .filter(Boolean)
+    .join(', ');
 
   const sequence: readonly NoteStep[] = [
     'depot',
@@ -262,6 +292,21 @@ export function NoteEditor({
     const fuel = fuels.find((f) => f.productId === productId);
     if (fuel)
       setLine(line.key, { productId, description: fuel.name, unitLabel: unitText(fuel.unit) });
+  }
+
+  /** From the check screen: change one answer, then come straight back. */
+  function editAnswer(to: NoteStep, at?: number) {
+    setWalking(false);
+    // Coming back, the group that was being changed is still open.
+    const group = REVIEW_GROUP[to];
+    if (group) setOpenGroups((list) => (list.includes(group) ? list : [...list, group]));
+    wizard.change(to, at);
+  }
+
+  /** From the check screen of a saved draft: go through every question again, answers filled in. */
+  function walkThrough() {
+    setWalking(true);
+    wizard.go('depot', 0);
   }
 
   /** The step after this one in the flow as it stands now. */
@@ -403,8 +448,15 @@ export function NoteEditor({
         return wizard.advance(checkProduct(line.description), 'sord', 'review');
       case 'sord':
         return wizard.advance({}, 'qty', 'review');
-      case 'qty':
-        return wizard.advance(checkQuantity(line.quantity), 'more', 'review');
+      case 'qty': {
+        const found = checkQuantity(line.quantity);
+        // Walking through a draft that already has more products: go to the next one.
+        if (walking && index < lines.length - 1 && Object.keys(found).length === 0) {
+          wizard.go('product', index + 1);
+          return true;
+        }
+        return wizard.advance(found, 'more', 'review');
+      }
       case 'more': {
         if (another && lines.length < MAX_RELEASE_NOTE_LINES) {
           setLines((list) => [...list, blankLine()]);
@@ -496,8 +548,8 @@ export function NoteEditor({
                 existing
                   ? undefined
                   : depots.length
-                    ? 'Pick a saved depot, or choose Other and type it. You can save a draft and finish it later.'
-                    : 'Choose Other and type the depot name. You can save a draft and finish it later.'
+                    ? 'Pick a saved depot, or choose Other.'
+                    : 'Choose Other and type it.'
               }
             >
               <WizardChoices label="Depot">
@@ -550,7 +602,7 @@ export function NoteEditor({
             <WizardStep
               wizard={wizard}
               title="Who is the note addressed to?"
-              hint="Printed as the Attention line under the depot."
+              hint="Printed under the depot."
             >
               <WizardChoices label="Attention">
                 <WizardChoice
@@ -615,11 +667,7 @@ export function NoteEditor({
           ) : null}
 
           {step === 'truck' ? (
-            <WizardStep
-              wizard={wizard}
-              title="Which truck is collecting?"
-              hint={trucks.length ? 'Pick a saved truck, or add a new one.' : undefined}
-            >
+            <WizardStep wizard={wizard} title="Which truck is collecting?" hint={undefined}>
               <WizardChoices label="Truck">
                 {trucks.map((t) => (
                   <WizardChoice
@@ -695,11 +743,7 @@ export function NoteEditor({
           ) : null}
 
           {step === 'driver' ? (
-            <WizardStep
-              wizard={wizard}
-              title="Who is driving?"
-              hint={drivers.length ? 'Pick a saved driver, or add a new one.' : undefined}
-            >
+            <WizardStep wizard={wizard} title="Who is driving?" hint={undefined}>
               <WizardChoices label="Driver">
                 {drivers.map((d) => (
                   <WizardChoice
@@ -818,7 +862,7 @@ export function NoteEditor({
             <WizardStep
               wizard={wizard}
               title={`What is the S-ORD number for ${line.description || 'this product'}?`}
-              hint="Not known yet? Leave it empty and save a draft. Add it before you issue the note."
+              hint="Not known yet? Leave it empty."
             >
               <Field id="rn-sord" label="S-ORD number" optional error={errors['rn-sord']}>
                 <input
@@ -885,7 +929,7 @@ export function NoteEditor({
             <WizardStep
               wizard={wizard}
               title="How will this note be signed?"
-              hint="A stored signature is put on when the note is issued, by the owner or an administrator."
+              hint="Put on when the note is issued."
             >
               <WizardChoices label="Signing">
                 <WizardChoice
@@ -943,7 +987,7 @@ export function NoteEditor({
                   The owner can sign without approval.
                 </InfoTip>
               }
-              hint={`Tick everyone who signs, up to ${MAX_SIGNERS}. They print in the order you tick them.`}
+              hint={`Tick everyone who signs, up to ${MAX_SIGNERS}.`}
             >
               <WizardChoices label="Who signs">
                 {signers.map((s) => {
@@ -1019,7 +1063,7 @@ export function NoteEditor({
             <WizardStep
               wizard={wizard}
               title="Print the company letterhead?"
-              hint="Choose No when you print on paper that already has the letterhead."
+              hint="Choose No for pre-printed paper."
             >
               <WizardChoices label="Letterhead">
                 <WizardChoice
@@ -1059,108 +1103,119 @@ export function NoteEditor({
           ) : null}
 
           {step === 'review' ? (
-            <WizardStep wizard={wizard} title="Check the release note" hint={WIZARD_REVIEW_HINT}>
-              <WizardSummary>
-                <WizardSummaryRow label="Released to" onChange={() => wizard.change('depot')}>
+            <WizardStep wizard={wizard} title="Check the release note">
+              {existing ? <WalkButton onClick={walkThrough} /> : null}
+              <ReviewSection
+                title="Delivery"
+                peek={savedDepot ? savedDepot.name : depotName.trim()}
+                open={openGroups.includes('Delivery')}
+                onToggle={() => toggleGroup('Delivery')}
+              >
+                <ReviewLine label="Released to" onChange={() => editAnswer('depot')}>
                   {savedDepot ? savedDepot.name : depotName.trim()}
-                </WizardSummaryRow>
-                <WizardSummaryRow label="Attention" onChange={() => wizard.change('attention')}>
-                  {depotAttention.trim() || 'None'}
-                </WizardSummaryRow>
-                <WizardSummaryRow label="Order and date" onChange={() => wizard.change('date')}>
+                </ReviewLine>
+                <ReviewLine label="Attention" onChange={() => editAnswer('attention')}>
+                  {depotAttention.trim() || '—'}
+                </ReviewLine>
+                <ReviewLine label="Date" onChange={() => editAnswer('date')}>
                   {releaseOrderRef.trim() ? `${releaseOrderRef.trim()} · ` : ''}
                   {issueDate}
-                  {validUntil ? ` · valid until ${validUntil}` : ''}
-                </WizardSummaryRow>
-                <WizardSummaryRow label="Truck" onChange={() => wizard.change('truck')}>
+                  {validUntil ? ` → ${validUntil}` : ''}
+                </ReviewLine>
+              </ReviewSection>
+              <ReviewSection
+                title="Transport"
+                peek={savedTruck ? savedTruck.truckReg : truckReg.trim()}
+                open={openGroups.includes('Transport')}
+                onToggle={() => toggleGroup('Transport')}
+              >
+                <ReviewLine label="Truck" onChange={() => editAnswer('truck')}>
                   {savedTruck ? savedTruck.truckReg : truckReg.trim()}
                   {(savedTruck ? savedTruck.trailerReg : trailerReg.trim())
                     ? ` + ${savedTruck ? savedTruck.trailerReg : trailerReg.trim()}`
                     : ''}
-                </WizardSummaryRow>
-                <WizardSummaryRow label="Driver" onChange={() => wizard.change('driver')}>
+                </ReviewLine>
+                <ReviewLine label="Driver" onChange={() => editAnswer('driver')}>
                   {savedDriver ? savedDriver.fullName : driverName.trim()}
-                </WizardSummaryRow>
+                </ReviewLine>
+              </ReviewSection>
+              <ReviewSection
+                title="Fuel"
+                peek={peekFuel}
+                open={openGroups.includes('Fuel')}
+                onToggle={() => toggleGroup('Fuel')}
+              >
                 {lines.map((item, at) => (
                   <Fragment key={item.key}>
-                    <WizardSummaryRow
+                    <ReviewLine
                       label={lines.length > 1 ? `Product ${at + 1}` : 'Product'}
-                      onChange={() => wizard.change('product', at)}
+                      onChange={() => editAnswer('product', at)}
                     >
                       {item.description.trim()} · {formatAmount(item.quantity.trim() || '0', 3, 0)}{' '}
                       {item.unitLabel === 'Kilograms' ? 'kg' : 'L'}
-                    </WizardSummaryRow>
-                    <WizardSummaryRow
-                      label={lines.length > 1 ? `S-ORD number ${at + 1}` : 'S-ORD number'}
-                      changeLabel={item.sOrdNumber.trim() ? 'Change' : 'Add'}
-                      onChange={() => wizard.change('sord', at)}
-                    >
-                      {item.sOrdNumber.trim() ||
-                        'Not added yet. You can save the draft without it.'}
-                    </WizardSummaryRow>
+                    </ReviewLine>
+                    <ReviewLine label="S-ORD number" onChange={() => editAnswer('sord', at)}>
+                      {item.sOrdNumber.trim() || <em>Add</em>}
+                    </ReviewLine>
                   </Fragment>
                 ))}
-                <WizardSummaryRow label="Total quantity">
-                  {formatAmount(total, 3, 0)}
-                </WizardSummaryRow>
-                <WizardSummaryRow label="Signature" onChange={() => wizard.change('sign')}>
+                {lines.length < MAX_RELEASE_NOTE_LINES || lines.length > 1 ? (
+                  <ReviewFoot>
+                    {lines.length < MAX_RELEASE_NOTE_LINES ? (
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="sm"
+                        onClick={() => {
+                          setLines((list) => [...list, blankLine()]);
+                          setAddedFromReview(true);
+                          setWalking(false);
+                          setAnother(null);
+                          wizard.go('product', lines.length);
+                        }}
+                      >
+                        Add product
+                      </Button>
+                    ) : null}
+                    {lines.length > 1 ? (
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="sm"
+                        onClick={() => setLines((list) => list.slice(0, -1))}
+                      >
+                        Remove last
+                      </Button>
+                    ) : null}
+                  </ReviewFoot>
+                ) : null}
+              </ReviewSection>
+              <ReviewSection
+                title="Signing and print"
+                peek={signMode === 'STORED' ? peekSigner || 'Stored signature' : 'By hand'}
+                open={openGroups.includes('Signing and print')}
+                onToggle={() => toggleGroup('Signing and print')}
+              >
+                <ReviewLine label="Signature" onChange={() => editAnswer('sign')}>
                   {signMode === 'STORED'
-                    ? `Stored signature${
-                        signers.find((s) => s.signatoryId === signatoryId)
-                          ? ` · ${signers.find((s) => s.signatoryId === signatoryId)!.fullName}`
-                          : ''
-                      }${furtherSigners
-                        .map((id) => signers.find((s) => s.signatoryId === id)?.fullName)
+                    ? [signatoryId, ...furtherSigners]
+                        .map((id) => signers.find((x) => x.signatoryId === id)?.fullName)
                         .filter(Boolean)
-                        .map((name) => ` and ${name}`)
-                        .join('')}`
-                    : 'Signed by hand'}
-                  {canStamp ? (applyStamp ? ' · company stamp' : ' · no stamp') : ''}
-                </WizardSummaryRow>
-                <WizardSummaryRow label="Letterhead" onChange={() => wizard.change('letterhead')}>
-                  {showLetterhead ? 'Printed' : 'Left off'}
-                </WizardSummaryRow>
-                {notes.trim() ? (
-                  <WizardSummaryRow label="Notes" onChange={() => wizard.change('notes')}>
-                    {notes.trim()}
-                  </WizardSummaryRow>
-                ) : (
-                  <WizardSummaryRow label="Notes" onChange={() => wizard.change('notes')}>
-                    None
-                  </WizardSummaryRow>
-                )}
-              </WizardSummary>
-              {lines.length < MAX_RELEASE_NOTE_LINES ? (
-                <div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setLines((list) => [...list, blankLine()]);
-                      setAddedFromReview(true);
-                      setAnother(null);
-                      wizard.go('product', lines.length);
-                    }}
-                  >
-                    Add another product
-                  </Button>
-                </div>
-              ) : null}
-              {lines.length > 1 ? (
-                <div>
-                  <Button
-                    variant="quiet"
-                    size="sm"
-                    onClick={() => setLines((list) => list.slice(0, -1))}
-                  >
-                    Remove the last product
-                  </Button>
-                </div>
-              ) : null}
+                        .join(', ') || 'Stored signature'
+                    : 'By hand'}
+                  {canStamp && applyStamp ? ' · stamp' : ''}
+                </ReviewLine>
+                <ReviewLine label="Letterhead" onChange={() => editAnswer('letterhead')}>
+                  {showLetterhead ? 'Printed' : 'Off'}
+                </ReviewLine>
+                <ReviewLine label="Notes" onChange={() => editAnswer('notes')}>
+                  {notes.trim() || '—'}
+                </ReviewLine>
+              </ReviewSection>
               {!capabilities.sign && (signMode === 'STORED' || applyStamp) ? (
                 <WizardQuiet>
-                  Your role cannot issue a note with a stored signature or the stamp. Save the
-                  draft; the owner or an administrator issues it.
+                  Your role cannot sign or stamp. Save the draft; an owner or administrator issues
+                  it.
                 </WizardQuiet>
               ) : null}
               {command.error ? (

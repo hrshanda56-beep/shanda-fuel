@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from '@/design-system/icons';
 import { AccessDeniedState, Button, StatusBadge } from '@/design-system/primitives';
 import { PageContainer } from '@/design-system/layout';
+import { ShellBack } from '@/design-system/shell-back';
 import { CardEmpty, CardRow, CardRows, CardTiles, SectionCard } from '@/design-system/section-card';
 
 import type { SettingsView } from '../contracts';
@@ -371,13 +372,7 @@ export function SettingsWorkspace({
 
   return (
     <PageContainer width="wide" className={`settings-page ${styles.page}`}>
-      {returnTo ? (
-        <p>
-          <a className="button button-secondary" href={returnTo}>
-            Back to the day you were on
-          </a>
-        </p>
-      ) : null}
+      {returnTo ? <ShellBack label="Back to the day you were on" href={returnTo} /> : null}
       <div className={styles.layout}>
         <SettingsSectionMenu items={visibleTabs} active={active} onSelect={choose} />
         <nav

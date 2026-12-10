@@ -1,18 +1,13 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import {
-  Button,
-  Card,
-  ErrorState,
-  Field,
-  FieldError,
-  StatusBadge,
-} from '@/design-system/primitives';
+import { Fragment, useState, type FormEvent } from 'react';
+import { Button, ErrorState, Field, FieldError, StatusBadge } from '@/design-system/primitives';
+import { ShellBack } from '@/design-system/shell-back';
 import { Modal } from '@/design-system/modal';
 import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
 import { formatAmount, friendlyDate } from '../../sales-documents/format';
 import { PrintPanel } from '../../sales-documents/ui/print-preview';
+import { ReviewLine, ReviewSection } from './note-review-parts';
 import { useReleaseNoteCommand } from './use-release-note-command';
 import { needsSignAuthority } from '../domain';
 import type { ReleaseNoteCapabilities, ReleaseNoteDetail } from '../queries';
@@ -27,6 +22,7 @@ export function NoteDetail({
   onChanged,
   onRemoved,
   onEdit,
+  onBack,
 }: {
   tenantId: string;
   legalEntityId: string;
@@ -36,6 +32,8 @@ export function NoteDetail({
   /** The draft is gone, so there is nothing left to show here: go back to the list. */
   onRemoved: (message: string) => void;
   onEdit: () => void;
+  /** Back to the list of release notes. */
+  onBack: () => void;
 }) {
   const command = useReleaseNoteCommand(tenantId);
   const [voiding, setVoiding] = useState(false);
@@ -45,6 +43,11 @@ export function NoteDetail({
   const [otherDate, setOtherDate] = useState('');
   const [reason, setReason] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<string[]>([]);
+  const toggleGroup = (name: string) =>
+    setOpenGroups((open) =>
+      open.includes(name) ? open.filter((x) => x !== name) : [...open, name],
+    );
   const view = noteStatusView(note.status);
   const scope = { tenantId, legalEntityId };
   const pdfHref = `/api/release-notes/pdf?${new URLSearchParams({ ...scope, documentId: note.id }).toString()}`;
@@ -68,6 +71,13 @@ export function NoteDetail({
   }
 
   const blockers = note.issueBlockers ?? [];
+  // "A must approve their signature first. B must approve ..." reads better as one short line.
+  const approvalNames = blockers.map(
+    (b) => /^(.+) must approve their signature first$/.exec(b)?.[1],
+  );
+  const blockerText = approvalNames.every(Boolean)
+    ? `Waiting for approval from ${approvalNames.join(', ')}.`
+    : `Not ready to issue: ${blockers.join('. ')}.`;
   const approvals = note.signatureApprovals;
   const approvedBySlot = [approvals?.first, approvals?.second, approvals?.third, approvals?.fourth];
   const myApproved = (note.mySignerSlots ?? []).every((slot) => approvedBySlot[slot - 1]);
@@ -125,6 +135,17 @@ export function NoteDetail({
     );
   }
 
+  // Only what was filled in: blank answers are left out instead of shown as dashes.
+  const deliveryRows = [
+    { label: 'Order number', value: note.releaseOrderRef },
+    { label: 'Attention', value: note.depotAttention },
+    { label: 'Valid until', value: note.validUntil ? friendlyDate(note.validUntil) : null },
+  ].filter((row): row is { label: string; value: string } => Boolean(row.value));
+
+  const storedSigning =
+    note.status === 'ISSUED' || note.status === 'VOIDED'
+      ? Boolean(note.authority?.signatory)
+      : note.signMode === 'STORED';
   const signingText = (() => {
     if (note.status === 'ISSUED' || note.status === 'VOIDED') {
       const signers = [
@@ -163,8 +184,9 @@ export function NoteDetail({
     <div className={styles.page}>
       <div className={styles.head}>
         <div>
+          <ShellBack label="All release notes" onClick={onBack} />
           <h2 style={{ margin: 0 }}>
-            {note.docNumber ?? 'Release note (draft)'}{' '}
+            {note.docNumber ?? 'Release note'}{' '}
             <StatusBadge tone={view.tone}>{view.text}</StatusBadge>
           </h2>
           <p className={styles.muted} style={{ margin: 0 }}>
@@ -248,16 +270,9 @@ export function NoteDetail({
               Cancelled{note.voidReason ? `: ${note.voidReason}` : '.'}
             </div>
           ) : null}
-          {isDraft ? (
-            <div className={styles.notice} role="status">
-              This is a draft. It has no number yet, and nothing is final until you issue it.
-            </div>
-          ) : null}
           {isDraft && note.signMode === 'STORED' ? (
             <div className={styles.notice} role="status">
-              {blockers.length
-                ? `Not ready to issue yet: ${blockers.join('. ')}.`
-                : 'The signatures are ready. This note can be issued.'}
+              {blockers.length ? blockerText : 'Signatures approved. Ready to issue.'}
               {mayApprove ? (
                 <>
                   {' '}
@@ -286,8 +301,7 @@ export function NoteDetail({
           ) : null}
           {missingSOrd.length > 0 ? (
             <div className={styles.notice} role="status">
-              The S-ORD number is missing for {missingSOrd.join(', ')}. This note cannot be issued
-              until it is added.{' '}
+              S-ORD number missing for {missingSOrd.join(', ')}.{' '}
               {capabilities.create ? (
                 <Button size="sm" variant="primary" onClick={onEdit}>
                   Add S-ORD numbers
@@ -297,103 +311,81 @@ export function NoteDetail({
           ) : null}
           {cannotSign ? (
             <div className={styles.notice} role="status">
-              This note uses a stored signature or the company stamp. The owner or an administrator
-              has to issue it.
+              The owner or an administrator has to issue this one.
             </div>
           ) : null}
 
-          <Card className={styles.card}>
-            <h3 className={styles.sectionTitle}>Fuel</h3>
-            <div>
+          <div className={styles.reviewCard}>
+            {deliveryRows.length ? (
+              <ReviewSection
+                title="Delivery"
+                peek={deliveryRows[0]?.value}
+                open={openGroups.includes('Delivery')}
+                onToggle={() => toggleGroup('Delivery')}
+              >
+                {deliveryRows.map((row) => (
+                  <ReviewLine key={row.label} label={row.label}>
+                    {row.value}
+                  </ReviewLine>
+                ))}
+              </ReviewSection>
+            ) : null}
+            <ReviewSection
+              title="Transport"
+              peek={`${note.truckReg} · ${note.driverName}`}
+              open={openGroups.includes('Transport')}
+              onToggle={() => toggleGroup('Transport')}
+            >
+              <ReviewLine label="Truck">
+                {note.truckReg}
+                {note.trailerReg ? ` + ${note.trailerReg}` : ''}
+              </ReviewLine>
+              <ReviewLine label="Driver">{note.driverName}</ReviewLine>
+              {note.transporterName ? (
+                <ReviewLine label="Transporter">{note.transporterName}</ReviewLine>
+              ) : null}
+              {note.driverIdNumber ? (
+                <ReviewLine label="Driver ID">{note.driverIdNumber}</ReviewLine>
+              ) : null}
+              {note.driverPhone ? (
+                <ReviewLine label="Driver phone">{note.driverPhone}</ReviewLine>
+              ) : null}
+            </ReviewSection>
+            <ReviewSection
+              title="Fuel"
+              peek={
+                note.lines.length === 1
+                  ? `${note.lines[0]?.description} · ${formatAmount(note.lines[0]?.quantity ?? '0', 3, 0)} ${note.lines[0]?.unitLabel}`
+                  : `${note.lines.length} products`
+              }
+              open={openGroups.includes('Fuel')}
+              onToggle={() => toggleGroup('Fuel')}
+            >
               {note.lines.map((line) => (
-                <div key={line.lineNo} className={styles.detailLine}>
-                  <div>
-                    <div>{line.description}</div>
-                    <div className={`${styles.muted} ${styles.rowMeta}`}>
-                      {line.sOrdNumber.trim()
-                        ? `S-ORD ${line.sOrdNumber}`
-                        : 'S-ORD number to be added'}
-                    </div>
-                  </div>
-                  <strong>
-                    {formatAmount(line.quantity, 3, 0)} {line.unitLabel}
-                  </strong>
-                </div>
+                <Fragment key={line.lineNo}>
+                  <ReviewLine label={note.lines.length > 1 ? `Product ${line.lineNo}` : 'Product'}>
+                    {line.description} · {formatAmount(line.quantity, 3, 0)} {line.unitLabel}
+                  </ReviewLine>
+                  <ReviewLine label="S-ORD number">
+                    {line.sOrdNumber.trim() || <em>To be added</em>}
+                  </ReviewLine>
+                </Fragment>
               ))}
-            </div>
-            <div className={styles.totalRow}>
-              <span>Total</span>
-              <span>{formatAmount(note.totalQuantity, 3, 0)}</span>
-            </div>
-          </Card>
-
-          <Card className={styles.card}>
-            <h3 className={styles.sectionTitle}>Release</h3>
-            <dl className={styles.facts}>
-              <div>
-                <dt>Released to</dt>
-                <dd>{note.depotName}</dd>
-              </div>
-              <div>
-                <dt>Attention</dt>
-                <dd>{note.depotAttention ?? '-'}</dd>
-              </div>
-              <div>
-                <dt>Letterhead</dt>
-                <dd>{note.showLetterhead ? 'Printed' : 'Left off'}</dd>
-              </div>
-              <div>
-                <dt>Release order number</dt>
-                <dd>{note.releaseOrderRef ?? '-'}</dd>
-              </div>
-              <div>
-                <dt>Valid until</dt>
-                <dd>{note.validUntil ? friendlyDate(note.validUntil) : '-'}</dd>
-              </div>
-            </dl>
-          </Card>
-
-          <Card className={styles.card}>
-            <h3 className={styles.sectionTitle}>Truck and driver</h3>
-            <dl className={styles.facts}>
-              <div>
-                <dt>Truck</dt>
-                <dd>{note.truckReg}</dd>
-              </div>
-              <div>
-                <dt>Trailer</dt>
-                <dd>{note.trailerReg ?? '-'}</dd>
-              </div>
-              <div>
-                <dt>Transporter</dt>
-                <dd>{note.transporterName ?? '-'}</dd>
-              </div>
-              <div>
-                <dt>Driver</dt>
-                <dd>{note.driverName}</dd>
-              </div>
-              <div>
-                <dt>Driver ID number</dt>
-                <dd>{note.driverIdNumber ?? '-'}</dd>
-              </div>
-              <div>
-                <dt>Driver phone</dt>
-                <dd>{note.driverPhone ?? '-'}</dd>
-              </div>
-            </dl>
-          </Card>
-
-          <Card className={styles.card}>
-            <h3 className={styles.sectionTitle}>Signature and stamp</h3>
-            <p style={{ margin: 0 }}>{signingText}.</p>
-          </Card>
-
-          {note.notes ? (
-            <Card className={styles.card}>
-              <h3 className={styles.sectionTitle}>Notes</h3>
-              <p className={styles.pre}>{note.notes}</p>
-            </Card>
-          ) : null}
+              {note.lines.length > 1 ? (
+                <ReviewLine label="Total">{formatAmount(note.totalQuantity, 3, 0)}</ReviewLine>
+              ) : null}
+            </ReviewSection>
+            <ReviewSection
+              title="Signing and print"
+              peek={storedSigning ? 'Stored signature' : 'By hand'}
+              open={openGroups.includes('Signing and print')}
+              onToggle={() => toggleGroup('Signing and print')}
+            >
+              <ReviewLine label="Signature">{signingText}</ReviewLine>
+              {note.showLetterhead ? null : <ReviewLine label="Letterhead">Off</ReviewLine>}
+              {note.notes ? <ReviewLine label="Notes">{note.notes}</ReviewLine> : null}
+            </ReviewSection>
+          </div>
         </div>
         <PrintPanel href={pdfHref} label="release note" />
       </div>

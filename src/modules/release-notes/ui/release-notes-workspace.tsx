@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, SuccessState } from '@/design-system/primitives';
+import { ShellBack } from '@/design-system/shell-back';
 import { TabSwitcher } from '@/design-system/tabs';
 import type {
   ReleaseNoteCapabilities,
@@ -106,18 +107,17 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
   return (
     <div className={styles.page}>
       <div className={styles.head}>
-        {initial.mode !== 'list' ? (
-          <Button variant="quiet" onClick={() => go('')}>
-            ← All release notes
-          </Button>
-        ) : (
+        {initial.mode === 'new' || initial.mode === 'edit' ? (
+          <ShellBack label="All release notes" onClick={() => go('')} />
+        ) : null}
+        {initial.mode === 'list' ? (
           <TabSwitcher
             label="Release note views"
             tabs={tabs}
             value={initial.tab}
             onChange={(value) => go(value === 'notes' ? '' : `tab=${value}`)}
           />
-        )}
+        ) : null}
         {initial.mode === 'list' && initial.tab === 'notes' && capabilities.create ? (
           <Button
             onClick={() =>
@@ -201,6 +201,7 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
           note={initial.detail}
           capabilities={capabilities}
           onEdit={() => go(`edit=${initial.detail!.id}`)}
+          onBack={() => go('')}
           onRemoved={(message) => {
             setNotice(message);
             go('');

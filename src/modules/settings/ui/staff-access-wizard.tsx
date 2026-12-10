@@ -18,7 +18,7 @@ import { defaultScopeForRole, scopeChoicesForRole } from '@/modules/staff/role-s
 import type { SettingsView } from '../contracts';
 import { STAFF_ROLE_HINTS } from '../staff-role-labels';
 import { checkInviteScope } from '../staff-invite-checks';
-import styles from './settings-workspace.module.css';
+import { StaffStationPicker } from './staff-station-picker';
 
 /** Only what the guide reads: who may be made an owner, and the companies and stations on offer. */
 type StaffOverview = Pick<NonNullable<SettingsView['staff']>, 'canInviteOwner' | 'scopeOptions'>;
@@ -176,42 +176,18 @@ export function StaffAccessWizard({
             </WizardChoices>
           ) : null}
           {scopeType === 'STATION' ? (
-            <fieldset
-              id="inv-stations"
-              tabIndex={-1}
-              className={styles.staffStations}
-              aria-invalid={errors['inv-stations'] ? true : undefined}
-            >
-              <legend>Stations</legend>
-              {company?.stations.length ? (
-                company.stations.map((station) => (
-                  <label key={station.id} className={styles.staffCheck}>
-                    <input
-                      type="checkbox"
-                      checked={stationIds.includes(station.id)}
-                      onChange={() =>
-                        setStationIds((current) =>
-                          current.includes(station.id)
-                            ? current.filter((id) => id !== station.id)
-                            : [...current, station.id],
-                        )
-                      }
-                    />
-                    <span>
-                      {station.name} <small>{station.code}</small>
-                      {station.setup ? <small> · Setting up</small> : null}
-                    </span>
-                  </label>
-                ))
-              ) : (
-                <p className={styles.note}>Choose a company to see its stations.</p>
-              )}
-              {errors['inv-stations'] ? (
-                <p className="field-error" role="alert">
-                  {errors['inv-stations']}
-                </p>
-              ) : null}
-            </fieldset>
+            <StaffStationPicker
+              stations={company?.stations ?? []}
+              selected={stationIds}
+              error={errors['inv-stations']}
+              onToggle={(stationId) =>
+                setStationIds((current) =>
+                  current.includes(stationId)
+                    ? current.filter((id) => id !== stationId)
+                    : [...current, stationId],
+                )
+              }
+            />
           ) : null}
           <WizardActions wizard={wizard} onContinue={next} />
         </WizardStep>

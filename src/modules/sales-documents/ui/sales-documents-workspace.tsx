@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, SuccessState } from '@/design-system/primitives';
+import { ShellBack } from '@/design-system/shell-back';
 import type {
   SalesDocumentCapabilities,
   SalesDocumentDetail,
@@ -84,13 +85,7 @@ export function SalesDocumentsWorkspace({ initial }: { initial: SalesDocumentsIn
 
   const head = (
     <div className={styles.head}>
-      <div className={styles.actions}>
-        {initial.mode !== 'list' ? (
-          <Button variant="quiet" onClick={() => go('')}>
-            ← All documents
-          </Button>
-        ) : null}
-      </div>
+      {initial.mode !== 'list' ? <ShellBack label="All documents" onClick={() => go('')} /> : null}
       {initial.mode === 'list' ? (
         <div className={styles.actions}>
           {capabilities.create ? (
