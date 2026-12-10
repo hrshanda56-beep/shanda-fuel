@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, ErrorState, Field, NumericInput } from '@/design-system/primitives';
+import { checkRecipientChoice } from '../recipient-checks';
+import { Button, ErrorState, Field, FieldError, NumericInput } from '@/design-system/primitives';
 import {
   WizardActions,
   WizardCard,
@@ -118,6 +119,9 @@ export function DocumentEditor({
   const label = DOC_LABELS[docType].one.toLowerCase();
 
   const [customerId, setCustomerId] = useState(existing?.customerId ?? '');
+  // Nothing is chosen until the person picks someone, or "Other". An existing draft with no customer
+  // was already "Other".
+  const [otherChosen, setOtherChosen] = useState(Boolean(existing && !existing.customerId));
   const [name, setName] = useState(existing?.recipientName ?? '');
   const [address, setAddress] = useState(existing?.recipientAddress ?? '');
   const [taxNumber, setTaxNumber] = useState(existing?.recipientTaxNumber ?? '');
@@ -304,6 +308,8 @@ export function DocumentEditor({
 
   function pickCustomer(id: string) {
     setCustomerId(id);
+    setOtherChosen(false);
+    showFieldError('sd-who', '');
     const chosen = customers.find((customer) => customer.customerId === id);
     if (chosen) setName(chosen.name);
   }
@@ -324,9 +330,7 @@ export function DocumentEditor({
   /** Check one question; returns the first field that needs attention. */
   function check(which: Step): Record<string, string> {
     const found: Record<string, string> = {};
-    if (which === 'who' && customerId === '' && !name.trim()) {
-      found['sd-who-other'] = 'Type their name.';
-    }
+    if (which === 'who') Object.assign(found, checkRecipientChoice(customerId, otherChosen, name));
     if (which === 'details' && !name.trim()) {
       found['sd-name'] = `Who is this ${label} for? Add a name.`;
     }
@@ -523,10 +527,17 @@ export function DocumentEditor({
               `Who is this ${label} for?`,
               'Pick someone you already have, or add new details.',
             )}
-            <div className={styles.choices} role="radiogroup" aria-label="Customer">
-              {customers.map((c) => (
+            <div
+              className={styles.choices}
+              role="radiogroup"
+              aria-label="Customer"
+              aria-invalid={errors['sd-who'] ? true : undefined}
+              aria-describedby={errors['sd-who'] ? 'sd-who-error' : undefined}
+            >
+              {customers.map((c, index) => (
                 <label key={c.customerId} className={styles.choice}>
                   <input
+                    id={index === 0 ? 'sd-who' : undefined}
                     type="radio"
                     name="sd-customer"
                     checked={customerId === c.customerId}
@@ -537,19 +548,23 @@ export function DocumentEditor({
               ))}
               <label className={styles.choice}>
                 <input
+                  id={customers.length === 0 ? 'sd-who' : undefined}
                   type="radio"
                   name="sd-customer"
-                  checked={customerId === ''}
+                  checked={otherChosen}
                   onChange={() => {
                     setCustomerId('');
+                    setOtherChosen(true);
                     setName('');
+                    showFieldError('sd-who', '');
                     setFocusId('sd-who-other');
                   }}
                 />
                 <span>Other (someone not on this list)</span>
               </label>
             </div>
-            {customerId === '' ? (
+            <FieldError id="sd-who-error" error={errors['sd-who']} />
+            {otherChosen ? (
               <Field id="sd-who-other" label="Their name" required error={errors['sd-who-other']}>
                 <input
                   id="sd-who-other"
