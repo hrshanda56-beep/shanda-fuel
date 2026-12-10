@@ -1,6 +1,7 @@
 import 'server-only';
 import { requireAuthenticatedActor, type AuthenticatedActorContext } from '../identity';
 import { resolveTenantExecutionContext } from '../tenancy/authority';
+import { consolidatedContextReads } from '../../platform/db/consolidated-context-reads';
 import { readNavigationSnapshot, decodeNavigationSnapshot } from './navigation-snapshot';
 
 /** Fresh authority for a single API read; never reused across HTTP requests. */
@@ -10,7 +11,7 @@ export async function resolveTenantReadAuthority(input: {
   authenticatedActor?: AuthenticatedActorContext;
 }) {
   const actor = input.authenticatedActor ?? (await requireAuthenticatedActor(input.request));
-  const consolidated = process.env.CONSOLIDATED_CONTEXT_READS === '1';
+  const consolidated = await consolidatedContextReads();
   let snapshot: Awaited<ReturnType<typeof readNavigationSnapshot>> = [];
   // The resolver validates tenant and actor bindings before creating trusted context.
   const authority = await resolveTenantExecutionContext({

@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { AppShell, type AppShellProps } from './app-shell';
+import { homeRouteFor } from './navigation';
 import { emptyNavigationProjection } from './navigation-projection';
 import { getServerShellAccess, type ServerShellAccess } from './navigation-server';
 
@@ -46,11 +47,16 @@ export async function AuthorizedAppShell({
   // management page, not even an empty one: send them to their own workspace.
   // Every data route still authorises on its own; this is not the security
   // boundary, it is the honest user experience on top of it.
-  if (
-    !attendantHome &&
-    access.projection?.some((entry) => entry.key === 'my-shift' && entry.visible)
-  ) {
-    redirect('/my-shift');
+  if (!attendantHome && homeRouteFor(access.projection) === '/my-shift') {
+    // Keep the station this page was opened for, so My Shift does not fall back to another one.
+    const query = new URLSearchParams();
+    if (access.current) {
+      query.set('tenantId', access.current.organisationId);
+      if (access.current.legalEntityId) query.set('legalEntityId', access.current.legalEntityId);
+      if (access.current.stationId) query.set('stationId', access.current.stationId);
+    }
+    const search = query.toString();
+    redirect(search ? `/my-shift?${search}` : '/my-shift');
   }
   const localAuth = process.env.APP_ENV === 'demo' || isLocalDevBypassEnabled();
   return (

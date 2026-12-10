@@ -14,7 +14,6 @@ import {
   ErrorState,
   Field,
   LoadingState,
-  SkeletonBlock,
   StatusBadge,
 } from '../../../design-system/primitives';
 import { TableScrollRegion } from '../../../design-system/table';
@@ -85,17 +84,7 @@ function statementFor(slug: ReportDefinition['slug'], report: ManagementReport):
  * of one report (its detail page, with the filter bar).
  */
 function SummarySkeleton() {
-  return (
-    <section className="metric-grid" aria-label="Loading headline figures" aria-busy="true">
-      {[0, 1, 2, 3].map((index) => (
-        <div className="card metric-card" key={index}>
-          <SkeletonBlock width="60%" height="0.875rem" />
-          <SkeletonBlock width="40%" height="1.5rem" />
-          <SkeletonBlock width="70%" height="0.75rem" />
-        </div>
-      ))}
-    </section>
-  );
+  return <LoadingState label="Loading headline figures" />;
 }
 
 export function ManagementReportDashboard({

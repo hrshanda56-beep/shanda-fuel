@@ -1,0 +1,155 @@
+/* The loading dots: the app's only loading animation. Decoration only; the loading words for
+   screen readers live beside them. */
+
+.stage {
+  --dots-colour: var(--loading-brand, var(--color-brand));
+  --dot-size: 0.875rem;
+  --dot-lift: 1.375rem;
+  --dot-gap: 0.75rem;
+  --dot-beat: 0.8s;
+  display: flex;
+  height: calc(var(--dot-size) + var(--dot-lift) + 1.5rem);
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--dot-gap);
+  padding-bottom: 0.5rem;
+  contain: layout paint;
+}
+
+/* Page size: the whole page is loading. */
+.lg {
+  --dot-size: 0.875rem;
+  --dot-lift: 1.375rem;
+  --dot-gap: 0.75rem;
+}
+
+/* Region size: a card, a table or a panel is loading. */
+.md {
+  --dot-size: 0.625rem;
+  --dot-lift: 1rem;
+  --dot-gap: 0.5rem;
+  height: calc(var(--dot-size) + var(--dot-lift) + 1rem);
+  padding-bottom: 0.375rem;
+}
+
+/* Inline size: in a button or beside a line of text. Sized to the text, no ground shadow. */
+.sm {
+  --dot-size: 0.3125em;
+  --dot-lift: 0.375em;
+  --dot-gap: 0.1875em;
+  display: inline-flex;
+  height: 1em;
+  flex: 0 0 auto;
+  padding-bottom: 0.0625em;
+  vertical-align: middle;
+}
+
+/* Inside a coloured button: the dots take the button's text colour. */
+.current {
+  --dots-colour: currentColor;
+}
+
+/* A short load never shows the dots: they fade in only if the wait goes on. */
+.delayed {
+  opacity: 0;
+  animation: appear 0.35s ease-out 0.45s forwards;
+}
+
+.slot {
+  position: relative;
+  display: grid;
+  width: var(--dot-size);
+  justify-items: center;
+}
+
+/* The last dot leads, each one 0.2 s ahead of the one before it. Negative delays start them
+   mid-step, so the row is already in motion when it appears. */
+.slot:nth-child(1) {
+  --dot-delay: 0s;
+}
+
+.slot:nth-child(2) {
+  --dot-delay: -0.2s;
+}
+
+.slot:nth-child(3) {
+  --dot-delay: -0.4s;
+}
+
+.dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 50%;
+  /* A soft light from the upper left gives each dot a little depth, like a polished bead. */
+  background: radial-gradient(
+    circle at 34% 30%,
+    color-mix(in srgb, var(--dots-colour) 40%, #ffffff) 0%,
+    var(--dots-colour) 52%,
+    color-mix(in srgb, var(--dots-colour) 78%, #000000) 100%
+  );
+  box-shadow:
+    0 0.375rem 1rem -0.25rem color-mix(in srgb, var(--dots-colour) 55%, transparent),
+    inset 0 -0.0625rem 0.125rem color-mix(in srgb, #000000 18%, transparent);
+  will-change: transform;
+  animation: jump var(--dot-beat) ease-in-out var(--dot-delay) infinite alternate;
+}
+
+/* Small dots are flat and glow-free: at text size the bead and glow only blur them. */
+.sm .dot {
+  background: var(--dots-colour);
+  box-shadow: none;
+}
+
+/* A faint shadow on the ground that narrows and fades as its dot rises. */
+.shadow {
+  width: var(--dot-size);
+  height: 0.1875rem;
+  margin-top: 0.3125rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--dots-colour) 35%, transparent);
+  filter: blur(1px);
+  will-change: transform, opacity;
+  animation: settle var(--dot-beat) ease-in-out var(--dot-delay) infinite alternate;
+}
+
+.md .shadow {
+  height: 0.125rem;
+  margin-top: 0.25rem;
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes jump {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(calc(var(--dot-lift) * -1));
+  }
+}
+
+@keyframes settle {
+  from {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+
+  to {
+    opacity: 0.35;
+    transform: scaleX(0.55);
+  }
+}
+
+/* Asked for less motion: nothing moves. The app-wide reduced-motion rule in base.css stops every
+   animation anyway, so the dots sit still in a row, and the delayed ones still appear. */
+@media (prefers-reduced-motion: reduce) {
+  .dot,
+  .shadow {
+    animation: none;
+  }
+}

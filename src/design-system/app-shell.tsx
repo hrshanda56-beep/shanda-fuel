@@ -36,6 +36,8 @@ import { Icon } from './icons';
 import { Modal } from './modal';
 import { NotificationsBell } from './notifications-bell';
 import {
+  homeNavigationKey,
+  homeRouteFor,
   isNavigationItemActive,
   isSingleDestinationSection,
   navigationWorkContext,
@@ -209,7 +211,12 @@ export function AppShell({
     () => resolveNavigation(navigationProjection, workContext),
     [navigationProjection, workContext],
   );
-  const todayHref = brandHref ?? findHref(sections, 'today') ?? '/';
+  // The logo opens this person's own home page, not Today and then a redirect to it.
+  const todayHref =
+    brandHref ??
+    findHref(sections, homeNavigationKey(homeRouteFor(navigationProjection))) ??
+    findHref(sections, 'today') ??
+    '/';
   const settingsHref = findHref(sections, 'settings');
   const shellMode = useShellMode();
 

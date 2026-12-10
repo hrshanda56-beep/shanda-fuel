@@ -1,27 +1,4 @@
-/* Global feedback: progress bar, "still working" note, toasts. See feedback-provider.tsx. */
-
-.progress-bar {
-  position: fixed;
-  inset: 0 0 auto 0;
-  z-index: 1000;
-  height: 3px;
-  background: var(--color-brand);
-  transform: scaleX(0);
-  transform-origin: left;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 0.25s ease,
-    transform 0.25s ease;
-}
-
-.progress-bar[data-active] {
-  opacity: 1;
-  transform: scaleX(0.85);
-  transition:
-    opacity 0.1s ease,
-    transform 12s cubic-bezier(0.1, 0.8, 0.3, 1);
-}
+/* Global feedback: the busy cursor, the "still working" note (with the loading dots), toasts. */
 
 /* Anything the person has asked for and is waiting on shows the busy cursor. */
 html[data-busy],
@@ -100,8 +77,6 @@ form[aria-busy='true'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .progress-bar,
-  .progress-bar[data-active],
   .toast {
     transition: none;
     animation: none;

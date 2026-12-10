@@ -173,8 +173,9 @@ semantics, validated navigation, and the server-owned files feature agents must 
   `WorkInProgressTrigger` (or open `WorkInProgressDialog`); use `WorkInProgressPanel`
   for an unfinished region and `WipBadge` to mark navigation. Never use disabled dead
   buttons, hidden sections, or error states for unfinished features.
-- **Loading / empty / error:** `Skeleton`/`SkeletonBlock` mirror the incoming layout;
-  `LoadingState` for short waits. `EmptyState` and `ErrorState` take
+- **Loading / empty / error:** every loading state is the loading dots (`LoadingDots`, in
+  the company's colour): `LoadingState` for a region or page, `Button loading` for a busy
+  button, `LoadingDots size="sm"` inline. No spinners, shimmer bars or grey blocks. `EmptyState` and `ErrorState` take
   `layout="inline"` (within a region) or `layout="block"` (whole region/page). Errors say
   what happened, whether anything changed, and offer the next step.
 - **Charts:** no chart library yet. When one is introduced: one question per chart,

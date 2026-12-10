@@ -546,18 +546,6 @@ a.card:focus-visible {
   }
 }
 
-.button-spinner,
-.spinner {
-  display: inline-block;
-  width: 0.875rem;
-  height: 0.875rem;
-  flex: 0 0 auto;
-  border: 1.5px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: ds-spin 0.7s linear infinite;
-}
-
 .icon-button {
   display: inline-grid;
   width: var(--control-height-md);
@@ -2241,71 +2229,7 @@ tr:has(.row-link):active {
   background: transparent;
 }
 
-/* Loading ---------------------------------------------------------------- */
-
-.loading-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: ds-pulse 1.2s ease-in-out infinite;
-}
-
-.skeleton-group {
-  display: grid;
-  gap: var(--space-2-5);
-  width: 100%;
-}
-
-.skeleton,
-.skeleton-line {
-  display: block;
-  width: 100%;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(
-      90deg,
-      transparent 0%,
-      var(--bg-skeleton-highlight) 50%,
-      transparent 100%
-    )
-    var(--bg-skeleton);
-  background-repeat: no-repeat;
-  background-size: 60% 100%;
-  animation: ds-shimmer 1.6s var(--ease-standard) infinite;
-}
-
-.skeleton-line {
-  height: 0.75rem;
-}
-
-.skeleton-line:first-child {
-  width: 40%;
-  height: 0.875rem;
-}
-
-.skeleton-line-2 {
-  width: 92%;
-}
-
-.skeleton-line-3 {
-  width: 76%;
-}
-
-.skeleton-line:nth-child(4n) {
-  width: 84%;
-}
-
-.skeleton-circle {
-  border-radius: 50%;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton,
-  .skeleton-line {
-    background: var(--bg-skeleton);
-  }
-}
+/* Loading: every loading state is the loading dots (loading-dots.module.css). */
 
 /* Summaries (definition lists) ------------------------------------------ */
 
@@ -2973,14 +2897,11 @@ tr:has(.row-link):active {
   font-weight: var(--font-weight-medium);
 }
 
-/* A loading region: a heading-sized bar and a block about the size of the content to come. */
-.state-loading-skeleton {
+/* A loading region: the loading dots, centred in a space about the size of what is coming. */
+.state-loading-dots {
   display: grid;
-}
-
-.state-loading-skeleton-blocks {
-  display: grid;
-  gap: var(--space-3);
+  place-items: center;
+  width: 100%;
 }
 
 /* The back arrow: icon only, in the same row as the page heading. */

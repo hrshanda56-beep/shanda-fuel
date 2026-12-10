@@ -834,6 +834,13 @@
       "when": 1794669120000,
       "tag": "0134_cancel_waiting_price",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1794755520000,
+      "tag": "0135_navigation_snapshot_parity",
+      "breakpoints": true
     }
   ]
 }

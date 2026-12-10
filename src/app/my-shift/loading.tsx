@@ -1,10 +1,9 @@
-import { Skeleton } from '@/design-system/primitives';
+import { LoadingState } from '@/design-system/primitives';
 
 export default function Loading() {
   return (
     <div className="my-shift" aria-busy="true">
-      <Skeleton lines={3} label="Loading your shift" />
-      <Skeleton lines={3} label="Loading meters" />
+      <LoadingState label="Loading your shift" size="page" />
     </div>
   );
 }

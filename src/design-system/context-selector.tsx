@@ -12,6 +12,7 @@ import {
   type ContextSelection,
   type CurrentContext,
 } from '@/modules/context';
+import { LoadingDots } from './loading-dots';
 import { Button } from './primitives';
 import { Icon } from './icons';
 import { Modal } from './modal';
@@ -256,7 +257,7 @@ export function ContextSelector({
 function ContextLoading() {
   return (
     <div className="context-selector-state" role="status" aria-live="polite">
-      <span className="context-selector-spinner" aria-hidden="true" />
+      <LoadingDots size="md" delay={false} />
       <p className="visually-hidden">Loading authorised work context</p>
     </div>
   );
@@ -473,7 +474,7 @@ function ContextOption({
           {badge ? <span className="context-selector-option-detail">{badge}</span> : null}
         </span>
         {pending ? (
-          <span className="context-selector-spinner" aria-hidden="true" />
+          <LoadingDots size="sm" />
         ) : selected ? (
           <>
             <Icon name="check" size="sm" className="context-selector-check" />

@@ -57,10 +57,11 @@ export function WorkplacePicker({
               ...(selection.stationId ? { stationId: selection.stationId } : {}),
               allStations: selection.allStations,
             },
+            includeHome: true,
           }),
         });
         if (!response.ok) throw new Error('context');
-        router.push('/?welcome=1');
+        router.push(`${await homeFromResponse(response)}?welcome=1`);
       } catch {
         setFailed(true);
         setPendingId(undefined);
@@ -219,4 +220,17 @@ export function NoWorkplace() {
       </div>
     </section>
   );
+}
+
+const HOME_ROUTES = new Set(['/', '/my-shift', '/finance']);
+
+/** The home page the server chose for this station; Today if the answer is missing or odd. */
+async function homeFromResponse(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { data?: { home?: unknown } };
+    const home = body.data?.home;
+    return typeof home === 'string' && HOME_ROUTES.has(home) ? home : '/';
+  } catch {
+    return '/';
+  }
 }

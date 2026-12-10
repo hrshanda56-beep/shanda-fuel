@@ -6,6 +6,7 @@ import { sql } from 'drizzle-orm';
 
 import { getServerEnv } from '../config/env';
 import { getDatabase } from '../db';
+import { consolidatedContextReads } from '../db/consolidated-context-reads';
 import { AppError } from '../errors';
 import { readClerkStepUpAssertion } from './clerk-step-up';
 import { clerkCredentialName } from './credential-name';
@@ -93,8 +94,7 @@ export async function resolveClerkSession(request: Request): Promise<ProviderSes
   // The reviewed identity capability takes explicit provider/user arguments and
   // uses its owner-only RLS policy. It does not read connection-local context.
   // Do not spend BEGIN/context/COMMIT round trips for this single read.
-  const includeSnapshot =
-    request.method === 'GET' && process.env.CONSOLIDATED_CONTEXT_READS === '1';
+  const includeSnapshot = request.method === 'GET' && (await consolidatedContextReads());
   const rows = await memoizeRequestRead(identityRead, auth.userId, () =>
     getDatabase().execute<{ internal_user_id: string; navigation_snapshot?: unknown[] }>(
       includeSnapshot

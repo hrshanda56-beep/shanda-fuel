@@ -146,6 +146,8 @@ same solo-operator rule already used for purchase orders, expenses, revaluations
   selector now writes the slug form; other links still write the id form until they are moved.
   Stations keep their ids in addresses (no station slug, no migration). The slug is not served
   while `CONSOLIDATED_CONTEXT_READS=1` uses migration 0034's snapshot, which does not carry it.
+  (2026-12-10: migration 0135's snapshot carries it; with the variable unset the app uses that
+  snapshot only once 0135 is present, so the slug is always served.)
 - **Offline queue.** Not widened. Daily-report saves stay the only queued action (DEC-045). An
   expense or cash count needs the person's identity on the device (the queue is kept per person so
   a shared phone cannot replay one person's entry under another's sign-in); those screens do not

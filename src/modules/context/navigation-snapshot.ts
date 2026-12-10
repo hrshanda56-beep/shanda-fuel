@@ -41,6 +41,8 @@ const snapshotSchema = z.object({
       station_code: z.string().nullable(),
       station_name: z.string().nullable(),
       station_timezone: z.string().nullable(),
+      // Carried from migration 0135; absent on a database that has only 0034.
+      station_status: z.string().nullable().optional(),
     }),
   ),
 });

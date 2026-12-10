@@ -9,7 +9,7 @@ Owners and administrators can add, rename and retime shifts on a live station; r
 - **Released:** PR #347 merged to `main` as `b673d7e4f22d276ce3a6c881e7dddc7eb6df0e6c`; migration 0132 (owner plan switching, DEC-065) applied to production. The Vercel deploy result and the live Plan-tab Clerk step-up are **not verified** yet.
 - **Approved by the operator:** two pending signups (test 1, Triumph Energy Investments). No email was sent (no `RESEND_API_KEY`), so the Triumph owner must be told by hand. **The decision records carry placeholder deciding-person names** ("Your Real Name", "Your Actual Name"); a decision can be made once, so correcting them needs a separate reviewed change.
 - **Sign-up polish (UI only, no schema/auth change):** "Step N of 3" on the form, a waiting page that refreshes itself every 30 s while visible and opens the app on approval, a plain "what happens next" list, and a contact link on the waiting and rejected pages.
-- **Open: new organisations see "No stations are available" in Settings → Stations.** Code review found no `ONBOARDING` filter on the main path (`src/modules/context/queries.ts` includes it; a new regression test proves an OWNER sees the `MAIN` station while it is `ONBOARDING`). The one place that does filter `ACTIVE` only is migration 0034's navigation snapshot, used only when `CONSOLIDATED_CONTEXT_READS=1`. Not yet known: that variable's production value and the real data. Run `pnpm ops:diagnose-stations <tenant_id>` (read-only, migration-owner connection typed at a hidden prompt). If the flag is on, a small migration is needed; it is not written yet.
+- **Open: new organisations see "No stations are available" in Settings → Stations.** Code review found no `ONBOARDING` filter on the main path (`src/modules/context/queries.ts` includes it; a new regression test proves an OWNER sees the `MAIN` station while it is `ONBOARDING`). The one place that does filter `ACTIVE` only is migration 0034's navigation snapshot, used only when `CONSOLIDATED_CONTEXT_READS=1`. Not yet known: that variable's production value and the real data. Run `pnpm ops:diagnose-stations <tenant_id>` (read-only, migration-owner connection typed at a hidden prompt). If the flag is on, a small migration is needed: written 2026-12-10 as 0135 (branch `speed`), not applied to production.
 - **Not done:** show the rejection reason to the rejected owner (needs a DB function change), approval/rejection emails (needs Resend), waiting-page contact details and response time (needs the operator's choice).
 
 ## Subscription tiers and operator controls (DEC-064) — 2026-12-05 (branch `feat/saas-signup`, migration 0129, uncommitted, not pushed)
@@ -439,6 +439,60 @@ overflow); changes were only staged, nothing was written to the demo data. Not v
 correction (no nozzle on the demo qualifies); both are covered by unit tests of their rules.
 
 
+
+## Faster loading without changing what anyone sees — 2026-12-10 (branch `speed`, migration 0135, uncommitted)
+
+- **Migration 0135 (written, applied only to a local database):** `app.read_navigation_context`, the
+  single-request access lookup used when `CONSOLIDATED_CONTEXT_READS=1`, now returns the same rows as
+  the default path: stations still being set up (`ONBOARDING`) with their marker, and the
+  organisation slug. Same signature, invoker rights, search path, RLS reads and grants as 0034. This
+  closes the gap behind the open "No stations are available" item above and the DEC-053 note that
+  the slug is not served in that mode. Local check: 7 snapshot integration tests (one new) pass with
+  and without prepared statements.
+- **The switch now turns itself on (owner approved 2026-12-10):** with `CONSOLIDATED_CONTEXT_READS`
+  unset, the app reads the system catalogue (once per server instance, again every ten minutes) and
+  uses the one-request lookup only when the database has 0135's version of the function. Against
+  0034's version it stays off, so deploying before or after the migration changes speed only.
+  `=1` still forces it on and `=0` forces it off (kill switch). Shared helper:
+  `src/platform/db/consolidated-context-reads.ts`. Tests default to `0` (`tests/vitest/environment.ts`)
+  unless a suite asks for it. In production nothing changes until 0135 is applied there, by the
+  owner, through the usual hidden-prompt migration flow; if Vercel already has the variable set, its
+  value still wins.
+- **`?org=` page links:** the proxy remembers a found organisation id for one minute per sign-in
+  token and slug, so moving between stations of one company no longer repeats the context lookup.
+  Not an access decision: the page still checks access to that id.
+- **Service worker:** navigation preload is on, so a page request starts while the worker wakes up.
+  Pages are still always fetched live; nothing new is cached.
+- **Left as they are, on purpose:** the bell still fetches its list (the "new" count is worked out in
+  the browser from item ids, so a count-only request would change what it shows); saves still
+  refresh the page (24 places; skipping a refresh risks showing stale figures); the page frame still
+  arrives before the page's own data.
+- Earlier on this branch: the bell shares one request and reuses it for a minute; sign-in goes
+  straight to the person's home page.
+
+## Loading dots are the only loading animation — 2026-12-10 (branch `speed`, uncommitted)
+
+Every other loading style is gone: the shimmer skeleton bars, the grey placeholder blocks, the
+button spinner, the station-picker spinner, the "Still working…" spinner, the sign-in pulse and the
+thin progress bar along the top. `LoadingDots` now has three sizes: `lg` for a whole page, `md` for
+a region (`LoadingState` and `Skeleton` draw it, centred in about the space the content will take)
+and `sm` for inline spots (busy buttons in the button's text colour, the "Still working…" note, a
+station being switched, Quick look figures). Once a company's colour is known, brand memory sets
+`--loading-brand` on the page so every set of dots wears it. `SkeletonBlock` and its CSS were
+removed; the page loader is now the dots alone. Reduced motion: the dots stand still. Owner asked
+for this change (UI lock manifest updated). Checked: typecheck, lint, prettier, unit tests. Not
+checked in a browser on real slow loads.
+
+## Loading dots replace the loading truck — 2026-12-10 (branch `speed`, uncommitted)
+
+The tanker is gone. While a page loads, three dots now rise and settle in turn
+(`design-system/loading-dots.tsx`), after Motion's "jumping dots" example: 0.8 s ease-in-out,
+mirrored, the last dot leading by 0.2 s. They are drawn in the company's remembered colour (the
+app's brand colour until it is known), with a soft highlight and a ground shadow. Plain CSS, no new
+dependency, so they move before the page's JavaScript loads. Same rules as the truck: shown only
+after 0.45 s, hidden from screen readers, and for reduced motion they only brighten and dim. The
+logo and tank choice in `brand-memory.ts` are no longer drawn while loading; the colour still is.
+Owner asked for this change (UI lock manifest updated).
 
 ## Loading truck with each company's own logo — 2026-11-20 (branch `feat/truck-loader-257`, issue #257, uncommitted)
 

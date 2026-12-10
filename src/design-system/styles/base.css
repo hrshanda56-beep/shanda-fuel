@@ -329,35 +329,8 @@ label:has(> input:disabled) {
 /* Motion policy ----------------------------------------------------------
  * Motion is functional only: state change, entry/exit, loading. Anything
  * longer than --duration-slow or looping (except loading indicators) needs a
- * reason. Reduced-motion users get instant changes; loaders stop pulsing.
+ * reason. Reduced-motion users get instant changes; the loading dots stand still.
  */
-
-@keyframes ds-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes ds-shimmer {
-  0% {
-    background-position: 150% 0;
-  }
-
-  100% {
-    background-position: -50% 0;
-  }
-}
-
-@keyframes ds-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 @keyframes ds-fade-in {
   from {

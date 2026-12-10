@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   carriesOrganisationSlug,
+  forgetOrganisationSlugAnswers,
   pageUrlWithOrganisationId,
   resolveOrganisationSlug,
 } from './organisation-slug-rewrite';
@@ -44,6 +45,40 @@ describe('organisation slug rewrite', () => {
     const [url, init] = vi.mocked(network).mock.calls[0]!;
     expect(String(url)).toBe('https://fuel.example/api/context?pathname=%2F&org=shanda-fuel');
     expect((init!.headers as Record<string, string>).cookie).toBe('a=b');
+  });
+
+  it('reuses a found id for the same sign-in and slug for one minute only', async () => {
+    forgetOrganisationSlugAnswers();
+    const network = vi.fn(async () =>
+      Response.json({ data: { current: { organisationId: ID } } }),
+    ) as unknown as typeof fetch;
+    let clock = 1_000;
+    const ask = (cookie: string, slug = 'shanda-fuel') =>
+      resolveOrganisationSlug('https://fuel.example', slug, { cookie }, network, () => clock);
+
+    await expect(ask('__session=alice-token')).resolves.toBe(ID);
+    await expect(ask('x=1; __session=alice-token')).resolves.toBe(ID);
+    expect(network).toHaveBeenCalledTimes(1);
+
+    // Another person, another slug, or no sign-in token: asked again.
+    await ask('__session=bob-token');
+    await ask('__session=alice-token', 'other-org');
+    await ask('a=b');
+    await ask('a=b');
+    expect(network).toHaveBeenCalledTimes(5);
+
+    clock += 60_000;
+    await ask('__session=alice-token');
+    expect(network).toHaveBeenCalledTimes(6);
+  });
+
+  it('does not remember a refusal', async () => {
+    forgetOrganisationSlugAnswers();
+    const refuse = vi.fn(async () => Response.json({}, { status: 403 })) as unknown as typeof fetch;
+    const headers = { cookie: '__session=carol-token' };
+    await resolveOrganisationSlug('https://x.example', 'a', headers, refuse);
+    await resolveOrganisationSlug('https://x.example', 'a', headers, refuse);
+    expect(refuse).toHaveBeenCalledTimes(2);
   });
 
   it('does not resolve when the endpoint refuses or fails', async () => {

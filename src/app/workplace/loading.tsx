@@ -1,4 +1,5 @@
 import { EntryShell } from '@/design-system/entry/entry-shell';
+import { LoadingDots } from '@/design-system/loading-dots';
 
 /** Session resolving: brand frame and a quiet status, never dashboard chrome. */
 export default function WorkplaceLoading() {
@@ -9,10 +10,7 @@ export default function WorkplaceLoading() {
           <h1 id="entry-title">Getting things ready</h1>
           <p role="status">Checking your account…</p>
         </header>
-        <div className="entry-skeleton" aria-hidden="true">
-          <span />
-          <span />
-        </div>
+        <LoadingDots size="md" />
       </section>
     </EntryShell>
   );

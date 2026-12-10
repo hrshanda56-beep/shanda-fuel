@@ -6,8 +6,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOpenedRows } from '../app/_overview/use-opened-rows';
 import { Icon } from './icons';
 import { Modal } from './modal';
+import { bellKey, loadBell, readFreshBell, type BellRow } from './notifications-cache';
 
-type Row = Readonly<{ id: string; title: string; detail?: string; href: string }>;
+type Row = BellRow;
 
 type Scope = Readonly<{ tenantId?: string; legalEntityId?: string; stationId?: string }>;
 
@@ -18,21 +19,30 @@ const FIRST_PAGE = 1;
 /**
  * The bell in the header, on every page. It lists what is waiting for this person and shows a dot
  * with a count of what they have not opened yet. "Opened" is remembered in this browser only.
+ *
+ * Page changes, focus and the timer reuse one shared answer while it is fresh (see
+ * `notifications-cache`); opening the bell or changing its page always asks the server again.
  */
 export function NotificationsBell({ scope }: { scope: Scope }) {
   const { tenantId, legalEntityId, stationId } = scope;
-  const [rows, setRows] = useState<readonly Row[]>([]);
-  const [more, setMore] = useState(0);
+  const firstKey = tenantId
+    ? bellKey({ tenantId, legalEntityId, stationId, page: FIRST_PAGE })
+    : undefined;
+  const [saved] = useState(() => (firstKey ? readFreshBell(firstKey) : undefined));
+  const [rows, setRows] = useState<readonly Row[]>(saved?.items ?? []);
+  const [more, setMore] = useState(saved?.more ?? 0);
   const [page, setPage] = useState(FIRST_PAGE);
   const [loadingPage, setLoadingPage] = useState(false);
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>(saved ? 'ready' : 'loading');
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const pageRef = useRef(FIRST_PAGE);
+  /** Replaced when the scope changes and cleared on unmount, so a late answer is not shown. */
+  const activeRef = useRef<object | null>(null);
   const { isUnread, markOpened, markAllOpened } = useOpenedRows();
 
   const refresh = useCallback(
-    async (signal?: AbortSignal, requestedPage = pageRef.current) => {
+    async ({ force = false, page: requestedPage = pageRef.current } = {}) => {
       if (!tenantId) return;
       const navigating = requestedPage !== pageRef.current;
       if (navigating) setLoadingPage(true);
@@ -40,40 +50,53 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
       if (legalEntityId) params.set('legalEntityId', legalEntityId);
       if (stationId) params.set('stationId', stationId);
       params.set('page', String(requestedPage));
+      const key = bellKey({ tenantId, legalEntityId, stationId, page: requestedPage });
+      const token = activeRef.current;
+      const stillShown = () => token !== null && activeRef.current === token;
       try {
-        const response = await fetch(`/api/notifications?${params}`, {
-          cache: 'no-store',
-          signal,
-        });
-        if (!response.ok) throw new Error('unavailable');
-        const body = (await response.json()) as { items: Row[]; more?: number };
+        // Not cancelled when this bell unmounts: the next bell (the page after the loading
+        // screen) joins the same request instead of starting its own.
+        const body = await loadBell(
+          key,
+          async () => {
+            const response = await fetch(`/api/notifications?${params}`, { cache: 'no-store' });
+            if (!response.ok) throw new Error('unavailable');
+            const json = (await response.json()) as { items: Row[]; more?: number };
+            return { items: json.items, more: json.more ?? 0 };
+          },
+          { force: force || navigating },
+        );
+        if (!stillShown()) return;
         setRows(body.items);
-        setMore(body.more ?? 0);
+        setMore(body.more);
         pageRef.current = requestedPage;
         setPage(requestedPage);
         setState('ready');
       } catch {
-        if (signal?.aborted) return;
+        if (!stillShown()) return;
         setState((current) => (current === 'ready' ? current : 'error'));
       } finally {
-        if (navigating) setLoadingPage(false);
+        if (navigating && stillShown()) setLoadingPage(false);
       }
     },
     [tenantId, legalEntityId, stationId],
   );
 
   useEffect(() => {
+    const token = {};
+    activeRef.current = token;
     pageRef.current = FIRST_PAGE;
-    const controller = new AbortController();
-    const first = window.setTimeout(() => void refresh(controller.signal), 0);
-    const timer = window.setInterval(() => void refresh(controller.signal), REFRESH_MS);
-    const onFocus = () => void refresh(controller.signal);
-    window.addEventListener('focus', onFocus);
+    const run = () => {
+      if (activeRef.current === token) void refresh();
+    };
+    const first = window.setTimeout(run, 0);
+    const timer = window.setInterval(run, REFRESH_MS);
+    window.addEventListener('focus', run);
     return () => {
-      controller.abort();
+      if (activeRef.current === token) activeRef.current = null;
       window.clearTimeout(first);
       window.clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('focus', run);
     };
   }, [refresh]);
 
@@ -91,7 +114,7 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
   const markAllRead = () => markAllOpened(rows);
   const goToPage = (nextPage: number) => {
     if (loadingPage || nextPage < FIRST_PAGE) return;
-    void refresh(undefined, nextPage);
+    void refresh({ page: nextPage });
   };
 
   return (
@@ -106,7 +129,7 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
         data-unread={unread > 0 || undefined}
         onClick={() => {
           setOpen(true);
-          void refresh();
+          void refresh({ force: true });
         }}
       >
         <Icon name="bell" size="md" />

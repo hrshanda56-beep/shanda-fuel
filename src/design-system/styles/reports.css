@@ -771,12 +771,9 @@
   color: var(--accent-text);
 }
 
-.rail-figure-skeleton {
-  display: block;
-  width: 4rem;
-  height: 0.75rem;
-  border-radius: var(--radius-sm);
-  background: var(--bg-hover);
+.rail-figure-pending {
+  display: inline-flex;
+  align-items: center;
 }
 
 /* Income statement: a comparative table with folding groups and a ruled result row. */
