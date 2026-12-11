@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BEHIND_SCREEN_HEADER,
   OWN_CONFIRMATION_HEADER,
   OWN_ERRORS_HEADER,
+  isBehindScreen,
   refusalMessage,
   wantsOwnConfirmation,
   wantsOwnErrors,
@@ -62,6 +64,17 @@ describe('wantsOwnErrors', () => {
       false,
     );
     expect(wantsOwnErrors('/api/x')).toBe(false);
+  });
+});
+
+describe('isBehindScreen', () => {
+  it('is true only for a request that carries the header, so nobody is shown a wait for it', () => {
+    expect(isBehindScreen('/api/x', { headers: { [BEHIND_SCREEN_HEADER]: '1' } })).toBe(true);
+    expect(
+      isBehindScreen('/api/x', { headers: new Headers({ [BEHIND_SCREEN_HEADER]: '1' }) }),
+    ).toBe(true);
+    expect(isBehindScreen('/api/x', { method: 'POST' })).toBe(false);
+    expect(isBehindScreen('/api/x')).toBe(false);
   });
 });
 

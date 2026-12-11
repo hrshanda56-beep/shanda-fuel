@@ -139,6 +139,22 @@ export function wantsOwnConfirmation(input: RequestInfo | URL, init?: RequestIni
   return headers.has(OWN_CONFIRMATION_HEADER);
 }
 
+/**
+ * A request sent behind the screen while the person carries on (a guided flow saving the answer
+ * just given). Nobody is waiting on it, so it shows no busy cursor and no "Still working". It is
+ * otherwise an ordinary request: the sign-in is still refreshed first, and the screen that sent it
+ * says what went wrong.
+ */
+export const BEHIND_SCREEN_HEADER = 'x-behind-screen';
+
+export function isBehindScreen(input: RequestInfo | URL, init?: RequestInit): boolean {
+  const headers = new Headers(
+    init?.headers ??
+      (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined),
+  );
+  return headers.has(BEHIND_SCREEN_HEADER);
+}
+
 type SaveOutcome = 'saved' | 'rejected' | 'failed';
 
 /** Only requests that change data are announced; reads stay quiet. */
@@ -220,8 +236,11 @@ function useBusyTracking(
     const originalFetch = window.fetch;
     window.fetch = async (input, init) => {
       if (!isTrackedRequest(input, init)) return originalFetch(input, init);
-      requests.current += 1;
-      sync();
+      const waitedOn = !isBehindScreen(input, init);
+      if (waitedOn) {
+        requests.current += 1;
+        sync();
+      }
       const savePath = saveRequestPath(input, init);
       const ownErrors = wantsOwnErrors(input, init);
       const quietSave = wantsOwnConfirmation(input, init);
@@ -247,8 +266,10 @@ function useBusyTracking(
         if (savePath && !ownErrors) onSaveRef.current('failed', savePath);
         throw error;
       } finally {
-        requests.current = Math.max(0, requests.current - 1);
-        sync();
+        if (waitedOn) {
+          requests.current = Math.max(0, requests.current - 1);
+          sync();
+        }
       }
     };
     return () => {

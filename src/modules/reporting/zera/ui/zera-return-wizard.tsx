@@ -4,7 +4,7 @@ import { formatBusinessDate, formatDate } from '@/design-system/formatters';
 import { businessToday } from '@/modules/reporting/period';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Select } from '@/design-system/forms';
 import { Button, ErrorState, Field } from '@/design-system/primitives';
 import { WizardOptions } from '@/design-system/wizard-kit';
@@ -207,17 +207,9 @@ export function ZeraReturnWizard({ tenantId, stations, months }: Props) {
     setLoading(true);
     setLoadError(null);
     try {
-      const query = new URLSearchParams({ tenantId, stationId: forStation, month });
-      const response = await fetch(`/api/reports/zera?${query}`, { credentials: 'same-origin' });
-      const body: unknown = await response.json();
-      if (!response.ok) {
-        const message =
-          typeof body === 'object' && body !== null && 'message' in body
-            ? String((body as { message: unknown }).message)
-            : 'The figures could not be read.';
-        throw new Error(message);
-      }
-      const loaded = body as ReturnViewJson;
+      const loaded = await readFigures(forStation, month);
+      // Used once: coming back to these questions later reads the figures afresh.
+      figures.current = null;
       setView(loaded);
       setHolder(loaded.details.licenceHolder ?? '');
       setNumber(loaded.details.licenceNumber ?? '');
@@ -237,6 +229,43 @@ export function ZeraReturnWizard({ tenantId, stations, months }: Props) {
       setLoading(false);
     }
   }
+
+  /**
+   * The month's figures for a station. They are fetched as soon as both are chosen, so they are
+   * usually ready by the time Continue is pressed; Continue then uses the same answer.
+   */
+  const figures = useRef<{ key: string; answer: Promise<ReturnViewJson> } | null>(null);
+  function readFigures(forStation: string, forMonth: string): Promise<ReturnViewJson> {
+    const key = `${forStation}|${forMonth}`;
+    if (figures.current?.key !== key) {
+      const answer = (async () => {
+        const query = new URLSearchParams({ tenantId, stationId: forStation, month: forMonth });
+        const response = await fetch(`/api/reports/zera?${query}`, { credentials: 'same-origin' });
+        const body: unknown = await response.json();
+        if (!response.ok) {
+          const message =
+            typeof body === 'object' && body !== null && 'message' in body
+              ? String((body as { message: unknown }).message)
+              : 'The figures could not be read.';
+          throw new Error(message);
+        }
+        return body as ReturnViewJson;
+      })();
+      figures.current = { key, answer };
+      // A failed early read is asked again by Continue, which then shows why.
+      answer.catch(() => {
+        if (figures.current?.answer === answer) figures.current = null;
+      });
+    }
+    return figures.current!.answer;
+  }
+  const choosing = step === 'month' || step === 'station';
+  useEffect(() => {
+    if (!choosing || !month || !stationId) return;
+    // Started early and kept until Continue; its failure is shown by Continue, not here.
+    readFigures(stationId, month).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- readFigures only reads the ref
+  }, [choosing, month, stationId]);
 
   /** Goes to the screen after `from`, using the steps that apply to freshly loaded figures. */
   function goAfter(from: ZeraStep, loaded: ReturnViewJson) {

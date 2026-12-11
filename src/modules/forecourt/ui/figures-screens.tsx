@@ -593,7 +593,8 @@ export function TankScreen({
   children: ReactNode;
 }) {
   return (
-    <Screen title={title} hint={hint} nav={nav} problem={problem} enterContinues={false}>
+    // Enter in the dip box is Continue, which saves the dip on its way to the next tank.
+    <Screen title={title} hint={hint} nav={nav} problem={problem}>
       {children}
     </Screen>
   );

@@ -218,6 +218,15 @@ Writing a new wizard:
    (title names the action, one line says what happens and whether it can be undone, a button with a
    verb and an object, and a reason box only when a reason is required).
 8. Plain words, phone first, no sideways scroll, light and dark, station time from the station.
+9. Continue never waits for the server. Checks that need no server run on the spot; the next screen
+   shows at once. A flow that stores an answer before the end (the shift figures, tank dips) puts the
+   save on `createSaveQueue` (`save-queue.ts`): saves run one at a time in order, a refused save
+   brings the person back to the screen it came from with the reason, and Submit or leaving awaits
+   `flush()` first. Send only what changed since the last save, and mark the request with
+   `BEHIND_SCREEN_HEADER` so it shows no busy cursor. Data a later screen needs (the ZERA figures)
+   is fetched as soon as the answer that decides it is given, not when Continue is pressed. The last
+   button that records something (Submit, Confirm, Save) still waits for the server's answer, because
+   a money or fuel record must not be shown as saved before it is.
 
 ## Contract assumptions
 
