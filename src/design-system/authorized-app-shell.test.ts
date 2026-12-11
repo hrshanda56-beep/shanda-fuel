@@ -76,3 +76,33 @@ it('forwards the verified discovery snapshot to all shell descendants', async ()
   });
   expect(result.props.resolution).toBe(resolution);
 });
+
+it('sends a shift-only person to My Shift for the same station', async () => {
+  mocks.redirect.mockImplementation(() => {
+    throw new Error('redirected');
+  });
+  await expect(
+    AuthorizedAppShell({
+      children: null,
+      shellAccess: {
+        ...access,
+        current: { ...access.current, legalEntityId: 'entity-1' },
+        projection: [{ key: 'my-shift', visible: true, enabled: true }],
+      },
+    }),
+  ).rejects.toThrow('redirected');
+  expect(mocks.redirect).toHaveBeenCalledWith(
+    '/my-shift?tenantId=tenant-1&legalEntityId=entity-1&stationId=station-1',
+  );
+  mocks.redirect.mockReset();
+});
+
+it('lets My Shift itself render for a shift-only person', async () => {
+  const result = await AuthorizedAppShell({
+    children: null,
+    attendantHome: true,
+    shellAccess: { ...access, projection: [{ key: 'my-shift', visible: true, enabled: true }] },
+  });
+  expect(mocks.redirect).not.toHaveBeenCalled();
+  expect(result.props.resolution).toBeUndefined();
+});

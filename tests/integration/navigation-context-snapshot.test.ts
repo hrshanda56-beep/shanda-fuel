@@ -12,10 +12,12 @@ import postgres, { type TransactionSql } from 'postgres';
 // transactions. Never infer permission to run it from a configured DATABASE_URL.
 const enabled = process.env.RUN_NAVIGATION_SNAPSHOT_DB_TESTS === '1';
 const url = process.env.TEST_DATABASE_URL;
+// 0135 is the current definition (it replaces 0034's). CREATE OR REPLACE installs it on a
+// database with or without 0034, inside the rolled-back transaction.
 const migration = readFileSync(
-  new URL('../../src/platform/db/migrations/0034_navigation_context_snapshot.sql', import.meta.url),
+  new URL('../../src/platform/db/migrations/0135_navigation_snapshot_parity.sql', import.meta.url),
   'utf8',
-);
+).replaceAll('--> statement-breakpoint', '');
 let client: ReturnType<typeof postgres>;
 const rollback = new Error('navigation test rollback');
 
@@ -25,7 +27,13 @@ type Snapshot = {
   membership_id: string;
   roles: unknown[];
   grants: { reason: string }[];
-  context_rows: { organisation_id: string; station_id: string }[];
+  context_rows: {
+    organisation_id: string;
+    organisation_slug?: string;
+    station_id: string;
+    station_code?: string;
+    station_status?: string;
+  }[];
 };
 
 describe.skipIf(!enabled)(
@@ -60,7 +68,7 @@ describe.skipIf(!enabled)(
     ) {
       try {
         await client.begin(async (tx) => {
-          await tx.unsafe(migration.replaceAll('--> statement-breakpoint', ''));
+          await tx.unsafe(migration);
           const actor = randomUUID(),
             other = randomUUID();
           const tenants = [randomUUID(), randomUUID(), randomUUID()];
@@ -180,6 +188,27 @@ describe.skipIf(!enabled)(
         ).rejects.toThrow('Authenticated actor required');
         const [row] = await tx`select current_setting('app.actor_id', true) as value`;
         expect(row?.value).toBe(actor);
+      });
+    });
+    it('matches the default path: slug, stations being set up, no inactive stations', async () => {
+      await fixture(async (tx, { actor, tenants }) => {
+        await tx.unsafe('reset role');
+        const [entity] = await tx<
+          { id: string }[]
+        >`select id from app.legal_entities where tenant_id = ${tenants[0]!}`;
+        await tx`insert into app.stations (id, tenant_id, legal_entity_id, code, name, status, timezone) values
+          (${randomUUID()}, ${tenants[0]!}, ${entity!.id}, 'NEW', 'New station', 'ONBOARDING', 'Africa/Harare'),
+          (${randomUUID()}, ${tenants[0]!}, ${entity!.id}, 'OLD', 'Old station', 'INACTIVE', 'Africa/Harare')`;
+        await tx.unsafe('set local role app_runtime');
+        const rows = await tx<
+          Snapshot[]
+        >`select * from app.read_navigation_context(${actor}::uuid)`;
+        const first = rows.find((row) => row.tenant_id === tenants[0]);
+        expect(first?.context_rows.map((row) => [row.station_code, row.station_status])).toEqual([
+          ['NEW', 'ONBOARDING'],
+          ['TEST', 'ACTIVE'],
+        ]);
+        expect(first?.context_rows.every((row) => row.organisation_slug === tenants[0])).toBe(true);
       });
     });
     it('excludes inactive memberships', async () => {

@@ -15,6 +15,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { AuthorizedAppShell as AppShell } from '@/design-system/authorized-app-shell';
+import { homeRouteFor } from '@/design-system/navigation';
 import { getServerShellAccess } from '@/design-system/navigation-server';
 
 import { TodayOverview } from './_overview/today-overview';
@@ -37,10 +38,21 @@ export default async function OverviewPage({
     period?: string;
     fromDate?: string;
     toDate?: string;
+    organisationId?: string;
+    welcome?: string;
   }>;
 }) {
-  const { tenantId, legalEntityId, stationId, allStations, period, fromDate, toDate } =
-    await searchParams;
+  const {
+    tenantId,
+    legalEntityId,
+    stationId,
+    allStations,
+    period,
+    fromDate,
+    toDate,
+    organisationId,
+    welcome,
+  } = await searchParams;
   // One period for every period figure on the page; Today unless the person chose another (B1).
   const dashboardPeriod = resolveDashboardPeriod({ period, fromDate, toDate }, businessToday());
 
@@ -77,31 +89,19 @@ export default async function OverviewPage({
     }
   }
 
-  if (
-    access.status === 'ready' &&
-    access.projection?.some((entry) => entry.key === 'my-shift' && entry.visible)
-  ) {
+  // Finance sign-off work without running the day lands on the Finance overview. Links and sign-in
+  // go to the home page directly; this catches an old bookmark or a typed address.
+  const home = access.status === 'ready' ? homeRouteFor(access.projection) : '/';
+  if (home !== '/') {
     const query = new URLSearchParams();
-    if (tenantId) query.set('tenantId', tenantId);
+    const organisation = tenantId ?? organisationId;
+    if (organisation) query.set('tenantId', organisation);
     if (legalEntityId) query.set('legalEntityId', legalEntityId);
     if (stationId) query.set('stationId', stationId);
     if (allStations !== undefined) query.set('allStations', allStations);
+    if (welcome === '1') query.set('welcome', '1');
     const search = query.toString();
-    redirect(search ? `/my-shift?${search}` : '/my-shift');
-  }
-
-  // Finance sign-off work without running the day lands on the Finance overview.
-  if (
-    access.status === 'ready' &&
-    access.projection?.some((entry) => entry.key === 'finance-home' && entry.visible && entry.home)
-  ) {
-    const query = new URLSearchParams();
-    if (tenantId) query.set('tenantId', tenantId);
-    if (legalEntityId) query.set('legalEntityId', legalEntityId);
-    if (stationId) query.set('stationId', stationId);
-    if (allStations !== undefined) query.set('allStations', allStations);
-    const search = query.toString();
-    redirect(search ? `/finance?${search}` : '/finance');
+    redirect(search ? `${home}?${search}` : home);
   }
 
   const initialContext =

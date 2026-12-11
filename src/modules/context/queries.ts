@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { getDatabase, type Database } from '../../platform/db';
 import { withTenantTransaction } from '../../platform/db/transaction';
+import { consolidatedContextReads } from '../../platform/db/consolidated-context-reads';
 import { isPermissionGranted } from '../../platform/security/permissions';
 import {
   requireAuthenticatedActor,
@@ -242,8 +243,8 @@ async function discoverAvailableContextUncached(
 ): Promise<AvailableContext> {
   const now = dependencies.now ?? new Date();
   const actor = await requireAuthenticatedActor(request, dependencies.resolveActor, now);
-  // Enable only after migration 0034 has been reviewed and applied.
-  if (Object.keys(dependencies).length === 0 && process.env.CONSOLIDATED_CONTEXT_READS === '1') {
+  // On when the database carries migration 0135's snapshot (or CONSOLIDATED_CONTEXT_READS=1).
+  if (Object.keys(dependencies).length === 0 && (await consolidatedContextReads())) {
     const snapshot = actor.navigationSnapshot
       ? decodeNavigationSnapshot(actor.navigationSnapshot, actor.identityId)
       : await readNavigationSnapshot(actor.identityId);

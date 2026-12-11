@@ -4,6 +4,8 @@ import { useClerk } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { forgetBell } from './notifications-cache';
+
 export type AccountAuthProvider = 'CLERK';
 
 export function AccountSignOutItem({
@@ -69,6 +71,8 @@ function SignOutItem({ run }: { run: () => Promise<void> }) {
   async function signOut() {
     setPending(true);
     setError(false);
+    // The next person signing in on this tab must not see the last one's notifications.
+    forgetBell();
     try {
       await run();
     } catch {

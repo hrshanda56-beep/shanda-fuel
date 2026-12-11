@@ -339,6 +339,31 @@ export const syntheticNavigationProjection: readonly NavigationProjection[] = na
   .filter((item) => item.key !== 'my-shift')
   .map((item) => ({ key: item.key, visible: true, enabled: true }));
 
+/* Home page --------------------------------------------------------------- */
+
+/** The page someone lands on: their own workspace, or Today for everyone else. */
+export type HomeRoute = '/my-shift' | '/finance' | '/';
+
+/**
+ * Where this person's home is, from the same permission projection the menu uses. Someone whose
+ * work is only shift and meter readings lands on My Shift; finance sign-off without running the
+ * day lands on the Finance overview. Sending people here directly, instead of to Today and then
+ * redirecting, saves a whole page load. It grants nothing: every page still authorises itself.
+ */
+export function homeRouteFor(
+  projection: readonly NavigationProjection[] | null | undefined,
+): HomeRoute {
+  if (projection?.some((entry) => entry.key === 'my-shift' && entry.visible)) return '/my-shift';
+  if (projection?.some((entry) => entry.key === 'finance-home' && entry.visible && entry.home))
+    return '/finance';
+  return '/';
+}
+
+/** The navigation key of a home route, for finding its link in the menu. */
+export function homeNavigationKey(home: HomeRoute): NavigationKey {
+  return home === '/my-shift' ? 'my-shift' : home === '/finance' ? 'finance-home' : 'today';
+}
+
 /* Work context ------------------------------------------------------------ */
 
 /**

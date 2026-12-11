@@ -70,7 +70,9 @@ describe('Clerk credential login', () => {
     });
     expect(mocks.setActive).toHaveBeenCalledWith({ session: 'session-1' });
     expect(mocks.push).toHaveBeenCalledWith('/invite/invitation-token');
-    expect(mocks.refresh).toHaveBeenCalledOnce();
+    // One navigation, no extra refresh: a refresh re-ran the sign-in page's own redirect.
+    expect(mocks.push).toHaveBeenCalledOnce();
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
   it('rejects an external return destination', async () => {

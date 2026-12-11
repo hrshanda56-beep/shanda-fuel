@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Dropdown } from '../../../design-system/dropdown';
+import { LoadingDots } from '../../../design-system/loading-dots';
 import { ScopeChip } from '../../../design-system/scope-chip';
 import type { ManagementReport } from '../contracts';
 import { applyReportFilters, parseReportFilters } from '../filters';
@@ -112,7 +113,9 @@ export function QuickLook({
               ) : (
                 <span className="rail-figure" aria-hidden="true">
                   <span>{figure.label}</span>
-                  <strong className="rail-figure-skeleton" />
+                  <strong className="rail-figure-pending">
+                    <LoadingDots size="sm" />
+                  </strong>
                 </span>
               )}
             </li>

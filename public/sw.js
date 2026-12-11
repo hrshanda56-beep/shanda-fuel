@@ -30,6 +30,10 @@ self.addEventListener('activate', (event) => {
             .map((key) => caches.delete(key)),
         ),
       )
+      // Let the browser start a page's request while this worker wakes up, instead of after.
+      // The page is still the live one from the network; only the start is earlier.
+      .then(() => self.registration.navigationPreload?.enable())
+      .catch(() => undefined)
       .then(() => self.clients.claim()),
   );
 });
@@ -43,9 +47,9 @@ self.addEventListener('fetch', (event) => {
   // A page the person asked for: always the live one; the offline page only if the network fails.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() =>
-        caches.match(OFFLINE_URL).then((cached) => cached || Response.error()),
-      ),
+      Promise.resolve(event.preloadResponse)
+        .then((preloaded) => preloaded || fetch(request))
+        .catch(() => caches.match(OFFLINE_URL).then((cached) => cached || Response.error())),
     );
     return;
   }

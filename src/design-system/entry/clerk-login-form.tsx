@@ -41,8 +41,9 @@ export function ClerkLoginForm({ next, invited = false }: { next?: string; invit
       }
       activatingSession = true;
       await setActive({ session: result.createdSessionId });
+      // One navigation only. A refresh as well re-rendered the sign-in page, which itself
+      // redirects a signed-in person, so the server did the sign-in routing twice.
       router.push(safePostSignInPath(next));
-      router.refresh();
     } catch (caught) {
       const codes =
         typeof caught === 'object' &&

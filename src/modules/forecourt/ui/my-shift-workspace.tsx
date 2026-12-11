@@ -7,9 +7,8 @@ import {
   Button,
   ErrorState,
   Field,
+  LoadingState,
   NumericInput,
-  Skeleton,
-  SkeletonBlock,
   StatusBadge,
 } from '@/design-system/primitives';
 import type { StatusTone } from '@/design-system/primitives';
@@ -675,13 +674,7 @@ function CaptureForm({
 function MyShiftSkeleton() {
   return (
     <div className="my-shift" aria-busy="true">
-      <Skeleton lines={2} label="Loading your shift" />
-      <div className="my-shift-figures" aria-hidden="true">
-        {[0, 1, 2].map((index) => (
-          <SkeletonBlock key={index} height="6rem" />
-        ))}
-      </div>
-      <Skeleton lines={3} label="Loading meters" />
+      <LoadingState label="Loading your shift" size="page" />
     </div>
   );
 }

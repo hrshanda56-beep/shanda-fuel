@@ -5,6 +5,7 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 import type { Database } from '../../platform/db';
 import { withTenantTransaction } from '../../platform/db/transaction';
+import { consolidatedContextReads } from '../../platform/db/consolidated-context-reads';
 import { createTrustedTenantTransactionContext } from '../../platform/db/tenant-context';
 import {
   DEFAULT_ROLE_PERMISSIONS,
@@ -1316,14 +1317,17 @@ const dateBasis: ReportDateBasis = {
  * rejects the whole request.
  */
 async function reportingAuthority(request: Request, filters: ManagementReportQuery) {
-  if (process.env.CONSOLIDATED_CONTEXT_READS !== '1') {
+  if (!(await consolidatedContextReads())) {
     const authority = await resolveTenantExecutionContext({
       request,
       requestedTenantId: filters.tenantId,
     });
-    return { authority, rows: [] };
+    return { authority, rows: [], consolidated: false };
   }
-  return resolveTenantReadAuthority({ request, tenantId: filters.tenantId });
+  return {
+    ...(await resolveTenantReadAuthority({ request, tenantId: filters.tenantId })),
+    consolidated: true,
+  };
 }
 async function reportingStations(
   read: Awaited<ReturnType<typeof reportingAuthority>>,
@@ -1626,8 +1630,7 @@ export async function getDailyOperationsFromRequest(
 }> {
   const filters = parseManagementReportQuery(input);
   const read = await reportingAuthority(request, filters);
-  const stations =
-    process.env.CONSOLIDATED_CONTEXT_READS === '1' ? await reportingStations(read, filters) : null;
+  const stations = read.consolidated ? await reportingStations(read, filters) : null;
   const authority = read.authority;
   if (stations) authorizeStations(authority.authorization, filters, stations, 'report.view');
   return withTenantTransaction(authority.transaction, async (transaction) => {

@@ -12,6 +12,7 @@ import { getOperationsOverviewFromRequest } from '../forecourt/operations-overvi
 import { withRequestAuthority } from '../tenancy/request-authority';
 import { resolveTenantExecutionContext } from '../tenancy/authority';
 import { AppError, isAccessRefusal } from '../../platform/errors';
+import { consolidatedContextReads } from '../../platform/db/consolidated-context-reads';
 
 async function section<T>(work: () => Promise<T>, name = 'section') {
   const started = Date.now();
@@ -39,7 +40,7 @@ export type DashboardInput = {
 };
 export async function getDashboardFromRequest(request: Request, input: DashboardInput) {
   return await withRequestAuthority(async () => {
-    if (process.env.CONSOLIDATED_CONTEXT_READS === '1')
+    if (await consolidatedContextReads())
       await resolveTenantReadAuthority({ request, tenantId: input.tenantId });
     else await resolveTenantExecutionContext({ request, requestedTenantId: input.tenantId });
     const reportScope = {

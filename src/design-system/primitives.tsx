@@ -19,6 +19,7 @@ import {
 import { Icon, type IconName } from './icons';
 import { DateReadBack } from './date-readback';
 import { InfoTip } from './info-tip';
+import { LoadingDots } from './loading-dots';
 import { FOCUSABLE_SELECTOR, Modal } from './modal';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
@@ -61,7 +62,7 @@ export function Button({
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading ? <span className="button-spinner" aria-hidden="true" /> : null}
+      {loading ? <LoadingDots size="sm" tone="current" /> : null}
       {children}
     </button>
   );
@@ -316,8 +317,9 @@ export function Field({
 const LOADING_HEIGHT = { row: '2.75rem', card: '8rem', page: '18rem' } as const;
 
 /**
- * What a region shows while it loads: a skeleton about the size of what is coming, with the words
- * kept only for screen readers. `size` is the rough height of the content that will replace it.
+ * What a region shows while it loads: the loading dots, centred in a space about the size of what
+ * is coming, with the words kept only for screen readers. `size` is the rough height of the
+ * content that will replace it.
  */
 export function LoadingState({
   label = 'Loading',
@@ -327,16 +329,20 @@ export function LoadingState({
   size?: keyof typeof LOADING_HEIGHT;
 }) {
   return (
-    <div className="state-loading-skeleton" role="status" aria-live="polite" aria-busy="true">
+    <div
+      className="state-loading-dots"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      style={{ minHeight: LOADING_HEIGHT[size] }}
+    >
       <span className="visually-hidden">{label.replace(/[….\s]+$/, '')}</span>
-      <span className="state-loading-skeleton-blocks" aria-hidden="true">
-        <SkeletonBlock width="min(14rem, 60%)" height="0.875rem" />
-        <SkeletonBlock height={LOADING_HEIGHT[size]} />
-      </span>
+      <LoadingDots size={size === 'page' ? 'lg' : 'md'} />
     </div>
   );
 }
 
+/** A short region loading: the dots in a space about `lines` lines of text tall. */
 export function Skeleton({
   lines = 3,
   label = 'Loading content',
@@ -345,30 +351,14 @@ export function Skeleton({
   label?: string;
 }) {
   return (
-    <div className="skeleton-group" role="status" aria-label={label}>
-      {Array.from({ length: lines }, (_, index) => (
-        <span className={`skeleton-line skeleton-line-${index + 1}`} key={index} />
-      ))}
+    <div
+      className="state-loading-dots"
+      role="status"
+      aria-label={label}
+      style={{ minHeight: `${Math.max(lines, 2) * 1.5}rem` }}
+    >
+      <LoadingDots size="md" />
     </div>
-  );
-}
-
-/** A single skeleton shape for mirroring real layout (cards, avatars, chart areas). */
-export function SkeletonBlock({
-  width = '100%',
-  height = '1rem',
-  shape = 'rect',
-}: {
-  width?: string;
-  height?: string;
-  shape?: 'rect' | 'circle';
-}) {
-  return (
-    <span
-      className={`skeleton ${shape === 'circle' ? 'skeleton-circle' : ''}`.trim()}
-      style={{ width, height }}
-      aria-hidden="true"
-    />
   );
 }
 

@@ -1,6 +1,6 @@
 /**
  * The company's own logo and colour, kept in the browser for the rest of the visit so the loading
- * truck can wear them. It is asked for once per company after the first page has shown, so a first
+ * dots can wear its colour (the logo and tank choice are kept but no longer drawn). It is asked for once per company after the first page has shown, so a first
  * load (nothing known yet) and a company without a logo both draw the plain truck. It holds only the
  * company's own look, never page data, and starts empty on every full page load.
  */
@@ -78,11 +78,23 @@ async function tankFor(logo: string): Promise<'light' | 'dark'> {
   }
 }
 
+/**
+ * Every set of loading dots on the page reads `--loading-brand`, so once the colour is known the
+ * dots in buttons, panels and the page loader all wear it, not only the page loader.
+ */
+function paintLoadingColour(colour: string | null) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement.style;
+  if (colour) root.setProperty('--loading-brand', colour);
+  else root.removeProperty('--loading-brand');
+}
+
 /** Asks for the company's brand once; a second call for the same company does nothing. */
 export async function loadBrand(tenantId: string, doFetch: typeof fetch = fetch): Promise<void> {
   if (askedFor === tenantId) return;
   askedFor = tenantId;
   brand = null;
+  paintLoadingColour(null);
   try {
     const response = await doFetch(`/api/brand?tenantId=${encodeURIComponent(tenantId)}`, {
       credentials: 'same-origin',
@@ -91,7 +103,10 @@ export async function loadBrand(tenantId: string, doFetch: typeof fetch = fetch)
     const body = (await response.json()) as { data?: unknown };
     const found = sanitiseBrand(body.data);
     if (found?.logo) found.tank = await tankFor(found.logo);
-    if (askedFor === tenantId) brand = found;
+    if (askedFor === tenantId) {
+      brand = found;
+      paintLoadingColour(found?.colour ?? null);
+    }
   } catch {
     // The plain truck is always a fine answer.
   }
@@ -101,4 +116,5 @@ export async function loadBrand(tenantId: string, doFetch: typeof fetch = fetch)
 export function resetBrandMemory() {
   brand = null;
   askedFor = null;
+  paintLoadingColour(null);
 }

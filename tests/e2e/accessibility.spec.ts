@@ -38,7 +38,7 @@ test('foundation honors reduced motion preference', async ({ page }) => {
   // The loading indicator is shown on the design-system reference.
   await page.goto('/design-system');
 
-  await expect(page.locator('.state-loading-skeleton').first()).toBeVisible();
+  await expect(page.locator('.state-loading-dots').first()).toBeVisible();
   await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto');
 });
 

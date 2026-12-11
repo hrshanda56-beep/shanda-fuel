@@ -305,29 +305,6 @@ button.entry-link {
   overflow-wrap: anywhere;
 }
 
-.entry-skeleton {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.entry-skeleton span {
-  height: var(--touch-target-min);
-  border-radius: var(--radius-md);
-  background: var(--bg-skeleton);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .entry-skeleton span {
-    animation: entry-pulse 1.4s ease-in-out infinite;
-  }
-}
-
-@keyframes entry-pulse {
-  50% {
-    opacity: 0.55;
-  }
-}
-
 /* Phones and tablets: the brand panel becomes the page background. The
  * wordmark sits above the task card and the tagline below it, all on the same
  * green. The card keeps its normal (opaque) colours. */

@@ -14,14 +14,16 @@ import {
 } from 'react';
 
 import { ConfirmDialog, type ConfirmTone } from './dialogs';
+import { LoadingDots } from './loading-dots';
 import { fetchWithFreshSession, type ClerkLike } from './session-refresh';
 
 /* Global feedback --------------------------------------------------------
  * One place that tells people the app heard them:
- *  - a thin progress bar and "Still working…" note while a page or request is in flight,
+ *  - the busy cursor while a page or request is in flight, and a "Still working…" note with the
+ *    loading dots when it runs long,
  *  - toasts for "Saved" / "Could not save",
  *  - a promise-based confirmation dialog that replaces the browser's window.confirm.
- * Mounted once in the root layout; nothing on a page has to opt in for the progress bar.
+ * Mounted once in the root layout; nothing on a page has to opt in.
  */
 
 export type ToastTone = 'success' | 'error' | 'info';
@@ -404,11 +406,10 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         <RouteChangeWatcher onSettled={endNavigation} />
       </Suspense>
       {children}
-      <div className="progress-bar" data-active={busy || undefined} />
       <div className="feedback-region" aria-live="polite">
         {slow ? (
           <p className="feedback-slow" role="status">
-            <span className="spinner" aria-hidden="true" /> Still working…
+            <LoadingDots size="sm" /> Still working…
           </p>
         ) : null}
         {toasts.map((item) => (

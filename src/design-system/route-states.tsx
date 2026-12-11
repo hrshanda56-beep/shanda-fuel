@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { WorkContextProvider } from '../modules/context/client-context';
 import { AppShell } from './app-shell';
 import { emptyNavigationProjection } from './navigation-projection';
-import { Button, EmptyState, ErrorState, SkeletonBlock } from './primitives';
+import { Button, EmptyState, ErrorState } from './primitives';
 import { recallBrand } from './brand-memory';
-import { LoadingTruck } from './loading-truck';
+import { LoadingDots } from './loading-dots';
 import { recallShell } from './shell-memory';
 
 /**
@@ -23,21 +23,10 @@ export function RouteLoading() {
   const skeleton = (
     <div className="route-loading" role="status" aria-live="polite">
       <span className="visually-hidden">Loading page…</span>
-      <LoadingTruck brand={recallBrand()} />
-      <div className="route-loading-header" aria-hidden="true">
-        <SkeletonBlock width="7rem" height="0.75rem" />
-        <SkeletonBlock width="min(22rem, 70%)" height="1.75rem" />
-        <SkeletonBlock width="min(34rem, 90%)" height="0.875rem" />
-      </div>
-      <div className="route-loading-grid" aria-hidden="true">
-        <SkeletonBlock height="6.5rem" />
-        <SkeletonBlock height="6.5rem" />
-        <SkeletonBlock height="6.5rem" />
-      </div>
-      <SkeletonBlock height="16rem" />
+      <LoadingDots brand={recallBrand()} />
     </div>
   );
-  // After the first page of a visit the sidebar and header are drawn again around the skeleton,
+  // After the first page of a visit the sidebar and header are drawn again around the dots,
   // so moving between pages changes only the page area. A first load has nothing to draw yet.
   const shell = recallShell();
   if (!shell) {

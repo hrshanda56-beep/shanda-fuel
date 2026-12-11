@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  homeNavigationKey,
+  homeRouteFor,
   isNavigationItemActive,
   isSingleDestinationSection,
   navigationSections,
@@ -257,4 +259,39 @@ it('keeps validated navigation scope for partial links without mixing explicit s
       selected,
     ),
   ).toEqual({ tenantId: 'owner', stationId: 'new' });
+});
+
+describe('home page from the permission projection', () => {
+  const projection = (entries: NavigationProjection[]) => entries;
+
+  it('sends shift-only people to My Shift', () => {
+    expect(
+      homeRouteFor(
+        projection([
+          { key: 'my-shift', visible: true, enabled: true },
+          { key: 'today', visible: false, enabled: false },
+        ]),
+      ),
+    ).toBe('/my-shift');
+  });
+
+  it('sends finance sign-off people to the Finance overview', () => {
+    expect(
+      homeRouteFor(projection([{ key: 'finance-home', visible: true, enabled: true, home: true }])),
+    ).toBe('/finance');
+  });
+
+  it('keeps everyone else on Today, including Finance without the home flag', () => {
+    expect(homeRouteFor(projection([{ key: 'finance-home', visible: true, enabled: true }]))).toBe(
+      '/',
+    );
+    expect(homeRouteFor(syntheticNavigationProjection)).toBe('/');
+    expect(homeRouteFor(null)).toBe('/');
+  });
+
+  it('names the menu entry for each home page', () => {
+    expect(homeNavigationKey('/my-shift')).toBe('my-shift');
+    expect(homeNavigationKey('/finance')).toBe('finance-home');
+    expect(homeNavigationKey('/')).toBe('today');
+  });
 });

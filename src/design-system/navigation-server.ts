@@ -9,7 +9,12 @@ import type { CurrentContext } from '../modules/context/contracts';
 import { readAuthenticatedAccount } from '../modules/identity/account';
 import { resolveTenantExecutionContext } from '../modules/tenancy/server';
 import { buildNavigationProjection } from './navigation-projection';
-import { syntheticNavigationProjection, type NavigationProjection } from './navigation';
+import {
+  homeRouteFor,
+  syntheticNavigationProjection,
+  type HomeRoute,
+  type NavigationProjection,
+} from './navigation';
 import { allowsE2ENavigationFixture, E2E_NAVIGATION_FIXTURE_HEADER } from './navigation-projection';
 
 export const requestFromHeaders = cache(function requestFromHeaders(
@@ -77,6 +82,21 @@ export async function getServerNavigationProjection(
     return await buildServerNavigationProjection(request, resolution.current);
   } catch {
     return null;
+  }
+}
+
+/**
+ * The home page for a verified work context, so sign-in can go straight there instead of
+ * landing on Today and being redirected. Any failure answers Today, which redirects itself.
+ */
+export async function homeRouteForContext(
+  request: Request,
+  current: CurrentContext | null,
+): Promise<HomeRoute> {
+  try {
+    return homeRouteFor(await buildServerNavigationProjection(request, current));
+  } catch {
+    return '/';
   }
 }
 
