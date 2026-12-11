@@ -185,7 +185,12 @@ const FORWARD_LABEL = /^(continue|next|check|review)\b/i;
  * Keyboard changes are left alone so arrowing through a list does not skip past the answer.
  * It presses the real Continue button, so the usual checks still run.
  */
-function autoContinue(target: HTMLElement, root: HTMLElement | null, lastKey: number) {
+function autoContinue(
+  target: HTMLElement,
+  root: HTMLElement | null,
+  lastKey: number,
+  sameScreen: () => boolean,
+) {
   const isSelect = target instanceof HTMLSelectElement;
   const isRadio = target instanceof HTMLInputElement && target.type === 'radio';
   if (!isSelect && !isRadio) return;
@@ -197,6 +202,9 @@ function autoContinue(target: HTMLElement, root: HTMLElement | null, lastKey: nu
     // A select can be changed immediately before the caller presses Continue. In that case the
     // scheduled auto-advance must not run against the next question after React reuses the same
     // WizardStep wrapper. The original control is detached when the step changes.
+    // React can also reuse the very same radio on the next question, so the screen itself is
+    // compared too: a pick on one question never presses Continue on another.
+    if (!sameScreen()) return;
     if (!root || !root.isConnected || !target.isConnected || !root.contains(target)) return;
     const controls = Array.from(
       root.querySelectorAll<HTMLElement>(
@@ -236,6 +244,12 @@ export function WizardStep({
 }) {
   const page = useRef<HTMLDivElement>(null);
   const lastKey = useRef(0);
+  // Which question is showing, so a pending automatic Continue can tell the screen has changed.
+  const screen = `${wizard.position}:${title}`;
+  const shown = useRef(screen);
+  useEffect(() => {
+    shown.current = screen;
+  }, [screen]);
   // Start in the first box, so people can type straight away.
   useEffect(() => {
     const root = page.current;
@@ -288,7 +302,8 @@ export function WizardStep({
           });
         }
         if (setProblem && problem) setProblem(null);
-        autoContinue(changed, page.current, lastKey.current);
+        const pickedOn = shown.current;
+        autoContinue(changed, page.current, lastKey.current, () => shown.current === pickedOn);
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Tab' && event.key !== 'Enter' && event.key !== 'Shift') {

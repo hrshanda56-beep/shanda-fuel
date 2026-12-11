@@ -242,7 +242,7 @@
     "src/design-system/wizard-kit.tsx": "f8d1ed18668d19aa90a950f6275c2327c7e5a11f6f1010637ea676caab4bd196",
     "src/design-system/wizard-nav.ts": "57fbbceb8851759938e9a95acd69b06829d48b5d0a9aecce462527e716b9c3f2",
     "src/design-system/wizard.module.css": "7295e9c5195aa43f5f9280858a827af6c564686b549cf0a262b8aa6a7853c3f4",
-    "src/design-system/wizard.tsx": "88925884e8fd199f69be0bbfda9fa4e099cb670d14dd535186919a26a904a487",
+    "src/design-system/wizard.tsx": "3c50449fa99bcdd5725793bc0f1a726fe88fe95dd1c442929c78264df6dc3dfe",
     "src/modules/alerts/ui/alert-email-panel.tsx": "1129db0afbb2806226fde0ff6111962e9dbcbd570dbd84752d0546604f449806",
     "src/modules/audit/ui/audit-panel.module.css": "c71241dca039534bdb66bc806015fcb4116dc3cbefb7fadefcc592673b22a380",
     "src/modules/audit/ui/audit-panel.tsx": "ad992349c9e7386f84a3324831ca2ba6b1e0fcdcebb72e4f3391c40b8abff0a6",
