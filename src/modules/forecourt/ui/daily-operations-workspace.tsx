@@ -5,6 +5,7 @@ import { DayShiftSwitcher } from './day-shift-switcher';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BEHIND_SCREEN_HEADER,
   OWN_CONFIRMATION_HEADER,
   OWN_ERRORS_HEADER,
   useConfirm,
@@ -45,11 +46,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { InfoTip } from '../../../design-system/info-tip';
 import { tankName } from './tank-name';
-import { DailyTankDips } from './daily-tank-dips';
+import { DailyTankDips, type TypedDip } from './daily-tank-dips';
 import { PumpReadout } from './pump-readout';
 import { dailyDayHref } from './daily-href';
 import { OpeningReadingsEntry } from './opening-readings-entry';
 import { WizardQuiet, useWizard } from '../../../design-system/wizard';
+import { createSaveQueue } from '../../../design-system/save-queue';
 import {
   EXPLAIN_QUESTION,
   buildScreens,
@@ -308,7 +310,9 @@ function startingAttendants(
  * shift opened starts exactly there, so only pumps that did sell need their closing changed.
  */
 function readingFromRecord(reading: Reading & { id: string }): Reading & { rowKey: string } {
-  return { ...reading, rowKey: reading.id };
+  // Keyed by the pump meter, as before the first save, so the screen showing (`pump:<key>`) is the
+  // same one after a save finishes behind it. A sheet holds one reading per meter.
+  return { ...reading, rowKey: reading.nozzleId };
 }
 
 function readingFromContext(
@@ -511,6 +515,21 @@ export function DailyOperationsWorkspace({
     savedVersion?: number;
   } | null>(null);
   const saveJournal = useRef<DraftSaveJournal | undefined>(undefined);
+  // Continue moves on at once; the figures are saved behind the screen, one save at a time.
+  const [savingBehind, setSavingBehind] = useState(false);
+  const [saveQueue] = useState(() => createSaveQueue((pending) => setSavingBehind(pending > 0)));
+  /** The newest copy of the sheet, as soon as it is read (state follows a render later). */
+  const recordRef = useRef<RecordData | null>(initialData?.record ?? null);
+  /** The newest version of the sheet this page knows of, from a save or a reload. */
+  const versionRef = useRef<number | null>(null);
+  /** What each part of the sheet last held when saved, so an unchanged part is not sent again. */
+  const lastSent = useRef(new Map<string, string>());
+  /** Counts edits, so a save finishing behind the screen never overwrites what was typed since. */
+  const editCount = useRef(0);
+  /** The newest `saveDraft`, so a queued save sends the figures as they are when it runs. */
+  const latestSave = useRef<(announce?: boolean, behindFrom?: string) => Promise<number | null>>(
+    async () => null,
+  );
 
   const contextQuery = useMemo(
     () =>
@@ -566,43 +585,58 @@ export function DailyOperationsWorkspace({
   );
 
   const load = useCallback(
-    async (options?: { quiet?: boolean }) => {
+    async (options?: {
+      quiet?: boolean;
+      /**
+       * Asked once the figures arrive: false keeps what is typed on screen and only refreshes the
+       * sheet's totals and version (a save behind the screen finished after more was typed).
+       */
+      replaceTyped?: () => boolean;
+      /** Read behind the screen after a save: no busy cursor. */
+      behind?: boolean;
+    }) => {
       // A quiet reload refreshes the figures in place, so the step and the scroll position stay put.
       if (!options?.quiet) setLoading(true);
       setError(undefined);
       setConflict(false);
+      const replaceTyped = options?.replaceTyped ?? (() => true);
+      const headers: Record<string, string> = options?.behind
+        ? { [BEHIND_SCREEN_HEADER]: '1' }
+        : {};
       try {
-        const operationResponse = await fetch(
-          `/api/forecourt/operations/daily?${contextQuery.toString()}`,
-          {
+        // The day and the sheet are fetched side by side: neither needs the other's answer.
+        const [operationResponse, recordResponse] = await Promise.all([
+          fetch(`/api/forecourt/operations/daily?${contextQuery.toString()}`, {
             cache: 'no-store',
-          },
-        );
+            headers,
+          }),
+          activeReconciliationId
+            ? fetch(
+                `/api/forecourt/reconciliations/${activeReconciliationId}?tenantId=${encodeURIComponent(context.tenantId)}&stationId=${encodeURIComponent(context.stationId)}`,
+                { cache: 'no-store', headers },
+              )
+            : Promise.resolve(null),
+        ]);
         const operationBody = await operationResponse.json();
         if (!operationResponse.ok) throw errorFromResponse(operationResponse.status, operationBody);
         const nextOperation = operationBody as OperationsContext;
         setOperation(nextOperation);
 
-        if (!activeReconciliationId) {
+        if (!recordResponse || recordResponse.status === 404) {
+          versionRef.current = null;
+          recordRef.current = null;
           setRecord(null);
-          syncDraft(null, nextOperation);
-          return;
-        }
-
-        const recordResponse = await fetch(
-          `/api/forecourt/reconciliations/${activeReconciliationId}?tenantId=${encodeURIComponent(context.tenantId)}&stationId=${encodeURIComponent(context.stationId)}`,
-          { cache: 'no-store' },
-        );
-        if (recordResponse.status === 404) {
-          setRecord(null);
-          syncDraft(null, nextOperation);
+          if (replaceTyped()) syncDraft(null, nextOperation);
           return;
         }
         const recordBody = await recordResponse.json();
         if (!recordResponse.ok) throw errorFromResponse(recordResponse.status, recordBody);
         const nextRecord = recordBody as RecordData;
+        versionRef.current = Math.max(versionRef.current ?? 0, nextRecord.version);
+        // Set now, not after the next render: a save queued right behind this reload reads it.
+        recordRef.current = nextRecord;
         setRecord(nextRecord);
-        syncDraft(nextRecord, nextOperation);
+        if (replaceTyped()) syncDraft(nextRecord, nextOperation);
       } catch (cause) {
         const message =
           cause instanceof Error ? cause.message : 'The operations workspace could not be loaded.';
@@ -615,6 +649,19 @@ export function DailyOperationsWorkspace({
     [activeReconciliationId, context.stationId, context.tenantId, contextQuery, syncDraft],
   );
   const reloadQuietly = useCallback(() => load({ quiet: true }), [load]);
+  const currentVersion = useCallback(() => versionRef.current ?? 0, []);
+  const latestRecord = useCallback(() => recordRef.current, []);
+  /** After a dip saved behind the screen: refresh the sheet without a busy cursor. */
+  const reloadBehind = useCallback(() => load({ quiet: true, behind: true }), [load]);
+  // Another sheet starts with nothing known about what was saved.
+  useEffect(() => {
+    versionRef.current = null;
+    lastSent.current.clear();
+  }, [activeReconciliationId]);
+  // Any change to the answers counts as an edit (a reload that fills them in counts too, harmlessly).
+  useEffect(() => {
+    editCount.current += 1;
+  }, [readings, payments, expenses, attendantIds, cashCounted, explanations, correctionReason]);
 
   useEffect(() => {
     if (initialData && activeReconciliationId === context.reconciliationId) return;
@@ -636,6 +683,8 @@ export function DailyOperationsWorkspace({
     commandType: string,
     values: Record<string, unknown>,
     idempotencyKey = `ui-${commandType}-${activeReconciliationId ?? 'new'}-${crypto.randomUUID()}`,
+    /** Sent behind the screen while the person carries on: no busy cursor. */
+    behind = false,
   ): Promise<CommandResult> {
     let response: Response;
     try {
@@ -645,6 +694,7 @@ export function DailyOperationsWorkspace({
           'content-type': 'application/json',
           'idempotency-key': idempotencyKey,
           [OWN_ERRORS_HEADER]: '1',
+          ...(behind ? { [BEHIND_SCREEN_HEADER]: '1' } : {}),
           // The supervisor's figures save at every question; the page says "Saved" once, not each time.
           ...((role === 'SUPERVISOR' || isEditableDailyOperationsState(record?.state)) &&
           /^(Save|Set)/.test(commandType)
@@ -712,10 +762,27 @@ export function DailyOperationsWorkspace({
     return () => window.clearTimeout(timer);
   });
 
-  /** Saves the draft; resolves to the new revision version, or null when nothing was saved. */
-  async function saveDraft(announce = false): Promise<number | null> {
+  /**
+   * Saves the draft; resolves to the new revision version, or null when nothing was saved.
+   *
+   * `behindFrom` is set when the save runs behind the screen after Continue (the id of the screen
+   * that was left). It then shows no spinner and no "Saved" line, keeps whatever was typed since,
+   * and on a failure brings the person back to that screen with the problem. Called without it, it
+   * first waits for any save still running behind the screen, so saves never overlap.
+   */
+  async function saveDraft(announce = false, behindFrom?: string): Promise<number | null> {
+    const behind = behindFrom !== undefined;
+    if (!behind && saveQueue.pending > 0) {
+      // Even if that save failed, this one is a fresh try: it may be the person retrying.
+      setBusy(true);
+      await saveQueue.flush();
+      setBusy(false);
+    }
     savedForLater.current = false;
     if (!record || !operation) return null;
+    // Nothing typed since the last save: the save behind the screen has already stored it all.
+    if (!dirty && !saveJournal.current) return Math.max(versionRef.current ?? 0, record.version);
+    const editsAtStart = editCount.current;
     if (correctingOpening && correctionReason.trim().length < 5) {
       setError(
         'Say why the opening reading is being corrected (at least 5 characters). Nothing was saved.',
@@ -736,9 +803,11 @@ export function DailyOperationsWorkspace({
       });
       return null;
     }
-    setBusy(true);
+    if (!behind) {
+      setBusy(true);
+      setNotice(undefined);
+    }
     setError(undefined);
-    setNotice(undefined);
     try {
       const common = {
         tenantId: context.tenantId,
@@ -746,80 +815,90 @@ export function DailyOperationsWorkspace({
         reconciliationId: activeReconciliationId,
       };
       if (dirty || !saveJournal.current) {
+        const parts: DraftSaveJournal['commands'] = [
+          { commandType: 'SetAttendants', values: { attendantIds } },
+          {
+            commandType: 'SaveMeterReadings',
+            values: {
+              ...(correctingOpening ? { openingCorrectionReason: correctionReason.trim() } : {}),
+              readings: readings.map(
+                ({
+                  rowKey: _rowKey,
+                  label: _label,
+                  unitPrice: _unitPrice,
+                  litresSold: _litresSold,
+                  salesValue: _salesValue,
+                  ...reading
+                }) => ({
+                  ...reading,
+                  // Not entered yet means still equal to the opening; never an empty number.
+                  closingReading: reading.closingReading.trim() || reading.openingReading,
+                }),
+              ),
+            },
+          },
+          {
+            commandType: 'SavePaymentAllocations',
+            values: {
+              payments: savablePayments(payments).map(({ rowKey, ...payment }) => ({
+                ...payment,
+                // The line keeps the same key after it is saved, so the screen stays where it is.
+                id: payment.id ?? rowKey,
+                reference: payment.reference || undefined,
+                note: payment.note || undefined,
+                customerAccountId: ACCOUNT_TYPE_FOR_METHOD[payment.method]
+                  ? payment.customerAccountId || undefined
+                  : undefined,
+                beneficiaryName:
+                  payment.method === 'STAFF_OR_MANAGEMENT_FUEL'
+                    ? payment.beneficiaryName.trim() || undefined
+                    : undefined,
+              })),
+            },
+          },
+          {
+            commandType: 'SaveExpenses',
+            values: {
+              expenses: savableExpenses(expenses).map(({ rowKey, ...expense }) => ({
+                ...expense,
+                // The line keeps the same key after it is saved, so the screen stays where it is.
+                id: expense.id ?? rowKey,
+                personPaid: expense.personPaid || undefined,
+                reference: expense.reference || undefined,
+              })),
+            },
+          },
+          ...(cashCounted.trim()
+            ? [
+                {
+                  commandType: 'SaveCashDeclaration',
+                  values: { countedCash: cashCounted.trim() },
+                },
+              ]
+            : []),
+          {
+            commandType: 'SaveVarianceExplanations',
+            values: {
+              explanations: Object.fromEntries(
+                Object.entries(explanations).filter(([, explanation]) => explanation.trim()),
+              ),
+            },
+          },
+        ];
+        // Each part replaces only its own rows on the server, so a part that has not changed since
+        // it was last saved is left out: one Continue usually sends one part, not six.
+        const changed = parts.filter(
+          (part) => lastSent.current.get(part.commandType) !== JSON.stringify(part.values),
+        );
+        if (changed.length === 0) {
+          if (editCount.current === editsAtStart) setDirty(false);
+          return Math.max(versionRef.current ?? 0, record.version);
+        }
         saveJournal.current = {
           saveAttemptId: createDraftSaveAttemptId(),
-          commands: [
-            { commandType: 'SetAttendants', values: { attendantIds } },
-            {
-              commandType: 'SaveMeterReadings',
-              values: {
-                ...(correctingOpening ? { openingCorrectionReason: correctionReason.trim() } : {}),
-                readings: readings.map(
-                  ({
-                    rowKey: _rowKey,
-                    label: _label,
-                    unitPrice: _unitPrice,
-                    litresSold: _litresSold,
-                    salesValue: _salesValue,
-                    ...reading
-                  }) => ({
-                    ...reading,
-                    // Not entered yet means still equal to the opening; never an empty number.
-                    closingReading: reading.closingReading.trim() || reading.openingReading,
-                  }),
-                ),
-              },
-            },
-            {
-              commandType: 'SavePaymentAllocations',
-              values: {
-                payments: savablePayments(payments).map(({ rowKey, ...payment }) => ({
-                  ...payment,
-                  // The line keeps the same key after it is saved, so the screen stays where it is.
-                  id: payment.id ?? rowKey,
-                  reference: payment.reference || undefined,
-                  note: payment.note || undefined,
-                  customerAccountId: ACCOUNT_TYPE_FOR_METHOD[payment.method]
-                    ? payment.customerAccountId || undefined
-                    : undefined,
-                  beneficiaryName:
-                    payment.method === 'STAFF_OR_MANAGEMENT_FUEL'
-                      ? payment.beneficiaryName.trim() || undefined
-                      : undefined,
-                })),
-              },
-            },
-            {
-              commandType: 'SaveExpenses',
-              values: {
-                expenses: savableExpenses(expenses).map(({ rowKey, ...expense }) => ({
-                  ...expense,
-                  // The line keeps the same key after it is saved, so the screen stays where it is.
-                  id: expense.id ?? rowKey,
-                  personPaid: expense.personPaid || undefined,
-                  reference: expense.reference || undefined,
-                })),
-              },
-            },
-            ...(cashCounted.trim()
-              ? [
-                  {
-                    commandType: 'SaveCashDeclaration',
-                    values: { countedCash: cashCounted.trim() },
-                  },
-                ]
-              : []),
-            {
-              commandType: 'SaveVarianceExplanations',
-              values: {
-                explanations: Object.fromEntries(
-                  Object.entries(explanations).filter(([, explanation]) => explanation.trim()),
-                ),
-              },
-            },
-          ],
+          commands: changed,
           nextIndex: 0,
-          version: record.version,
+          version: Math.max(versionRef.current ?? 0, record.version),
         };
       }
       const journal = saveJournal.current;
@@ -837,21 +916,31 @@ export function DailyOperationsWorkspace({
           command.commandType,
           { ...common, expectedVersion: journal.version, ...command.values },
           key,
+          behind,
         );
         journal.version = result.version ?? journal.version + 1;
         journal.nextIndex = index + 1;
+        versionRef.current = Math.max(versionRef.current ?? 0, journal.version);
+        lastSent.current.set(command.commandType, JSON.stringify(command.values));
       }
       saveJournal.current = undefined;
-      setDirty(false);
-      clearLocalDraft(draftKey);
-      setNotice('Draft saved to the server.');
+      // Anything typed while this save ran is still unsaved, and stays on screen.
+      const typedSince = () => editCount.current !== editsAtStart;
+      if (!typedSince()) {
+        setDirty(false);
+        clearLocalDraft(draftKey);
+      }
+      if (!behind) setNotice('Draft saved to the server.');
       if (announce) toast.success('Saved. Your figures are stored and nothing has been sent yet.');
-      await load();
+      // The totals and differences are worked out on the server, so they are read back.
+      await load({ quiet: true, behind, replaceTyped: () => !typedSince() });
       return journal.version;
     } catch (cause) {
       const journal = saveJournal.current;
       if (cause instanceof OfflineError && journal && keepSaveForLater(journal)) {
         saveJournal.current = undefined;
+        // What waits on this device is sent as a whole later; the next save sends every part.
+        lastSent.current.clear();
         setDirty(false);
         clearLocalDraft(draftKey);
         savedForLater.current = true;
@@ -861,20 +950,36 @@ export function DailyOperationsWorkspace({
         return null;
       }
       const message = cause instanceof Error ? cause.message : 'The draft could not be saved.';
+      const conflicted = message.includes('changed elsewhere') || message.includes('locked');
+      saveJournal.current = undefined;
+      lastSent.current.clear();
+      if (behind && !conflicted) {
+        // Keep everything typed; take the person back to the answer that was refused, with why.
+        setDirty(true);
+        setError(message);
+        setErrorFix(errorFixFor(message, cause));
+        wizard.show(behindFrom);
+        wizard.setProblem(message);
+        return null;
+      }
       setError(message);
       setErrorFix(errorFixFor(message, cause));
-      if (message.includes('changed elsewhere') || message.includes('locked')) setConflict(true);
-      saveJournal.current = undefined;
-      await load();
+      if (conflicted) setConflict(true);
+      await load({ quiet: behind, behind });
       setError(message);
+      if (conflicted) setConflict(true);
+      if (behind) wizard.show(behindFrom);
       setNotice(
         'That did not save. We reloaded what is saved on the server. Check your entries and try again.',
       );
       return null;
     } finally {
-      setBusy(false);
+      if (!behind) setBusy(false);
     }
   }
+  useEffect(() => {
+    latestSave.current = saveDraft;
+  });
 
   async function startShift() {
     setBusy(true);
@@ -1226,9 +1331,16 @@ export function DailyOperationsWorkspace({
   }, [loading, outboxKey, refreshQueued, sendQueued]);
   const savedForLater = useRef(false);
   const [unsavedDips, setUnsavedDips] = useState<string[]>([]);
-  const saveTypedDip = useRef<(() => Promise<boolean>) | null>(null);
-  const registerDipSave = useCallback((save: (() => Promise<boolean>) | null) => {
-    saveTypedDip.current = save;
+  const typedDip = useRef<TypedDip | null>(null);
+  const registerDipSave = useCallback((dip: TypedDip | null) => {
+    typedDip.current = dip;
+  }, []);
+  /** Tanks whose dip is being saved behind the screen: answered, though the sheet does not show it yet. */
+  const dipsSaving = useRef(new Set<string>());
+  /** Why the last dip was refused, to say so when it was saved behind the screen. */
+  const dipRefusal = useRef<string | null>(null);
+  const noteDipRefused = useCallback((_tankId: string, message: string) => {
+    dipRefusal.current = message;
   }, []);
 
   async function goToStep(next: number) {
@@ -1416,10 +1528,8 @@ export function DailyOperationsWorkspace({
   ) : undefined;
 
   async function submitForReview() {
-    if (!dirty) {
-      await transition('SubmitProductionReconciliation');
-      return;
-    }
+    // saveDraft waits for anything still saving behind the screen, then sends what is left (often
+    // nothing) and gives the newest version, so the submit never races a save.
     const saved = await saveDraft();
     if (saved !== null) await transition('SubmitProductionReconciliation', {}, saved);
   }
@@ -1609,11 +1719,17 @@ export function DailyOperationsWorkspace({
     return () => clearTimeout(timer);
   }, [wizardMode, wizard.step]);
 
-  /** Saves what has been typed, then shows the screen. Stays put if the save fails. */
-  async function goScreen(id: string) {
+  /**
+   * Shows the screen at once and saves what has been typed behind it. If that save is refused, the
+   * person is brought back to the screen they left, with the reason.
+   */
+  function goScreen(id: string) {
     if (dirty && editable) {
-      const saved = await saveDraft();
-      if (saved === null && !savedForLater.current) return;
+      const from = wizard.step;
+      saveQueue.run(async () => {
+        const saved = await latestSave.current(false, from);
+        return saved !== null || savedForLater.current;
+      });
     }
     wizard.setErrors({});
     wizard.setProblem(null);
@@ -1698,14 +1814,37 @@ export function DailyOperationsWorkspace({
       if (!checked.ok) return stop({ cash: checked.message });
     } else if (kind === 'tank') {
       // A dip that was typed is saved by Continue itself, so there is no separate button to press.
+      // The figure is checked here; it is stored behind the next screen, in turn with the other
+      // saves (the dip is linked to the sheet by its version). If the server refuses it, the
+      // person is brought back to this tank with the reason.
       let justSaved = false;
-      if (unsavedDips.length > 0) {
-        if (!(await saveTypedDip.current?.())) return;
+      const dip = typedDip.current;
+      if (unsavedDips.length > 0 && dip) {
+        if (!dip.check()) return;
+        const tankId = key ?? '';
+        dipsSaving.current.add(tankId);
+        saveQueue.run(async () => {
+          dipRefusal.current = null;
+          const saved = await dip.save();
+          dipsSaving.current.delete(tankId);
+          if (!saved) {
+            wizard.show(id);
+            wizard.setProblem(
+              dipRefusal.current ?? 'The dip could not be saved. Type it again, then Continue.',
+            );
+          }
+          return saved;
+        });
         justSaved = true;
       }
       // Every tank needs a dip before the shift can be submitted, so none can be skipped here.
       const tank = record?.tanks.find((item) => item.tankId === key);
-      if (!justSaved && tank && !record?.dips.some((dip) => dip.tankId === tank.tankId)) {
+      if (
+        !justSaved &&
+        tank &&
+        !dipsSaving.current.has(tank.tankId) &&
+        !record?.dips.some((saved) => saved.tankId === tank.tankId)
+      ) {
         return stop(
           {},
           `Record a dip for ${tankName(tank, record?.tanks ?? [])} before you continue.`,
@@ -1862,10 +2001,8 @@ export function DailyOperationsWorkspace({
       frame,
       busy,
       // These only run when a button is pressed; saving reads a ref, never during render.
-      /* eslint-disable react-hooks/refs */
-      onBack: () => (previous ? void goScreen(previous.id) : void leaveFigures()),
+      onBack: () => (previous ? goScreen(previous.id) : void leaveFigures()),
       onContinue: () => void continueFromScreen(here.id),
-      /* eslint-enable react-hooks/refs */
     };
     const errors = wizard.errors;
     const patchPayment = (rowKey: string, patch: Partial<Payment>) => {
@@ -2273,13 +2410,14 @@ export function DailyOperationsWorkspace({
             reconciliationId={activeReconciliationId ?? ''}
             record={record}
             editable={editable}
-            onChanged={() => {
-              // The dip that was asked for is now saved, so the "record a dip" message is stale.
-              wizard.setProblem(null);
-              return reloadQuietly();
-            }}
+            // The save may finish after the screen has moved on, so it only refreshes the sheet;
+            // moving to the next screen already clears the "record a dip" message.
+            onChanged={reloadBehind}
             onUnsavedChange={setUnsavedDips}
             registerSave={registerDipSave}
+            currentVersion={currentVersion}
+            latestRecord={latestRecord}
+            onSaveFailed={noteDipRefused}
             onlyTankId={tank.tankId}
           />
           {deliveries.length ? (
@@ -2414,11 +2552,19 @@ export function DailyOperationsWorkspace({
         figures={submitFigures}
         review={submitReview}
         banners={
-          state === 'RETURNED' ? (
-            <p className="state state-warning" role="status">
-              <strong>Returned:</strong> {record?.returnReason ?? 'Fix the figures.'}
-            </p>
-          ) : null
+          <>
+            {state === 'RETURNED' ? (
+              <p className="state state-warning" role="status">
+                <strong>Returned:</strong> {record?.returnReason ?? 'Fix the figures.'}
+              </p>
+            ) : null}
+            {/* The totals come from the server, so they settle once the last answers are saved. */}
+            {savingBehind ? (
+              <WizardQuiet>
+                <span role="status">Saving your last answers…</span>
+              </WizardQuiet>
+            ) : null}
+          </>
         }
         actions={
           <>

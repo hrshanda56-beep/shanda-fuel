@@ -252,6 +252,23 @@ test.describe('New v1 screens', () => {
     expect(posted[0]).not.toHaveProperty('expectedVersion');
   });
 
+  test('a pick on one question never moves the next question on by itself', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/dev-preview/v1-panels?sheet=closed');
+    await page.getByRole('button', { name: 'Change reminders' }).click();
+    const guide = page.getByRole('dialog', { name: 'Change reminders' });
+    await guide.getByRole('radio', { name: 'Another number' }).check();
+    await guide.getByLabel('Number of days').fill('10');
+    await guide.getByRole('button', { name: 'Continue' }).click();
+    const nextQuestion = guide.getByRole('heading', {
+      name: 'When is a card or mobile payment late?',
+    });
+    await expect(nextQuestion).toBeVisible();
+    // The automatic Continue from the first pick is due now; it must not press this screen's.
+    await page.waitForTimeout(1000);
+    await expect(nextQuestion).toBeVisible();
+  });
+
   for (const width of [320, 390, 768, 1280]) {
     test(`fits the screen and passes accessibility checks at ${width}px`, async ({ page }) => {
       await mockApi(page);

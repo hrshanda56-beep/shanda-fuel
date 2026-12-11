@@ -4,6 +4,10 @@ Owners and administrators can add, rename and retime shifts on a live station; r
 
 # Shanda Fuel — Current Status
 
+## Continue moves on at once — 2026-12-11 (branch `instant-continue`, from `main` d135de89, no migration)
+
+Asked by the owner: pressing Continue must show the next step immediately, everywhere. The shift figures used to save the whole sheet (six commands, then two reads, one after another) before showing the next question; now the next question shows at once (about 0.1 s locally, was 0.35–0.46 s locally and several seconds in production) and the save runs behind it through `src/design-system/save-queue.ts`, sending only the parts that changed. Tank dips are saved the same way. A refused save brings the person back to that question with the reason; a sheet changed elsewhere is still refused and reloaded, never overwritten; Submit and leaving wait for the saves first. The ZERA return fetches the month's figures as soon as the month and station are chosen. Background requests carry `x-behind-screen` and show no busy cursor. Every other wizard already moved between questions without the server; final Submit/Confirm/Save buttons still wait for the server's answer by design. UI lock manifest re-baselined with the owner's request. Checked on a copy of the local TEI demo database (all the way to Submit, a refused dip, and a sheet changed on another device). No schema, RLS or auth change.
+
 ## Signup rollout and smoothness pass — 2026-12-07 (branch `feat/saas-signup`, uncommitted)
 
 - **Released:** PR #347 merged to `main` as `b673d7e4f22d276ce3a6c881e7dddc7eb6df0e6c`; migration 0132 (owner plan switching, DEC-065) applied to production. The Vercel deploy result and the live Plan-tab Clerk step-up are **not verified** yet.

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, NumericInput, type StatusTone } from '@/design-system/primitives';
+import { BEHIND_SCREEN_HEADER, OWN_ERRORS_HEADER } from '@/design-system/feedback-provider';
 import { formatQuantity, formatTimeInTimeZone } from '@/design-system/formatters';
 import { classifyStockVariance } from '../../approvals/operations-alerts';
 import type { RecordData } from '../daily-operations-read-model';
@@ -37,6 +38,26 @@ function newKey(tankId: string) {
   return `ui-tank-dip-${tankId}-${crypto.randomUUID()}`;
 }
 
+/** The typed dip on a one-tank screen, as handed to the page that owns Continue. */
+export type TypedDip = {
+  /** Looks at the typed figure now; false (with the reason beside the box) when it cannot be saved. */
+  check: () => boolean;
+  /** Saves it. True when there was nothing to save or it saved. */
+  save: () => Promise<boolean>;
+};
+
+/** What is wrong with a typed dip before it is sent, or null when it can be sent. */
+export function typedDipProblem(
+  tank: Pick<Tank, 'hasMillimetreChart' | 'unit'>,
+  typed: string,
+): string | null {
+  const reading = typed.trim();
+  if (/^\d+(\.\d+)?$/.test(reading)) return null;
+  return reading
+    ? `Use numbers only, for example ${tank.hasMillimetreChart ? '1450' : '25000'}.`
+    : `Enter the ${tank.hasMillimetreChart ? 'dipstick reading in mm' : tank.unit === 'KILOGRAMS' ? 'kilograms in the tank' : 'litres in the tank'} first.`;
+}
+
 /**
  * Every tank at the station, in the order of the paper form, whether or not it has a dip yet. A
  * supervisor types the dipstick reading in millimetres and the litres come from the tank's chart;
@@ -54,6 +75,9 @@ export function DailyTankDips({
   onUnsavedChange,
   onlyTankId,
   registerSave,
+  currentVersion,
+  latestRecord,
+  onSaveFailed,
 }: Readonly<{
   tenantId: string;
   stationId: string;
@@ -67,10 +91,24 @@ export function DailyTankDips({
   /** Show only this tank (one question per screen); omitted, every tank is listed. */
   onlyTankId?: string;
   /**
-   * One question per screen: hands the parent a function that saves the typed dip (true when there
-   * is nothing to save or it saved), so Continue saves it and no separate Save button is needed.
+   * One question per screen: hands the parent the typed dip, so Continue saves it and no separate
+   * Save button is needed. `check` looks at the typed figure at once (and says what is wrong beside
+   * the box); `save` stores it (true when there is nothing to save or it saved) and may still be
+   * running after the screen has moved on.
    */
-  registerSave?: (save: (() => Promise<boolean>) | null) => void;
+  registerSave?: (dip: TypedDip | null) => void;
+  /**
+   * The sheet's newest version when the page saves figures behind the screen, since `record` can
+   * trail a save that has just finished. Omitted, the record's own version is used.
+   */
+  currentVersion?: () => number;
+  /**
+   * The newest copy of the sheet. A save that runs after the screen has moved on keeps the other
+   * tanks' dips from it, not from the copy this screen was drawn with.
+   */
+  latestRecord?: () => RecordData | null;
+  /** Told why a dip was refused, so a save that ran behind the screen can be explained. */
+  onSaveFailed?: (tankId: string, message: string) => void;
 }>) {
   const [entries, setEntries] = useState<Record<string, string>>({});
   const [busyTank, setBusyTank] = useState<string | null>(null);
@@ -93,38 +131,48 @@ export function DailyTankDips({
     return () => onUnsavedChange?.([]);
   }, [unsavedKey, onUnsavedChange]);
 
-  const post = useCallback(async (url: string, key: string, body: Record<string, unknown>) => {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'idempotency-key': key,
-        // The tank says what happened, in words, so the general "Saved" toast stays quiet.
-        'x-own-confirmation': '1',
-      },
-      body: JSON.stringify(body),
-    });
-    const result = (await response.json().catch(() => null)) as {
-      error?: string;
-      message?: string;
-      dipId?: string;
-    } | null;
-    if (!response.ok) throw new Error(result?.message ?? 'The dip could not be saved.');
-    return result ?? {};
-  }, []);
+  const post = useCallback(
+    async (url: string, key: string, body: Record<string, unknown>) => {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': key,
+          // The tank says what happened, in words, so the general "Saved" toast stays quiet.
+          'x-own-confirmation': '1',
+          // The tank explains a refusal beside the box (or, saved behind the screen, back on it).
+          [OWN_ERRORS_HEADER]: '1',
+          // One tank per screen: the dip is saved behind the next screen, so nobody waits on it.
+          ...(onlyTankId ? { [BEHIND_SCREEN_HEADER]: '1' } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        error?: string;
+        message?: string;
+        dipId?: string;
+      } | null;
+      if (!response.ok) throw new Error(result?.message ?? 'The dip could not be saved.');
+      return result ?? {};
+    },
+    [onlyTankId],
+  );
+
+  const check = useCallback(
+    (tank: Tank): boolean => {
+      const problem = typedDipProblem(tank, entries[tank.tankId] ?? '');
+      if (problem) setTankError(tank.tankId, problem);
+      return problem === null;
+    },
+    [entries, setTankError],
+  );
 
   const save = useCallback(
     async (tank: Tank): Promise<boolean> => {
       const reading = (entries[tank.tankId] ?? '').trim();
-      if (!/^\d+(\.\d+)?$/.test(reading)) {
-        setTankError(
-          tank.tankId,
-          reading
-            ? `Use numbers only, for example ${tank.hasMillimetreChart ? '1450' : '25000'}.`
-            : `Enter the ${tank.hasMillimetreChart ? 'dipstick reading in mm' : tank.unit === 'KILOGRAMS' ? 'kilograms in the tank' : 'litres in the tank'} first.`,
-        );
-        return false;
-      }
+      if (!check(tank)) return false;
+      // The other tanks' dips are kept from the newest sheet, which may be newer than this screen's.
+      const sheet = latestRecord?.() ?? record;
       setBusyTank(tank.tankId);
       setTankError(tank.tankId, null);
       try {
@@ -139,10 +187,10 @@ export function DailyTankDips({
             : { physicalLitres: reading }),
         });
         if (!dip.dipId) throw new Error('The dip was not saved.');
-        const kept = record.dips
+        const kept = sheet.dips
           .filter((existing) => existing.tankId !== tank.tankId)
           .map((existing) => {
-            const other = record.tanks.find((candidate) => candidate.tankId === existing.tankId);
+            const other = sheet.tanks.find((candidate) => candidate.tankId === existing.tankId);
             return { dipId: existing.dipId, tankId: existing.tankId, productId: other?.productId };
           });
         await post('/api/forecourt/commands', newKey(tank.tankId), {
@@ -150,7 +198,7 @@ export function DailyTankDips({
           tenantId,
           stationId,
           reconciliationId,
-          expectedVersion: record.version,
+          expectedVersion: Math.max(sheet.version, currentVersion?.() ?? 0),
           dips: [...kept, { dipId: dip.dipId, tankId: tank.tankId, productId: tank.productId }],
         });
         setEntries((current) => {
@@ -177,26 +225,29 @@ export function DailyTankDips({
         if (outOfDate) await onChanged().catch(() => undefined);
         const overCapacity = /exceed tank capacity/i.test(raw);
         const capacity = Number(tank.capacityLitres);
-        setTankError(
-          tank.tankId,
-          outOfDate
-            ? 'Someone else changed this sheet, so we refreshed it. Your reading is still here. Try again.'
-            : overCapacity
-              ? `That is more than the tank can hold${
-                  Number.isFinite(capacity) && capacity > 0
-                    ? ` (${capacity.toLocaleString('en-US')} L)`
-                    : ''
-                }. Check the reading and try again.`
-              : 'The dip could not be saved. Your reading is still here. Try again.',
-        );
+        const message = outOfDate
+          ? 'Someone else changed this sheet, so we refreshed it. Your reading is still here. Try again.'
+          : overCapacity
+            ? `That is more than the tank can hold${
+                Number.isFinite(capacity) && capacity > 0
+                  ? ` (${capacity.toLocaleString('en-US')} L)`
+                  : ''
+              }. Check the reading and try again.`
+            : 'The dip could not be saved. Your reading is still here. Try again.';
+        setTankError(tank.tankId, message);
+        onSaveFailed?.(tank.tankId, message);
         return false;
       } finally {
         setBusyTank(null);
       }
     },
     [
+      check,
       entries,
+      latestRecord,
       onChanged,
+      onSaveFailed,
+      currentVersion,
       onlyTankId,
       post,
       record,
@@ -212,17 +263,25 @@ export function DailyTankDips({
   const soleReading = soleTank ? (entries[soleTank.tankId] ?? '').trim() : '';
   // Always the latest save for the one tank on screen, so Continue never saves a stale closure.
   const saveFunctionRef = useRef(save);
-  const saveRef = useRef<() => Promise<boolean>>(async () => true);
+  const checkFunctionRef = useRef(check);
+  const typedRef = useRef<TypedDip>({ check: () => true, save: async () => true });
   useEffect(() => {
     saveFunctionRef.current = save;
-  }, [save]);
+    checkFunctionRef.current = check;
+  }, [save, check]);
   useEffect(() => {
-    saveRef.current = async () =>
-      soleTank && soleReading ? saveFunctionRef.current(soleTank) : true;
+    typedRef.current = {
+      check: () => (soleTank && soleReading ? checkFunctionRef.current(soleTank) : true),
+      save: async () => (soleTank && soleReading ? saveFunctionRef.current(soleTank) : true),
+    };
   }, [soleReading, soleTank]);
   useEffect(() => {
     if (!registerSave) return;
-    registerSave(() => saveRef.current());
+    // Read when Continue is pressed, so it is always the dip as typed on the screen.
+    registerSave({
+      check: () => typedRef.current.check(),
+      save: () => typedRef.current.save(),
+    });
     return () => registerSave(null);
   }, [registerSave]);
 
@@ -363,7 +422,9 @@ export function DailyTankDips({
                     }
                     inputMode="decimal"
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter' && busyTank === null) void save(tank);
+                      // One tank per screen: Enter is Continue, which saves the dip on its way.
+                      if (event.key === 'Enter' && busyTank === null && !onlyTankId)
+                        void save(tank);
                     }}
                     action={
                       onlyTankId ? undefined : (
