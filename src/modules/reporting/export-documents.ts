@@ -1,4 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
+import { inDocumentLanguage, isChineseCharacter, pdfPage } from './pdf-language';
 import type { ReportDefinition } from './catalog';
 import { buildReportCsv, reportCsvFilename } from './export-csv';
 import type { ManagementReport } from './contracts';
@@ -38,7 +39,7 @@ export function reportExportFilename(
 }
 
 /** Parses the repository's own RFC-4180-style output without converting numeric strings. */
-function parseCsv(csv: string): string[][] {
+export function parseCsv(csv: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -187,8 +188,10 @@ function worksheetXml(rows: readonly (readonly string[])[], meta?: ReportExportM
   const textCell = (reference: string, value: string, style: number) =>
     `<c r="${reference}"${style ? ` s="${style}"` : ''} t="inlineStr"><is><t xml:space="preserve">${xmlEscape(spreadsheetText(value))}</t></is></c>`;
   const leadXml = meta
-    ? `<row r="1" ht="22" customHeight="1">${textCell('A1', meta.title, TITLE_STYLE)}</row>` +
-      (meta.subtitle ? `<row r="2">${textCell('A2', meta.subtitle, 0)}</row>` : '')
+    ? `<row r="1" ht="22" customHeight="1">${textCell('A1', inDocumentLanguage(meta.title), TITLE_STYLE)}</row>` +
+      (meta.subtitle
+        ? `<row r="2">${textCell('A2', inDocumentLanguage(meta.subtitle), 0)}</row>`
+        : '')
     : '';
   const rowXml = rows
     .map((row, rowIndex) => {
@@ -348,7 +351,7 @@ export function buildXlsxFromCsv(csv: string, meta?: ReportExportMeta): Buffer {
     {
       name: 'xl/workbook.xml',
       data: Buffer.from(
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Report" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xmlEscape(inDocumentLanguage('Report'))}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
         'utf8',
       ),
     },
@@ -396,10 +399,11 @@ const WIN_ANSI_BYTES = new Set(Object.values(WIN_ANSI));
 /** Maps text to single-byte WinAnsi characters; anything undrawable becomes "?". */
 function pdfChars(value: string): string {
   let out = '';
-  for (const character of value) {
+  for (const character of inDocumentLanguage(value)) {
     const code = character.codePointAt(0)!;
     if (code >= 0x20 && code <= 0x7e) out += character;
     else if (code >= 0xa0 && code <= 0xff) out += character;
+    else if (isChineseCharacter(character)) out += character;
     else if (WIN_ANSI[code] !== undefined) out += String.fromCharCode(WIN_ANSI[code]!);
     else if (WIN_ANSI_BYTES.has(code))
       out += character; // already mapped (fitText then pdfText)
@@ -418,7 +422,12 @@ export function textUnits(value: string, bold = false): number {
   let units = 0;
   for (const character of pdfChars(value)) {
     const code = character.charCodeAt(0);
-    units += code >= 32 && code <= 126 ? HELVETICA_WIDTHS[code - 32]! : 556;
+    units +=
+      code >= 32 && code <= 126
+        ? HELVETICA_WIDTHS[code - 32]!
+        : isChineseCharacter(character)
+          ? 1000
+          : 556;
   }
   return bold ? units * BOLD_FACTOR : units;
 }
@@ -451,7 +460,7 @@ const round = (value: number): number => Math.round(value * 100) / 100;
 const BRAND = '0.13 0.32 0.26';
 
 /** "station_code" is shown as "Station code"; titles that are already written for people stay as they are. */
-function prettyHeader(cell: string): string {
+export function prettyHeader(cell: string): string {
   if (!/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(cell)) return cell;
   const words = cell.split('_').join(' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -504,7 +513,7 @@ export function buildPdfFromCsv(csv: string, meta?: ReportExportMeta): Buffer {
   const rowsPerPage = Math.max(1, Math.floor((tableTop - tableBottom - headerHeight) / rowHeight));
   const pageCount = Math.max(1, Math.ceil(body.length / rowsPerPage));
 
-  const pageContent = (pageIndex: number): Buffer => {
+  const pageContent = (pageIndex: number) => {
     const ops: string[] = [`${BRAND} rg 0 ${PAGE_HEIGHT - 5} ${PAGE_WIDTH} 5 re f`];
     if (meta) {
       ops.push(
@@ -566,18 +575,18 @@ export function buildPdfFromCsv(csv: string, meta?: ReportExportMeta): Buffer {
     }
     if (body.length === 0) {
       ops.push(
-        `BT /F1 ${fontSize} Tf 0.35 0.4 0.42 rg ${PAGE_MARGIN + CELL_PADDING} ${round(headerBottom - rowHeight + 3)} Td (No rows for this period.) Tj ET`,
+        `BT /F1 ${fontSize} Tf 0.35 0.4 0.42 rg ${PAGE_MARGIN + CELL_PADDING} ${round(headerBottom - rowHeight + 3)} Td (${pdfText('No rows for this period.')}) Tj ET`,
       );
     }
-    const footer = `Page ${pageIndex + 1} of ${pageCount}`;
+    const footer = inDocumentLanguage(`Page ${pageIndex + 1} of ${pageCount}`);
     ops.push(
       `0.85 0.88 0.89 RG 0.5 w ${PAGE_MARGIN} ${PAGE_MARGIN - 8} m ${PAGE_MARGIN + usable} ${PAGE_MARGIN - 8} l S`,
-      `BT /F1 8 Tf 0.35 0.4 0.42 rg ${PAGE_MARGIN} ${PAGE_MARGIN - 18} Td (Prepared with Shanda Fuel) Tj ET`,
+      `BT /F1 8 Tf 0.35 0.4 0.42 rg ${PAGE_MARGIN} ${PAGE_MARGIN - 18} Td (${pdfText('Prepared with Shanda Fuel')}) Tj ET`,
     );
     ops.push(
-      `BT /F1 8 Tf 0.35 0.4 0.42 rg ${round(PAGE_MARGIN + usable - (textUnits(footer) / 1000) * 8)} ${PAGE_MARGIN - 18} Td (${footer}) Tj ET`,
+      `BT /F1 8 Tf 0.35 0.4 0.42 rg ${round(PAGE_MARGIN + usable - (textUnits(footer) / 1000) * 8)} ${PAGE_MARGIN - 18} Td (${pdfText(footer)}) Tj ET`,
     );
-    return Buffer.from(ops.join('\n'), 'latin1');
+    return pdfPage(ops.join('\n'));
   };
 
   const objects: Buffer[] = [
@@ -597,10 +606,10 @@ export function buildPdfFromCsv(csv: string, meta?: ReportExportMeta): Buffer {
     const pageObject = objects.length + 1;
     const contentObject = pageObject + 1;
     pageRefs.push(`${pageObject} 0 R`);
-    const content = pageContent(pageIndex);
+    const { content, fonts } = pageContent(pageIndex);
     objects.push(
       Buffer.from(
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObject} 0 R >>`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R${fonts} >> >> /Contents ${contentObject} 0 R >>`,
         'latin1',
       ),
       Buffer.concat([

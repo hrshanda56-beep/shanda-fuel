@@ -1,8 +1,11 @@
 import { AppError } from '../../../../platform/errors';
+import { csvForExcel, csvInLanguage } from '../../../../modules/reporting/csv-language';
+import { inLanguage } from '../../../../modules/reporting/pdf-language';
+import { requestLocale } from '../../../../platform/i18n/server';
+import { buildReportCsv } from '../../../../modules/reporting/export-csv';
 import { findReport } from '../../../../modules/reporting/catalog';
 import {
   buildExportFromCsv,
-  buildReportExport,
   parseReportExportFormat,
   reportExportContentType,
   reportExportFilename,
@@ -39,12 +42,23 @@ export const GET = withRequestObservability(
         throw new AppError('VALIDATION_FAILED', 'That report is not available as a download');
       }
 
+      const locale = requestLocale(request);
+      /** The same file, with headings and known phrases in the reader's language. */
+      const inReadersLanguage = (csv: string, meta: ReturnType<typeof reportExportMeta>) =>
+        inLanguage(locale, () => {
+          const own = csvInLanguage(csv, locale);
+          return buildExportFromCsv(
+            format,
+            format === 'csv' ? csvForExcel(own, locale) : own,
+            meta,
+          );
+        });
+
       let document: string | Buffer;
       let filename: string;
       if (findTableReport(slug)) {
         const result = await runTableReport(request, slug, query, { requireStepUp: true });
-        document = buildExportFromCsv(
-          format,
+        document = inReadersLanguage(
           buildTableReportCsv(result.definition, result.rows),
           reportExportMeta(definition.title, result.fromDate, result.toDate, result.stationCount),
         );
@@ -59,10 +73,8 @@ export const GET = withRequestObservability(
         const report = await getManagementReportFromRequest(request, query, {
           requireStepUp: true,
         });
-        document = buildReportExport(
-          format,
-          slug,
-          report,
+        document = inReadersLanguage(
+          buildReportCsv(slug as Parameters<typeof buildReportCsv>[0], report),
           reportExportMeta(
             definition.title,
             report.filters.fromDate,

@@ -12,6 +12,7 @@ import {
   type ContextSelection,
   type CurrentContext,
 } from '@/modules/context';
+import { useT } from '@/platform/i18n/client';
 import { LoadingDots } from './loading-dots';
 import { Button } from './primitives';
 import { Icon } from './icons';
@@ -48,6 +49,7 @@ export function ContextSelector({
   onClose,
   onLabelChange,
 }: ContextSelectorProps) {
+  const t = useT();
   const contextFetch = useContextFetch();
   const initialSnapshot = useWorkContextSnapshot();
   const pathname = usePathname() ?? '/';
@@ -117,7 +119,7 @@ export function ContextSelector({
     return contextDisplay(display?.available, display?.current ?? null, fallback);
   }, [fallback, state, initialSnapshot, pathname, search]);
 
-  const fullLabel = currentLabel.join(', ');
+  const fullLabel = currentLabel.map((part) => t(part)).join(', ');
   // The resolved context ends with its station (or "All stations"); the
   // preview fallback ends with a date and shift, so it names its station.
   const pillLabel =
@@ -195,11 +197,11 @@ export function ContextSelector({
         id="shell-context-current"
         className="shell-context visually-hidden"
         role="group"
-        aria-label="Work context"
+        aria-label={t('Work context')}
       >
         {currentLabel.map((part, index) => (
           <span key={`${part}-${index}`} className="shell-context-part">
-            {part}
+            {t(part)}
           </span>
         ))}
       </p>
@@ -209,19 +211,19 @@ export function ContextSelector({
         className="shell-context-pill"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Work context: ${fullLabel}. Change work context`}
+        aria-label={t('Work context: {context}. Change work context', { context: fullLabel })}
         title={fullLabel}
         onClick={onOpen}
       >
-        <span className="shell-context-pill-label">{pillLabel}</span>
+        <span className="shell-context-pill-label">{t(pillLabel)}</span>
         <Icon name="chevron-down" size="sm" />
       </button>
 
       <Modal
         open={open}
         onClose={onClose}
-        title="Switch station"
-        description="Tap where you are working. It applies straight away."
+        title={t('Switch station')}
+        description={t('Tap where you are working. It applies straight away.')}
         size="md"
         className="modal-context"
         initialFocusRef={formRef}
@@ -255,10 +257,11 @@ export function ContextSelector({
 }
 
 function ContextLoading() {
+  const t = useT();
   return (
     <div className="context-selector-state" role="status" aria-live="polite">
       <LoadingDots size="md" delay={false} />
-      <p className="visually-hidden">Loading authorised work context</p>
+      <p className="visually-hidden">{t('Loading authorised work context')}</p>
     </div>
   );
 }
@@ -272,22 +275,24 @@ function ContextError({
   message: string;
   onRetry: () => void;
 }) {
+  const t = useT();
   return (
     <div className="context-selector-state" role="alert">
-      <h3>{title}</h3>
-      <p>{message}</p>
+      <h3>{t(title)}</h3>
+      <p>{t(message)}</p>
       <Button variant="secondary" onClick={onRetry}>
-        Try again
+        {t('Try again')}
       </Button>
     </div>
   );
 }
 
 function ContextEmpty() {
+  const t = useT();
   return (
     <div className="context-selector-state" role="status">
-      <h3>No authorised work areas</h3>
-      <p>No organisation, legal entity, or station is available for this account.</p>
+      <h3>{t('No authorised work areas')}</h3>
+      <p>{t('No organisation, legal entity, or station is available for this account.')}</p>
     </div>
   );
 }
@@ -311,6 +316,7 @@ function ContextForm({
   submitError: string | null;
   onSelect: (selection: ContextSelection, key: string) => void;
 }) {
+  const t = useT();
   const [organisationId, setOrganisationId] = useState(current.organisationId);
   const organisation =
     available.organisations.find((candidate) => candidate.id === organisationId) ??
@@ -333,7 +339,7 @@ function ContextForm({
   return (
     <div className="context-selector-form" ref={formRef} tabIndex={-1}>
       {available.organisations.length > 1 ? (
-        <div className="context-selector-orgs" role="group" aria-label="Organisation">
+        <div className="context-selector-orgs" role="group" aria-label={t('Organisation')}>
           {available.organisations.map((candidate) => (
             <button
               key={candidate.id}
@@ -352,7 +358,7 @@ function ContextForm({
       {allForOrganisation ? (
         <ul className="context-selector-list">
           <ContextOption
-            title="All stations"
+            title={t('All stations')}
             detail={organisation.name}
             selected={inCurrentOrganisation && current.allStations}
             pending={pendingKey === 'all'}
@@ -370,7 +376,7 @@ function ContextForm({
             <ul className="context-selector-list">
               {allPerEntity && !entity.stationsOnly ? (
                 <ContextOption
-                  title="All stations"
+                  title={t('All stations')}
                   detail={showEntityHeadings ? undefined : entity.name}
                   selected={entityCurrent && current.allStations}
                   pending={pendingKey === `all:${entity.id}`}
@@ -392,7 +398,7 @@ function ContextForm({
                   key={station.id}
                   title={station.name}
                   detail={showEntityHeadings ? undefined : entity.name}
-                  badge={station.status === 'ONBOARDING' ? 'Setting up' : undefined}
+                  badge={station.status === 'ONBOARDING' ? t('Setting up') : undefined}
                   selected={inCurrentOrganisation && current.stationId === station.id}
                   pending={pendingKey === station.id}
                   disabled={submitting}
@@ -418,7 +424,7 @@ function ContextForm({
         <ul className="context-selector-list">
           <ContextOption
             title={organisation.name}
-            detail="No stations set up yet"
+            detail={t('No stations set up yet')}
             selected={inCurrentOrganisation && !current.stationId && !current.allStations}
             pending={pendingKey === 'organisation'}
             disabled={submitting}
@@ -428,13 +434,15 @@ function ContextForm({
           />
         </ul>
       ) : !hasStations ? (
-        <p className="context-selector-note">No stations are available in this organisation.</p>
+        <p className="context-selector-note">
+          {t('No stations are available in this organisation.')}
+        </p>
       ) : null}
 
-      {submitting ? <p role="status">Checking your access and switching station…</p> : null}
+      {submitting ? <p role="status">{t('Checking your access and switching station…')}</p> : null}
       {submitError ? (
         <p className="context-selector-error" role="alert">
-          {submitError}
+          {t(submitError)}
         </p>
       ) : null}
     </div>
@@ -458,6 +466,7 @@ function ContextOption({
   disabled: boolean;
   onSelect: () => void;
 }) {
+  const t = useT();
   return (
     <li>
       <button
@@ -478,7 +487,7 @@ function ContextOption({
         ) : selected ? (
           <>
             <Icon name="check" size="sm" className="context-selector-check" />
-            <span className="visually-hidden">Current</span>
+            <span className="visually-hidden">{t('Current')}</span>
           </>
         ) : null}
       </button>

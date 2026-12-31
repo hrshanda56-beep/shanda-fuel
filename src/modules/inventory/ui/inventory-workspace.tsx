@@ -1405,7 +1405,7 @@ function ReceiptCostForm({
           <>
             <Field
               id="receipt-fuel-cost"
-              hint="Enter what the whole delivery cost. We divide the total by the {unitWord(fuelUnit)} that actually arrived, so a short delivery makes each {fuelUnit === 'KILOGRAMS' ? 'kilogram' : 'litre'} cost more."
+              hint={`Enter what the whole delivery cost. We divide the total by the ${unitWord(fuelUnit)} that actually arrived, so a short delivery makes each ${fuelUnit === 'KILOGRAMS' ? 'kilogram' : 'litre'} cost more.`}
               label="Cost of the fuel"
               required
             >

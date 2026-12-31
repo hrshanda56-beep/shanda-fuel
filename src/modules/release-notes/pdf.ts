@@ -1,4 +1,5 @@
 import { fitText, pdfText } from '../reporting/export-documents';
+import { inDocumentLanguage, pdfPage } from '../reporting/pdf-language';
 import { formatAmount } from '../sales-documents/format';
 import { accentOf, dateText, readJpeg, round, tintOf, width, wrap } from '../sales-documents/pdf';
 import type { ReleaseNoteDetail } from './queries';
@@ -428,19 +429,18 @@ function assemble(
   pages.forEach((ops, index) => {
     const pageObject = objects.length + 1;
     refs.push(`${pageObject} 0 R`);
-    const footer = `Page ${index + 1} of ${count}`;
-    const content = Buffer.from(
+    const footer = inDocumentLanguage(`Page ${index + 1} of ${count}`);
+    const { content, fonts } = pdfPage(
       [
         ...ops,
         `0.85 0.88 0.89 RG 0.5 w ${M} ${M - 8} m ${W - M} ${M - 8} l S`,
-        `BT /F1 8 Tf ${MUTED} rg ${round(W - M - width(footer, 8))} ${M - 18} Td (${footer}) Tj ET`,
+        `BT /F1 8 Tf ${MUTED} rg ${round(W - M - width(footer, 8))} ${M - 18} Td (${pdfText(footer)}) Tj ET`,
         `BT /F1 8 Tf ${MUTED} rg ${M} ${M - 18} Td (${pdfText(fitText(titleText, 300, 8))}) Tj ET`,
       ].join('\n'),
-      'latin1',
     );
     objects.push(
       Buffer.from(
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xobjects.length ? ` /XObject << ${xobjects.join(' ')} >>` : ''} >> /Contents ${pageObject + 1} 0 R >>`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R${fonts} >>${xobjects.length ? ` /XObject << ${xobjects.join(' ')} >>` : ''} >> /Contents ${pageObject + 1} 0 R >>`,
         'latin1',
       ),
       Buffer.concat([

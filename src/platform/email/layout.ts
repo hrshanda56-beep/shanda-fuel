@@ -4,6 +4,8 @@
  * Uses table layout and inline styles because mail apps ignore most modern CSS.
  */
 
+import { translate, type Locale } from '../i18n/locale';
+
 const BRAND_DARK = '#0a5a4a';
 const INK = '#1c2b27';
 const MUTED = '#52625d';
@@ -19,6 +21,8 @@ export function escapeHtml(value: string): string {
 }
 
 export type EmailContent = Readonly<{
+  /** Language of the person who caused the email. English when nobody chose one. */
+  locale?: Locale;
   /** Absolute address of the logo; mail apps cannot load relative paths. */
   logoUrl: string;
   heading: string;
@@ -40,7 +44,9 @@ export type EmailContent = Readonly<{
   footerLinks?: readonly Readonly<{ label: string; url: string }>[];
 }>;
 
-export function renderEmail(content: EmailContent): { text: string; html: string } {
+export function renderEmail(email: EmailContent): { text: string; html: string } {
+  const locale = email.locale ?? 'en';
+  const content = locale === 'en' ? email : inChinese(email);
   const text = [
     ...(content.greeting ? [content.greeting, ''] : [content.heading, '']),
     ...(content.paragraphs ?? []).flatMap((paragraph) => [paragraph, '']),
@@ -64,7 +70,7 @@ export function renderEmail(content: EmailContent): { text: string; html: string
     : '';
   const fallback =
     content.button && content.showLinkFallback
-      ? `<p style="margin:0 0 24px;font-size:13px;line-height:1.5;color:${MUTED};text-align:center;">Or copy and paste this link into your browser:<br><a href="${escapeHtml(content.button.url)}" style="color:${INK};word-break:break-all;">${escapeHtml(content.button.url)}</a></p>`
+      ? `<p style="margin:0 0 24px;font-size:13px;line-height:1.5;color:${MUTED};text-align:center;">${translate(locale, 'Or copy and paste this link into your browser:')}<br><a href="${escapeHtml(content.button.url)}" style="color:${INK};word-break:break-all;">${escapeHtml(content.button.url)}</a></p>`
       : '';
   const notice = content.notice
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px;"><tr>
@@ -79,7 +85,7 @@ export function renderEmail(content: EmailContent): { text: string; html: string
     .join('');
 
   const html = `<!doctype html>
-<html lang="en">
+<html lang="${locale === 'zh' ? 'zh-CN' : 'en'}">
 <body style="margin:0;padding:0;background:#e9eeec;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e9eeec;padding:32px 12px;">
 <tr><td align="center">
@@ -99,4 +105,20 @@ ${content.greeting ? `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;c
 </body>
 </html>`;
   return { text, html };
+}
+
+/** The same email with its wording translated. Addresses and ready-made HTML are left alone. */
+function inChinese(email: EmailContent): EmailContent {
+  const say = (text: string) => translate('zh', text);
+  return {
+    ...email,
+    heading: say(email.heading),
+    subheading: email.subheading && say(email.subheading),
+    greeting: email.greeting && say(email.greeting),
+    paragraphs: email.paragraphs?.map(say),
+    button: email.button && { ...email.button, label: say(email.button.label) },
+    notice: email.notice && { title: say(email.notice.title), body: say(email.notice.body) },
+    footer: say(email.footer),
+    footerLinks: email.footerLinks?.map((link) => ({ ...link, label: say(link.label) })),
+  };
 }

@@ -1,3 +1,4 @@
+import { translate, type Locale } from '../../platform/i18n/locale';
 import { renderEmail } from '../../platform/email/layout';
 
 export function buildInvitationEmail(input: {
@@ -6,8 +7,10 @@ export function buildInvitationEmail(input: {
   url: string;
   /** Absolute address of the logo image; mail apps cannot load relative paths. */
   logoUrl: string;
+  locale?: Locale;
 }): { subject: string; text: string; html: string } {
   const { text, html } = renderEmail({
+    locale: input.locale,
     logoUrl: input.logoUrl,
     heading: 'Set up your account',
     subheading: `You have been invited to ${input.organisationName}`,
@@ -23,5 +26,9 @@ export function buildInvitationEmail(input: {
     },
     footer: `Sent by Shanda Fuel for ${input.organisationName}.`,
   });
-  return { subject: `You're invited to ${input.organisationName} on Shanda Fuel`, text, html };
+  const subject = translate(
+    input.locale ?? 'en',
+    `You're invited to ${input.organisationName} on Shanda Fuel`,
+  );
+  return { subject, text, html };
 }

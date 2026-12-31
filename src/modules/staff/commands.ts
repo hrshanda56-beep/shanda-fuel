@@ -41,6 +41,8 @@ import {
   validateInvitationScope,
 } from './domain';
 import type { StaffInvitationScope } from './contracts';
+import type { Locale } from '../../platform/i18n/locale';
+import { requestLocale } from '../../platform/i18n/server';
 import { buildInvitationEmail } from './invitation-email';
 import {
   clerkUsernameForEmailInvitee,
@@ -222,6 +224,7 @@ async function sendInvitationEmail(input: {
   name: string;
   organisationName: string;
   emailSender?: EmailSender;
+  locale: Locale;
 }): Promise<'sent' | 'failed'> {
   try {
     const sender = input.emailSender ?? createResendEmailSender();
@@ -234,6 +237,7 @@ async function sendInvitationEmail(input: {
         organisationName: input.organisationName,
         url,
         logoUrl: `${appUrl}/email-logo.png`,
+        locale: input.locale,
       }),
     });
     return 'sent';
@@ -449,6 +453,7 @@ export async function createStaffInvitationFromRequest(
     name: input.invitedName.trim(),
     organisationName: result.organisationName,
     emailSender: deps.emailSender,
+    locale: requestLocale(request),
   });
   return { invitationId: result.invitationId, deliveryMethod: 'EMAIL' as const, delivery };
 }
@@ -633,6 +638,7 @@ async function updateInvitationToken(
       ...emailDetails,
       token: nextToken.token,
       emailSender: deps.emailSender,
+      locale: requestLocale(request),
     });
     return { invitationId: input.invitationId, delivery };
   }

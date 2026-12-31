@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { requestLocale } from '../../platform/i18n/server';
+import { inLanguage } from '../reporting/pdf-language';
 import { randomUUID } from 'node:crypto';
 import { getAuditSigningKey } from '../../platform/config/env';
 import { withTenantTransaction } from '../../platform/db/transaction';
@@ -71,7 +73,7 @@ export async function renderSalesDocumentPdf(
       };
     }
   }
-  const pdf = buildSalesDocumentPdf(printable);
+  const pdf = inLanguage(requestLocale(request), () => buildSalesDocumentPdf(printable));
   const base = doc.docNumber ?? `${doc.docType.toLowerCase()}-draft`;
   return { doc, context, pdf, filename: `${base.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf` };
 }
@@ -169,7 +171,10 @@ export async function previewSalesDocumentPdfFromRequest(
     })),
     receipts: [],
   };
-  return { filename: 'preview.pdf', pdf: buildSalesDocumentPdf(doc) };
+  return {
+    filename: 'preview.pdf',
+    pdf: inLanguage(requestLocale(request), () => buildSalesDocumentPdf(doc)),
+  };
 }
 
 export type RenderedSalesDocument = Awaited<ReturnType<typeof renderSalesDocumentPdf>>;

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { ClerkProvider } from '@clerk/nextjs';
 import { Inter } from 'next/font/google';
+import { cookies } from 'next/headers';
 
 // Design-system foundation first, then app-level styles. Order matters.
 import '@/design-system/styles/tokens.css';
@@ -24,6 +25,8 @@ import { shellInitScript } from '@/design-system/shell-preferences';
 import { themeInitScript } from '@/design-system/theme';
 import { ClerkAvailabilityProvider } from '@/platform/auth/auth-mode';
 import { isLocalDevBypassEnabled } from '@/platform/auth/dev-bypass';
+import { LocaleProvider } from '@/platform/i18n/client';
+import { htmlLang, LOCALE_COOKIE, parseLocale } from '@/platform/i18n/locale';
 
 // One typeface on every device. next/font downloads Inter at build time and
 // serves it from our own origin (CSP font-src 'self'), so there is no request
@@ -52,7 +55,8 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const locale = parseLocale((await cookies()).get(LOCALE_COOKIE)?.value);
   const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   // The isolated owner-demo build has no Clerk session or product data path.
   // Every normal environment retains the Clerk provider.
@@ -68,7 +72,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     // The init scripts may set data-theme / data-sidebar before hydration.
     // data-scroll-behavior: in-page anchors scroll smoothly; route changes jump.
     <html
-      lang="en"
+      lang={htmlLang[locale]}
       data-scroll-behavior="smooth"
       className={inter.variable}
       suppressHydrationWarning
@@ -77,11 +81,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: themeInitScript + shellInitScript }} />
       </head>
       <body>
-        <FeedbackProvider>
-          <ClerkAvailabilityProvider clerkAvailable={!clerkUnavailable}>
-            {content}
-          </ClerkAvailabilityProvider>
-        </FeedbackProvider>
+        <LocaleProvider locale={locale}>
+          <FeedbackProvider>
+            <ClerkAvailabilityProvider clerkAvailable={!clerkUnavailable}>
+              {content}
+            </ClerkAvailabilityProvider>
+          </FeedbackProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

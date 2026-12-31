@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { ShellBack } from './shell-back';
 import { Icon } from './icons';
 import { acquireModalLock, isTopmostModal } from './modal-lock';
+import { useT } from '@/platform/i18n/client';
 
 export const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -85,6 +86,7 @@ export function Modal({
   className = '',
   discardGuard = false,
 }: ModalProps) {
+  const t = useT();
   const overlayRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const instanceId = useId().replace(/:/g, '');
@@ -205,7 +207,7 @@ export function Modal({
               tabIndex={-1}
             >
               <ShellBack
-                label={backLabel ? `All ${backLabel}` : 'Back'}
+                label={backLabel ? t('All {label}', { label: t(backLabel) }) : t('Back')}
                 onClick={() => requestCloseRef.current()}
                 disabled={!dismissible}
               />
@@ -258,7 +260,7 @@ export function Modal({
                   type="button"
                   onClick={() => requestCloseRef.current()}
                   disabled={!dismissible}
-                  aria-label={`Close ${title}`}
+                  aria-label={t('Close {title}', { title: t(title) })}
                 >
                   <Icon name="close" size="md" />
                 </button>

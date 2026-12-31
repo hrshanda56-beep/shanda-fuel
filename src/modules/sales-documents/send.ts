@@ -3,6 +3,8 @@ import 'server-only';
 import { z } from 'zod';
 import { AppError } from '../../platform/errors';
 import { createResendEmailSender, EmailError } from '../../platform/email';
+import { translate } from '../../platform/i18n/locale';
+import { requestLocale } from '../../platform/i18n/server';
 import type { AuthenticatedActorContext } from '../identity';
 import { recordSalesDocumentEvent, renderSalesDocumentPdf } from './download';
 import { DOC_LABELS, formatAmount, friendlyDate } from './format';
@@ -43,24 +45,39 @@ export async function sendSalesDocumentEmailFromRequest(
   const label = DOC_LABELS[doc.docType].one;
   const company = (doc.letterhead?.displayName ?? 'Our company').replace(PLAIN, ' ');
   const number = doc.docNumber ?? '';
+  // In the language of the person sending it.
+  const locale = requestLocale(request);
+  const say = (text: string, values?: Record<string, string>) => translate(locale, text, values);
   const lines = [
-    `Hello ${doc.recipientName.replace(PLAIN, ' ')},`,
+    say('Hello {name},', { name: doc.recipientName.replace(PLAIN, ' ') }),
     '',
-    `Please find ${label.toLowerCase()} ${number} attached.`,
-    `Total: ${formatMoney(doc.total, doc.currency)}`,
+    say('Please find {document} {number} attached.', {
+      // Chinese has no capitals, and its lower-case entry is the one used after a count.
+      document: locale === 'zh' ? say(label) : label.toLowerCase(),
+      number,
+    }),
+    say('Total: {amount}', { amount: formatMoney(doc.total, doc.currency) }),
   ];
-  if (doc.docType === 'INVOICE' && doc.dueDate) lines.push(`Due: ${friendlyDate(doc.dueDate)}`);
+  if (doc.docType === 'INVOICE' && doc.dueDate) {
+    lines.push(say('Due: {date}', { date: say(friendlyDate(doc.dueDate)) }));
+  }
   if (doc.docType === 'QUOTATION' && doc.validUntil) {
-    lines.push(`Valid until: ${friendlyDate(doc.validUntil)}`);
+    lines.push(say('Valid until: {date}', { date: say(friendlyDate(doc.validUntil)) }));
   }
   if (input.message) lines.push('', input.message);
-  lines.push('', 'Thank you,', company);
-  if (doc.letterhead?.email) lines.push(`Reply to: ${doc.letterhead.email}`);
+  lines.push('', say('Thank you,'), company);
+  if (doc.letterhead?.email) {
+    lines.push(say('Reply to: {address}', { address: doc.letterhead.email }));
+  }
 
   try {
     await createResendEmailSender().send({
       to: input.to,
-      subject: `${label} ${number} from ${company}`.trim(),
+      subject: say('{document} {number} from {company}', {
+        document: say(label),
+        number,
+        company,
+      }).trim(),
       text: lines.join('\n'),
       attachments: [{ filename, content: pdf }],
     });
