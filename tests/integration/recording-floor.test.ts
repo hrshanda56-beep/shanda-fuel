@@ -307,8 +307,9 @@ describe('past days and prices from 01 Jan 2026 (PostgreSQL)', { timeout: 240_00
   });
 
   it('records a day in every month back to January, in any order', async () => {
-    const lastMonth = Number(today.slice(5, 7)) - 1; // months fully before the current one
-    const months = Array.from({ length: lastMonth }, (_, i) => i + 1).reverse(); // newest first
+    const months = Array.from({ length: 12 }, (_, i) => i + 1)
+      .filter((month) => mid(month).slice(0, 7) < today.slice(0, 7)) // fully before this month
+      .reverse(); // newest first
     expect(months.length).toBeGreaterThan(5);
     for (const month of months) {
       const response = await openPast(mid(month));
