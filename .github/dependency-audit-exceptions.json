@@ -1,11 +1,4 @@
 {
   "schemaVersion": 1,
-  "exceptions": [
-    {
-      "advisoryId": "GHSA-fc5q-39xc-vjpf",
-      "packageName": "picomatch",
-      "severity": "high",
-      "expires": "2026-12-17"
-    }
-  ]
+  "exceptions": []
 }
