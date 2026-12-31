@@ -24,6 +24,8 @@ import {
   type RefObject,
 } from 'react';
 
+import { useT } from '../platform/i18n/client';
+import { LanguageToggle } from './language-toggle';
 import { AccountSignOutItem, type AccountAuthProvider } from './account-sign-out';
 import { WorkInProgressDialog } from './dialogs';
 import { ContextSelector } from './context-selector';
@@ -201,6 +203,7 @@ export function AppShell({
   contextSelectorMode = 'live',
   brandHref,
 }: AppShellProps) {
+  const t = useT();
   const pathname = usePathname();
   const search = useLocationSearch();
   const workContext = useMemo(() => {
@@ -372,17 +375,17 @@ export function AppShell({
         data-sidebar={collapsed ? 'collapsed' : 'expanded'}
         data-shell-mode={shellMode}
       >
-        <nav className="shell-skip-navigation" aria-label="Skip navigation">
+        <nav className="shell-skip-navigation" aria-label={t('Skip navigation')}>
           <a className="skip-link" href="#main-content">
-            Skip to main content
+            {t('Skip to main content')}
           </a>
         </nav>
 
-        <aside className="shell-sidebar" aria-label="Sidebar">
+        <aside className="shell-sidebar" aria-label={t('Sidebar')}>
           <SidebarTooltip key={rail ? 'rail' : 'expanded'} enabled={rail} />
           <BrandLink href={todayHref} />
           <div className="shell-sidebar-nav-region">
-            <nav className="shell-nav" aria-label="Primary navigation">
+            <nav className="shell-nav" aria-label={t('Primary navigation')}>
               {openTasks ? (
                 <OpenTasks
                   tasks={openTasks}
@@ -402,7 +405,7 @@ export function AppShell({
                   icon="panel-left"
                   size="sm"
                   className="shell-collapse-button"
-                  label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                  label={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')}
                   onClick={() => setSidebarCollapsed(!collapsed)}
                 />
               ) : shellMode === 'tablet' ? (
@@ -410,8 +413,8 @@ export function AppShell({
                   ref={tabletMenuButtonRef}
                   type="button"
                   className="icon-button icon-button-sm shell-collapse-button"
-                  aria-label="Expand menu"
-                  title="Expand menu"
+                  aria-label={t('Expand menu')}
+                  title={t('Expand menu')}
                   aria-haspopup="dialog"
                   aria-expanded={menuOpen}
                   onClick={() => {
@@ -433,7 +436,7 @@ export function AppShell({
               className="shell-header"
               data-hidden={headerHidden || undefined}
               role="region"
-              aria-label="Page header and work context"
+              aria-label={t('Page header and work context')}
             >
               {resolvedPageTitle ? (
                 <div className="shell-page-heading">
@@ -441,7 +444,7 @@ export function AppShell({
                     <span className="shell-back-slot">
                       <ShellBackHost />
                     </span>
-                    <h1 id="page-title">{resolvedPageTitle}</h1>
+                    <h1 id="page-title">{t(resolvedPageTitle)}</h1>
                   </div>
                   {pageSubtitle ? <p className="shell-page-subtitle">{pageSubtitle}</p> : null}
                   {contextLabel ? (
@@ -464,6 +467,7 @@ export function AppShell({
                   />
                 )}
                 {searchPlacement !== 'none' ? <GlobalSearchButton compact /> : null}
+                <LanguageToggle />
                 <NotificationsBell scope={workContext} />
                 <AccountMenu
                   userName={userName}
@@ -512,7 +516,7 @@ export function AppShell({
         <Modal
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
-          title={shellMode === 'tablet' ? 'Navigation' : 'More'}
+          title={t(shellMode === 'tablet' ? 'Navigation' : 'More')}
           className="modal-more"
           returnFocus={() =>
             shellMode === 'tablet' ? tabletMenuButtonRef.current : moreButtonRef.current
@@ -526,7 +530,7 @@ export function AppShell({
             onClick={openSearchFromMore}
           >
             <Icon name="search" size="md" />
-            <span>Search pages</span>
+            <span>{t('Search pages')}</span>
           </button>
           {contextLabel ? (
             <button
@@ -536,16 +540,19 @@ export function AppShell({
               onClick={openContextSelector}
             >
               <span className="shell-more-context-text">
-                <span className="shell-more-context-label">Working at</span>
-                <span className="shell-more-context-value">{contextLabel.station}</span>
+                <span className="shell-more-context-label">{t('Working at')}</span>
+                <span className="shell-more-context-value">{t(contextLabel.station)}</span>
                 <span className="shell-more-context-meta">
-                  {contextLabel.parts.filter((part) => part !== contextLabel.station).join(' · ')}
+                  {contextLabel.parts
+                    .filter((part) => part !== contextLabel.station)
+                    .map((part) => t(part))
+                    .join(' · ')}
                 </span>
               </span>
-              <span className="shell-more-context-action">Switch</span>
+              <span className="shell-more-context-action">{t('Switch')}</span>
             </button>
           ) : null}
-          <nav className="shell-nav shell-nav-drawer" aria-label="Primary navigation">
+          <nav className="shell-nav shell-nav-drawer" aria-label={t('Primary navigation')}>
             <NavigationTree
               {...navigationProps}
               closedGroups={drawerClosedGroups}
@@ -560,13 +567,13 @@ export function AppShell({
           <Modal
             open={attentionOpen}
             onClose={() => setAttentionOpen(false)}
-            title="Needs attention"
-            description="Most urgent first. Items clear when the underlying work is done."
+            title={t('Needs attention')}
+            description={t('Most urgent first. Items clear when the underlying work is done.')}
           >
             <NeedsAttention
               items={attention.items}
               viewAll={attention.viewAll}
-              title="Open items"
+              title={t('Open items')}
               headingLevel={3}
             />
           </Modal>
@@ -667,6 +674,7 @@ function MobileBottomNavigation({
   moreOpen: boolean;
   onMore: () => void;
 }) {
+  const t = useT();
   const navRef = useRef<HTMLElement>(null);
   const hidden = useHideOnScroll(navRef);
   // Pages without a tab of their own (Suppliers, Reports, Settings…) live
@@ -676,7 +684,7 @@ function MobileBottomNavigation({
     <nav
       ref={navRef}
       className="shell-mobile-nav"
-      aria-label="Mobile navigation"
+      aria-label={t('Mobile navigation')}
       data-hidden={hidden || undefined}
     >
       <ul className="shell-mobile-nav-list">
@@ -690,7 +698,7 @@ function MobileBottomNavigation({
                 aria-current={active ? 'page' : undefined}
               >
                 <Icon name={item.icon} />
-                <span>{item.mobileLabel}</span>
+                <span>{t(item.mobileLabel)}</span>
               </Link>
             </li>
           );
@@ -706,9 +714,9 @@ function MobileBottomNavigation({
             onClick={onMore}
           >
             <Icon name="more" />
-            <span>More</span>
+            <span>{t('More')}</span>
             {moreIsCurrent ? (
-              <span className="visually-hidden">, current page is in this menu</span>
+              <span className="visually-hidden">{t(', current page is in this menu')}</span>
             ) : null}
           </button>
         </li>
@@ -763,6 +771,7 @@ function NavigationSectionEntry({
   onExpandRail,
   onNavigate,
 }: NavigationTreeProps & { section: ResolvedNavigationSection }) {
+  const t = useT();
   const listId = `nav-group-${useId().replace(/:/g, '')}`;
 
   if (isSingleDestinationSection(section)) {
@@ -775,7 +784,7 @@ function NavigationSectionEntry({
           onContextRequired={onContextRequired}
           onNavigate={onNavigate}
           withIcon
-          tooltip={rail ? section.items[0]!.label : undefined}
+          tooltip={rail ? t(section.items[0]!.label) : undefined}
         />
       </li>
     );
@@ -792,13 +801,13 @@ function NavigationSectionEntry({
         aria-expanded={open}
         aria-controls={listId}
         data-contains-current={containsCurrent || undefined}
-        title={rail ? section.label : undefined}
+        title={rail ? t(section.label) : undefined}
         onClick={() => (rail ? onExpandRail?.(section.key) : onToggleGroup(section.key))}
       >
         <Icon name={section.icon} className="nav-icon" />
-        <span className="nav-label">{section.label}</span>
+        <span className="nav-label">{t(section.label)}</span>
         {containsCurrent && !open ? (
-          <span className="visually-hidden">, contains the current page</span>
+          <span className="visually-hidden">{t(', contains the current page')}</span>
         ) : null}
         <Icon name="chevron-down" className="nav-chevron" />
       </button>
@@ -840,6 +849,7 @@ function NavigationEntry({
   /** Native hint for icon-only rail entries; the accessible name is unchanged. */
   tooltip?: string;
 }) {
+  const t = useT();
   const icon = withIcon ? <Icon name={item.icon} className="nav-icon" /> : null;
 
   if (item.state === 'link') {
@@ -854,7 +864,7 @@ function NavigationEntry({
         onClick={onNavigate}
       >
         {icon}
-        <span className="nav-label">{item.label}</span>
+        <span className="nav-label">{t(item.label)}</span>
       </Link>
     );
   }
@@ -871,7 +881,7 @@ function NavigationEntry({
           onClick={onContextRequired}
         >
           {icon}
-          <span className="nav-label">{item.label}</span>
+          <span className="nav-label">{t(item.label)}</span>
         </button>
       );
     }
@@ -885,8 +895,8 @@ function NavigationEntry({
         onClick={() => onWip({ feature: item.feature, message: item.message })}
       >
         {icon}
-        <span className="nav-label">{item.label}</span>
-        {item.reason === 'planned' ? <WipBadge /> : null}
+        <span className="nav-label">{t(item.label)}</span>
+        {item.reason === 'planned' ? <WipBadge>{t('Coming soon')}</WipBadge> : null}
       </button>
     );
   }
@@ -895,8 +905,8 @@ function NavigationEntry({
     <span className="nav-row nav-row-restricted" title={tooltip}>
       {icon}
       <span className="nav-label">
-        {item.label}
-        <span className="visually-hidden"> (no access)</span>
+        {t(item.label)}
+        <span className="visually-hidden">{t(' (no access)')}</span>
       </span>
       <Icon name="lock" className="nav-trailing-icon" />
     </span>
@@ -916,6 +926,7 @@ function OpenTasks({
   onWip: (request: WipRequest) => void;
   collapsed: boolean;
 }) {
+  const t = useT();
   if (collapsed) return null;
   return (
     <div className="shell-tasks">
@@ -926,13 +937,13 @@ function OpenTasks({
         aria-controls="shell-open-tasks"
         onClick={onToggle}
       >
-        <span>My open tasks</span>
+        <span>{t('My open tasks')}</span>
         <span className="shell-count numeric">{tasks.length}</span>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
       </button>
       <ul id="shell-open-tasks" className="shell-task-list" hidden={!open}>
         {tasks.length === 0 ? (
-          <li className="shell-task-empty">Nothing assigned to you</li>
+          <li className="shell-task-empty">{t('Nothing assigned to you')}</li>
         ) : (
           tasks.map((task) => (
             <li key={task.id}>
@@ -979,21 +990,23 @@ function findHref(sections: readonly ResolvedNavigationSection[], key: string) {
 /* Shell parts --------------------------------------------------------------- */
 
 function BrandLink({ href }: { href: string }) {
+  const t = useT();
   return (
     <Link className="shell-brand" href={href}>
       <BrandMark />
       <span className="shell-brand-text">
         <span className="brand-name">Shanda Fuel</span>
       </span>
-      <span className="visually-hidden">, go to Today</span>
+      <span className="visually-hidden">{t(', go to Today')}</span>
     </Link>
   );
 }
 
 function StaticContextLabel({ context }: { context?: ShellContext }) {
+  const t = useT();
   if (!context) return null;
   return (
-    <p className="shell-context" role="group" aria-label="Work context">
+    <p className="shell-context" role="group" aria-label={t('Work context')}>
       <span className="shell-context-part">{context.organisation}</span>
       <span className="shell-context-part">{context.station}</span>
       <span className="shell-context-part">{context.businessDate}</span>
@@ -1017,6 +1030,7 @@ function AccountMenu({
   authProvider?: AccountAuthProvider;
   localAuth?: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -1024,8 +1038,8 @@ function AccountMenu({
   const displayName = displayableIdentity(userName);
   const displayRole = displayName ? displayableRole(role) : undefined;
   const label = displayName
-    ? `Account: ${displayName}${displayRole ? ` ${displayRole}` : ''}`
-    : 'Account';
+    ? t('Account: {name}', { name: `${displayName}${displayRole ? ` ${displayRole}` : ''}` })
+    : t('Account');
 
   useEffect(() => {
     if (!open) return;
@@ -1064,7 +1078,7 @@ function AccountMenu({
           {displayName ? initials(displayName) : <Icon name="users" />}
         </span>
         <span className="shell-account-text shell-account-trigger-text">
-          <span className="shell-account-name">{displayName ?? 'Account'}</span>
+          <span className="shell-account-name">{displayName ?? t('Account')}</span>
           {displayRole ? <span className="shell-account-role">{displayRole}</span> : null}
         </span>
         <Icon name="chevron-down" className="shell-account-chevron" />
@@ -1079,7 +1093,7 @@ function AccountMenu({
           id={panelId}
           className="account-menu-panel"
           role="dialog"
-          aria-label="Account menu"
+          aria-label={t('Account menu')}
           tabIndex={-1}
         >
           <div className="account-menu-identity">
@@ -1087,12 +1101,12 @@ function AccountMenu({
               {displayName ? initials(displayName) : <Icon name="users" />}
             </span>
             <span className="account-menu-identity-text">
-              <strong>{displayName ?? 'Your account'}</strong>
+              <strong>{displayName ?? t('Your account')}</strong>
               {displayRole ? <span>{displayRole}</span> : null}
             </span>
           </div>
-          <div role="group" aria-label="Theme" className="account-menu-theme">
-            <span className="account-menu-label">Theme</span>
+          <div role="group" aria-label={t('Theme')} className="account-menu-theme">
+            <span className="account-menu-label">{t('Theme')}</span>
             <ThemeControl />
           </div>
           {settingsHref || authProvider || localAuth ? (
@@ -1103,7 +1117,7 @@ function AccountMenu({
                   className="account-menu-item"
                   onClick={() => setOpen(false)}
                 >
-                  Account settings
+                  {t('Account settings')}
                 </Link>
               ) : null}
               {authProvider || localAuth ? (
@@ -1146,17 +1160,18 @@ function initials(name: string) {
 }
 
 function AttentionTrigger({ count, onOpen }: { count: number; onOpen: () => void }) {
+  const t = useT();
   return (
     <button type="button" className="shell-attention" aria-haspopup="dialog" onClick={onOpen}>
       <Icon name="bell" />
-      <span className="shell-attention-label">Needs attention</span>
+      <span className="shell-attention-label">{t('Needs attention')}</span>
       {count > 0 ? (
         <span className="shell-attention-count">
           {count}
-          <span className="visually-hidden">{count === 1 ? ' item' : ' items'}</span>
+          <span className="visually-hidden">{t(count === 1 ? ' item' : ' items')}</span>
         </span>
       ) : (
-        <span className="visually-hidden">, nothing open</span>
+        <span className="visually-hidden">{t(', nothing open')}</span>
       )}
     </button>
   );
@@ -1164,19 +1179,20 @@ function AttentionTrigger({ count, onOpen }: { count: number; onOpen: () => void
 
 /** Opens the global page search without exposing records or private data. */
 export function GlobalSearchButton({ compact = false }: { compact?: boolean }) {
+  const t = useT();
   const shell = useContext(ShellContext);
   const shortcut = useSyncExternalStore(subscribeToNothing, readKeyboardShortcut, () => '⌘K');
   return (
     <button
       type="button"
       className={`global-search ${compact ? 'global-search-compact' : ''}`.trim()}
-      title={`Search pages (${shortcut})`}
+      title={t('Search pages ({shortcut})', { shortcut })}
       aria-haspopup="dialog"
       aria-keyshortcuts="Meta+K Control+K"
       onClick={() => shell?.openSearch()}
     >
-      <span className="visually-hidden">Search pages</span>
-      <span>Search pages</span>
+      <span className="visually-hidden">{t('Search pages')}</span>
+      <span>{t('Search pages')}</span>
       <kbd aria-hidden="true">{shortcut}</kbd>
       <Icon name="search" size="md" />
     </button>
@@ -1184,16 +1200,17 @@ export function GlobalSearchButton({ compact = false }: { compact?: boolean }) {
 }
 
 export function Breadcrumbs({ items }: { items: readonly ShellBreadcrumb[] }) {
+  const t = useT();
   return (
-    <nav className="breadcrumbs" aria-label="Breadcrumb">
+    <nav className="breadcrumbs" aria-label={t('Breadcrumb')}>
       <ol>
         {items.map((item, index) => (
           <li key={`${item.label}-${index}`}>
             {item.href && index < items.length - 1 ? (
-              <Link href={item.href}>{item.label}</Link>
+              <Link href={item.href}>{t(item.label)}</Link>
             ) : (
               <span aria-current={index === items.length - 1 ? 'page' : undefined}>
-                {item.label}
+                {t(item.label)}
               </span>
             )}
           </li>
@@ -1223,6 +1240,7 @@ function SearchPalette({
   /** Used when the control that opened search is gone, e.g. the closed More drawer. */
   returnFocus?: () => HTMLElement | null | undefined;
 }) {
+  const t = useT();
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -1231,7 +1249,10 @@ function SearchPalette({
   const results = items.filter(
     (item) =>
       item.state !== 'restricted' &&
-      item.searchLabel.toLowerCase().includes(query.trim().toLowerCase()),
+      // Either language finds a page, whichever one is on screen.
+      [item.searchLabel, t(item.searchLabel)].some((label) =>
+        label.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
   );
 
   // Customers and suppliers: searched once at least two letters are typed, after a short pause.
@@ -1303,8 +1324,8 @@ function SearchPalette({
     <Modal
       open={open}
       onClose={close}
-      title="Search"
-      description="Go to any page you have access to."
+      title={t('Search')}
+      description={t('Go to any page you have access to.')}
       size="md"
       className="modal-command-palette"
       initialFocusRef={inputRef}
@@ -1316,12 +1337,12 @@ function SearchPalette({
           className="search-palette-input"
           type="search"
           role="combobox"
-          aria-label="Search pages"
+          aria-label={t('Search pages')}
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={total > 0 ? `${listId}-${safeIndex}` : undefined}
           aria-autocomplete="list"
-          placeholder="Search pages…"
+          placeholder={t('Search pages…')}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -1342,10 +1363,10 @@ function SearchPalette({
         />
         {results.length > 0 ? (
           <p className="search-palette-heading" id={`${listId}-pages`}>
-            Pages
+            {t('Pages')}
           </p>
         ) : null}
-        <ul id={listId} role="listbox" aria-label="Results" className="search-palette-results">
+        <ul id={listId} role="listbox" aria-label={t('Results')} className="search-palette-results">
           {results.map((item, index) => (
             <li
               key={item.key}
@@ -1357,9 +1378,9 @@ function SearchPalette({
               onClick={() => choose(item)}
             >
               <Icon name={item.icon} size="md" />
-              <span>{item.searchLabel}</span>
+              <span>{t(item.searchLabel)}</span>
               {item.state === 'wip' ? (
-                <span className="search-palette-meta">Coming soon</span>
+                <span className="search-palette-meta">{t('Coming soon')}</span>
               ) : null}
             </li>
           ))}
@@ -1371,7 +1392,7 @@ function SearchPalette({
           return (
             <div key={group} className="search-palette-group">
               <p className="search-palette-heading" id={`${listId}-${group}`}>
-                {heading}
+                {t(heading)}
               </p>
               <ul
                 role="listbox"
@@ -1402,7 +1423,7 @@ function SearchPalette({
         })}
         {total === 0 ? (
           <p className="search-palette-empty" role="status">
-            No results for “{query}”.
+            {t('No results for “{query}”.', { query })}
           </p>
         ) : null}
       </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { useT } from '@/platform/i18n/client';
 import { useLocationSearch } from './location-search';
 import { Button } from './primitives';
 
@@ -14,6 +15,7 @@ export function SignInReminder({
   station,
   onChange,
 }: Readonly<{ station: string | undefined; onChange: () => void }>) {
+  const t = useT();
   const search = useLocationSearch();
   const [announced, setAnnounced] = useState(false);
 
@@ -30,13 +32,13 @@ export function SignInReminder({
   return (
     <div className="sign-in-reminder" role="status">
       <p>
-        You are working at <strong>{station}</strong>.
+        {t('You are working at')} <strong>{t(station)}</strong>
       </p>
       <Button type="button" variant="quiet" size="sm" onClick={onChange}>
-        Change station
+        {t('Change station')}
       </Button>
       <Button type="button" variant="quiet" size="sm" onClick={() => setAnnounced(false)}>
-        Dismiss
+        {t('Dismiss')}
       </Button>
     </div>
   );

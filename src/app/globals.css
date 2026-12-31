@@ -9934,3 +9934,94 @@ a.operations-attention-row:hover {
 .submitted-next-actions button {
   font-size: var(--font-size-sm);
 }
+
+/* Language switch: sits right beside search, and matches it and the bell. */
+.shell-language {
+  display: inline-flex;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: var(--header-control-height, 2.75rem);
+  height: var(--header-control-height, 2.75rem);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--header-control-radius, 0.625rem);
+  background: var(--bg-surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.shell-language:hover {
+  border-color: var(--border-default);
+  background: var(--bg-hover);
+}
+
+/* Search moves to the front of the header on wide screens, so this moves with it. */
+@media (min-width: 64rem) {
+  .shell-header .shell-language {
+    order: -1;
+  }
+}
+
+/* Signed-out screens have no top bar, so the language button sits in the top corner. */
+.entry {
+  position: relative;
+}
+.entry-language {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-3);
+  z-index: 20;
+}
+
+/* The extra button must not squeeze the page title off a narrow phone. */
+@media (max-width: 29.999rem) {
+  .shell-header {
+    --header-control-height: 2.5rem;
+  }
+  .shell-header .shell-header-controls {
+    gap: var(--space-1);
+  }
+  .shell-header .shell-header-controls .shell-context-selector {
+    max-width: 5rem;
+  }
+  .shell-header .shell-page-heading h1 {
+    font-size: 1.0625rem;
+  }
+  .shell-header .shell-header-controls .global-search-compact,
+  .shell-header .shell-language,
+  .shell-header .shell-bell,
+  .shell-header .shell-account-menu {
+    width: 2.5rem;
+    min-width: 0;
+    height: 2.5rem;
+  }
+}
+
+/* Fixed colours: on a phone it sits on the dark brand bar in both themes. */
+.entry .entry-language .shell-language {
+  border-color: transparent;
+  background: #fff;
+  color: #0a3d33;
+}
+
+/* Chinese dates ("12月31日") are wider than "31 Dec" and would break mid-number on a phone. */
+html[lang='zh-CN'] .perf-chart-x li {
+  white-space: nowrap;
+}
+
+@media (max-width: 47.99rem) {
+  html[lang='zh-CN'] .perf-chart-x {
+    font-size: 0.625rem;
+  }
+
+  /* Every other date, and always the last one, so the row stays inside the card. */
+  html[lang='zh-CN'] .perf-chart-x li:nth-child(even):not(:last-child) {
+    display: none;
+  }
+}

@@ -4,6 +4,8 @@ import { useClerk } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { useT } from '@/platform/i18n/client';
+
 import { forgetBell } from './notifications-cache';
 
 export type AccountAuthProvider = 'CLERK';
@@ -65,6 +67,7 @@ function LocalSignOutItem() {
 
 /** Sign-out busy and error states. */
 function SignOutItem({ run }: { run: () => Promise<void> }) {
+  const t = useT();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
 
@@ -91,11 +94,11 @@ function SignOutItem({ run }: { run: () => Promise<void> }) {
         disabled={pending}
         aria-busy={pending || undefined}
       >
-        {pending ? 'Signing out…' : 'Sign out'}
+        {t(pending ? 'Signing out…' : 'Sign out')}
       </button>
       {error ? (
         <p className="account-menu-error" role="alert">
-          Sign out failed. Please try again.
+          {t('Sign out failed. Please try again.')}
         </p>
       ) : null}
     </>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useOpenedRows } from '../app/_overview/use-opened-rows';
+import { useT } from '@/platform/i18n/client';
 import { Icon } from './icons';
 import { Modal } from './modal';
 import { bellKey, loadBell, readFreshBell, type BellRow } from './notifications-cache';
@@ -24,6 +25,7 @@ const FIRST_PAGE = 1;
  * `notifications-cache`); opening the bell or changing its page always asks the server again.
  */
 export function NotificationsBell({ scope }: { scope: Scope }) {
+  const t = useT();
   const { tenantId, legalEntityId, stationId } = scope;
   const firstKey = tenantId
     ? bellKey({ tenantId, legalEntityId, stationId, page: FIRST_PAGE })
@@ -106,10 +108,10 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
   const waiting = rows.length + more;
   const label =
     unread > 0
-      ? `Notifications, ${unread} new`
+      ? t('Notifications, {count} new', { count: unread })
       : rows.length > 0
-        ? `Notifications, ${waiting} waiting, none new`
-        : 'Notifications';
+        ? t('Notifications, {count} waiting, none new', { count: waiting })
+        : t('Notifications');
 
   const markAllRead = () => markAllOpened(rows);
   const goToPage = (nextPage: number) => {
@@ -125,7 +127,7 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
         className="shell-bell"
         aria-haspopup="dialog"
         aria-label={label}
-        title="Notifications"
+        title={t('Notifications')}
         data-unread={unread > 0 || undefined}
         onClick={() => {
           setOpen(true);
@@ -142,22 +144,22 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Notifications"
+        title={t('Notifications')}
         size="sm"
         className="shell-bell-panel"
         returnFocus={() => buttonRef.current}
       >
         {state === 'loading' ? (
           <p className="today-note" role="status">
-            Checking…
+            {t('Checking…')}
           </p>
         ) : state === 'error' && rows.length === 0 ? (
           <p className="today-note" role="status">
-            Notifications could not be loaded. Try again in a moment.
+            {t('Notifications could not be loaded. Try again in a moment.')}
           </p>
         ) : rows.length === 0 ? (
           <p className="today-note" role="status">
-            You’re all caught up.
+            {t('You’re all caught up.')}
           </p>
         ) : (
           <>
@@ -175,7 +177,9 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
                   >
                     <span className="today-row-text">
                       <span className="today-row-title">
-                        {isUnread(row) ? <span className="visually-hidden">New. </span> : null}
+                        {isUnread(row) ? (
+                          <span className="visually-hidden">{t('New. ')}</span>
+                        ) : null}
                         {row.title}
                       </span>
                     </span>
@@ -187,7 +191,7 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
             {page > FIRST_PAGE || more > 0 || unread > 0 ? (
               <div className="shell-bell-footer">
                 {page > FIRST_PAGE || more > 0 ? (
-                  <div className="shell-bell-page-actions" aria-label="Notification pages">
+                  <div className="shell-bell-page-actions" aria-label={t('Notification pages')}>
                     {page > FIRST_PAGE ? (
                       <button
                         type="button"
@@ -195,7 +199,7 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
                         disabled={loadingPage}
                         onClick={() => goToPage(page - 1)}
                       >
-                        Previous Items
+                        {t('Previous Items')}
                       </button>
                     ) : null}
                     {more > 0 ? (
@@ -205,14 +209,14 @@ export function NotificationsBell({ scope }: { scope: Scope }) {
                         disabled={loadingPage}
                         onClick={() => goToPage(page + 1)}
                       >
-                        More items
+                        {t('More items')}
                       </button>
                     ) : null}
                   </div>
                 ) : null}
                 {unread > 0 ? (
                   <button type="button" className="shell-bell-markall" onClick={markAllRead}>
-                    Mark all as read
+                    {t('Mark all as read')}
                   </button>
                 ) : null}
               </div>

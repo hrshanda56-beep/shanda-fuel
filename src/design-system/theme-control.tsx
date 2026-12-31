@@ -2,6 +2,8 @@
 
 import { useId } from 'react';
 
+import { useT } from '@/platform/i18n/client';
+
 import { Icon, type IconName } from './icons';
 import type { ThemePreference } from './theme';
 import { useThemePreference } from './theme-runtime';
@@ -18,15 +20,21 @@ const options: readonly { value: ThemePreference; label: string; icon: IconName 
  * preference) is the default; an explicit choice persists per device.
  */
 export function ThemeControl({ className = '' }: { className?: string }) {
+  const t = useT();
   const { preference, resolvedTheme, setPreference } = useThemePreference();
   const name = `theme-${useId().replace(/:/g, '')}`;
 
   return (
     <fieldset className={`theme-control ${className}`.trim()}>
-      <legend className="visually-hidden">Theme</legend>
+      <legend className="visually-hidden">{t('Theme')}</legend>
       {options.map((option) => {
         const label =
-          option.value === 'system' ? `${option.label} (currently ${resolvedTheme})` : option.label;
+          option.value === 'system'
+            ? t('{theme} (currently {current})', {
+                theme: t(option.label),
+                current: t(resolvedTheme),
+              })
+            : t(option.label);
         return (
           <label className="theme-option" key={option.value} title={label}>
             <input

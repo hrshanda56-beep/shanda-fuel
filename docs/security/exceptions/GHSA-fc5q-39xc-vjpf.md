@@ -2,8 +2,8 @@
 
 ## Status
 
-Active until **2026-12-17**, then the CI audit fails again until the exception is removed or
-reviewed. This is an exception, not remediation.
+Lapsed on **2026-12-17** and removed from the exceptions file on 2027-01-01. The audit no longer
+reported this advisory at high severity on that day. The text below is the historical record.
 
 ## Advisory
 

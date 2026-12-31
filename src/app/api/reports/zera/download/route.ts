@@ -1,4 +1,7 @@
 import { AppError } from '../../../../../platform/errors';
+import { csvForExcel, csvInLanguage } from '../../../../../modules/reporting/csv-language';
+import { inLanguage } from '../../../../../modules/reporting/pdf-language';
+import { requestLocale } from '../../../../../platform/i18n/server';
 import { buildZeraPdf } from '../../../../../modules/reporting/zera/zera-pdf';
 import { readSavedZeraReturnFromRequest } from '../../../../../modules/reporting/zera/save-zera';
 import { monthName, zeraCsv } from '../../../../../modules/reporting/zera/zera-wizard-checks';
@@ -17,19 +20,22 @@ export const GET = withRequestObservability(
       const format = query.format === 'pdf' ? 'pdf' : query.format === 'csv' ? 'csv' : null;
       if (!format) throw new AppError('VALIDATION_FAILED', 'Choose CSV or PDF.');
       const saved = await readSavedZeraReturnFromRequest(request, query, format);
-      const csv = zeraCsv(saved.answers);
+      const locale = requestLocale(request);
+      const csv = csvForExcel(csvInLanguage(zeraCsv(saved.answers), locale), locale);
       const stem = `zera-return-${saved.month}-v${saved.version}`;
       const body =
         format === 'csv'
           ? csv
           : (new Uint8Array(
-              buildZeraPdf({
-                answers: saved.answers,
-                periodLabel: `${monthName(saved.month)} ${saved.month.slice(0, 4)}`,
-                stationName: saved.stationName,
-                version: saved.version,
-                savedAt: saved.savedAt,
-              }),
+              inLanguage(locale, () =>
+                buildZeraPdf({
+                  answers: saved.answers,
+                  periodLabel: `${monthName(saved.month)} ${saved.month.slice(0, 4)}`,
+                  stationName: saved.stationName,
+                  version: saved.version,
+                  savedAt: saved.savedAt,
+                }),
+              ),
             ) as unknown as BodyInit);
       return new Response(body, {
         status: 200,

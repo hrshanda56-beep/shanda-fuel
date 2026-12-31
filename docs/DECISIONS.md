@@ -1439,3 +1439,13 @@ Date: 2026-12-09. Source: the project lead, after a "night shift 18:01 to 06:00"
 5. **The last active shift cannot be turned off.**
 6. **No overlap.** The setup wizard blocks a shift that overlaps another active shift (including across midnight) and suggests the previous shift's end as the next start (06:00 to 18:00, then 18:00). The database trigger from migration 0092 remains the final guard.
 7. **No migration.** The refusal was in the command only; nothing in the schema changes.
+
+## DEC-069 — English and Simplified Chinese (2026-12-31)
+
+Date: 2026-12-31. Source: the project lead: the whole system switchable between English and Chinese from the top bar, and "when I switch to Chinese, I want everything to be Chinese". DEC-068 is taken by the platform console on `feat/platform-console`.
+
+1. **Choice.** Per browser, in the cookie `shanda_locale`. English is the default. Simplified Chinese is an assumption, not yet confirmed.
+2. **How text is translated.** The English text is the key (`src/platform/i18n`). A small JSX runtime translates it where React draws it; anything without a translation stays English. New screen text needs an entry in `zh.ts`.
+3. **Downloads and emails.** PDF, Excel and CSV files, staff invitations and quotation or invoice emails use the language of the person who asked for them. Daily alert digests and sign-up decision emails stay English, because no language preference is stored.
+4. **Not translated.** Names and descriptions people typed, product and company names, and reference codes.
+5. **No schema, permission or auth change.**

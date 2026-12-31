@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { BrandMark } from '../brand-mark';
+import { LanguageToggle } from '../language-toggle';
 
 /**
  * Frame for every signed-out / pre-workplace screen. No navigation, no context
@@ -39,6 +40,9 @@ export function EntryShell({
           <p className="entry-tagline-sub">Shifts, stock, cash and operations in one place.</p>
         </div>
       </aside>
+      <div className="entry-language">
+        <LanguageToggle />
+      </div>
       <main className="entry-main" id="main">
         <div className={wide ? 'entry-column entry-column-wide' : 'entry-column'}>
           <div className="entry-wordmark entry-wordmark-compact">

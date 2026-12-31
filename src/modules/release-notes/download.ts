@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { requestLocale } from '../../platform/i18n/server';
+import { inLanguage } from '../reporting/pdf-language';
 import { randomUUID } from 'node:crypto';
 import { getAuditSigningKey } from '../../platform/config/env';
 import { withTenantTransaction } from '../../platform/db/transaction';
@@ -46,7 +48,7 @@ export async function downloadReleaseNotePdfFromRequest(
     );
     if (letterhead) printable = { ...note, letterhead: { ...letterhead } };
   }
-  const pdf = buildReleaseNotePdf(printable);
+  const pdf = inLanguage(requestLocale(request), () => buildReleaseNotePdf(printable));
   await withTenantTransaction(context.authority.transaction, async (transaction) => {
     await appendSecurityEvent(
       {

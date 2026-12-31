@@ -1,4 +1,5 @@
 import { pdfText, textUnits } from '../export-documents';
+import { inDocumentLanguage as say, pdfPage } from '../pdf-language';
 import { ZERA_DEADLINE_WORDING } from './zera-wizard-checks';
 
 /** The answers are grouped the way ZERA's own form groups them, by position in the fixed order. */
@@ -150,9 +151,9 @@ export function buildZeraPdf(input: ZeraPdfInput): Buffer {
 
   // Facts strip: who, which version, when saved.
   const facts: [string, string][] = [
-    ['STATION', input.stationName],
-    ['VERSION', String(input.version)],
-    ['SAVED', dateLabel(input.savedAt)],
+    [say('Station').toUpperCase(), input.stationName],
+    [say('Version').toUpperCase(), String(input.version)],
+    [say('Saved').toUpperCase(), dateLabel(input.savedAt)],
   ];
   const colW = INNER / 3;
   facts.forEach(([label, value], index) => {
@@ -166,7 +167,7 @@ export function buildZeraPdf(input: ZeraPdfInput): Buffer {
   y -= 18;
 
   // ZERA's own wording, set apart as a note.
-  const noteLines = wrap(ZERA_DEADLINE_WORDING, INNER - 28, 9);
+  const noteLines = wrap(say(ZERA_DEADLINE_WORDING), INNER - 28, 9);
   const noteHeight = noteLines.length * 13 + 22;
   rect(MARGIN, y - noteHeight, INNER, noteHeight, TINT);
   rect(MARGIN, y - noteHeight, 3, noteHeight, BRAND);
@@ -182,12 +183,12 @@ export function buildZeraPdf(input: ZeraPdfInput): Buffer {
     rows.forEach((_, i) => used.add(section.from + i));
     if (rows.length === 0) continue;
     ensure(30 + 34);
-    text(section.title.toUpperCase(), MARGIN, y, 8, { bold: true, color: BRAND, track: 1.4 });
+    text(say(section.title).toUpperCase(), MARGIN, y, 8, { bold: true, color: BRAND, track: 1.4 });
     y -= 8;
     line(MARGIN, y, W - MARGIN, BRAND, 0.8);
     y -= 4;
     for (const answer of rows) {
-      const value = answer.value.trim() || 'Not given';
+      const value = answer.value.trim() || say('Not given');
       const filled = Boolean(answer.value.trim());
       // Long free text (the notes) reads better under its label than beside it.
       const stacked = section.stacked === true;
@@ -196,7 +197,7 @@ export function buildZeraPdf(input: ZeraPdfInput): Buffer {
         stacked && shortLabel(answer.label).trim().toLowerCase() === section.title.toLowerCase();
       const labelLines = repeatsHeading
         ? []
-        : wrap(shortLabel(answer.label), stacked ? INNER : LABEL_W, 9.5);
+        : wrap(say(shortLabel(answer.label)), stacked ? INNER : LABEL_W, 9.5);
       const valueLines = wrap(value, stacked ? INNER : VALUE_W, 10.5, !stacked);
       const count = stacked
         ? labelLines.length + valueLines.length
@@ -234,10 +235,10 @@ export function buildZeraPdf(input: ZeraPdfInput): Buffer {
     text(`Page ${index + 1} of ${total}`, W - MARGIN, FOOTER_Y, 8, { color: MUTED, right: true });
   });
 
-  return assemble(pages.map((p) => Buffer.from(p.join('\n'), 'latin1')));
+  return assemble(pages.map((p) => pdfPage(p.join('\n'))));
 }
 
-function assemble(contents: Buffer[]): Buffer {
+function assemble(contents: ReturnType<typeof pdfPage>[]): Buffer {
   const objects: Buffer[] = [
     Buffer.from('<< /Type /Catalog /Pages 2 0 R >>', 'latin1'),
     Buffer.alloc(0),
@@ -251,12 +252,12 @@ function assemble(contents: Buffer[]): Buffer {
     ),
   ];
   const refs: string[] = [];
-  for (const content of contents) {
+  for (const { content, fonts } of contents) {
     const pageObject = objects.length + 1;
     refs.push(`${pageObject} 0 R`);
     objects.push(
       Buffer.from(
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageObject + 1} 0 R >>`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R${fonts} >> >> /Contents ${pageObject + 1} 0 R >>`,
         'latin1',
       ),
       Buffer.concat([
