@@ -6,6 +6,7 @@ import type { Database } from '../../../platform/db';
 import type { ManagementReportQuery } from '../contracts';
 import type { TableReportRow } from './definitions';
 import { TABLE_REPORT_ROW_LIMIT } from './definitions';
+import { withFuelTotals } from './noic-memos';
 import { readCustomerAgeing } from './customer-ageing-read';
 import { readSalesByPeriod, readStockVariance } from './read-more';
 import {
@@ -571,6 +572,47 @@ export const readDailyReconciliation: TableReportReader = async (transaction, fi
   }));
 };
 
+/**
+ * Memos belong to a company, and this report is only read for the whole organisation (ADR-017),
+ * so it is narrowed by organisation and not by station or company.
+ */
+export const readNoicMemos: TableReportReader = async (transaction, filters) => {
+  const rows = await transaction.execute<{
+    line_date: string;
+    doc_number: string;
+    supplier_name: string;
+    release_ref: string;
+    fuel_type: string;
+    balance: string;
+    quantity: string;
+    location: string;
+  }>(sql`
+    select l.line_date::text as line_date, m.doc_number, l.supplier_name, l.release_ref,
+      l.fuel_type, l.current_balance_m3::text as balance, l.quantity_m3::text as quantity,
+      l.location
+    from app.noic_memo_lines l
+    join app.noic_memos m on m.tenant_id = l.tenant_id and m.id = l.memo_id
+    where l.tenant_id = ${filters.tenantId} and m.status = 'SAVED'
+      and l.line_date between ${filters.fromDate} and ${filters.toDate}
+      ${equalsClause('l.product_id', filters.productId)}
+      ${equalsClause('l.supplier_id', filters.supplierId)}
+    order by l.line_date desc, m.doc_number desc, l.line_no
+    limit ${limit}
+  `);
+  return withFuelTotals(
+    rows.map((row) => ({
+      date: row.line_date,
+      memo: row.doc_number,
+      supplier: row.supplier_name,
+      releaseRef: row.release_ref,
+      fuel: row.fuel_type,
+      balance: row.balance,
+      quantity: row.quantity,
+      location: row.location,
+    })),
+  );
+};
+
 export const TABLE_REPORT_READERS: Readonly<Record<string, TableReportReader>> = {
   'tank-dip-history': readTankDipHistory,
   'stock-movements': readStockMovements,
@@ -586,4 +628,5 @@ export const TABLE_REPORT_READERS: Readonly<Record<string, TableReportReader>> =
   'payment-method-breakdown': readPaymentMethodBreakdown,
   'sales-by-period': readSalesByPeriod,
   'stock-variance': readStockVariance,
+  'noic-memos': readNoicMemos,
 };

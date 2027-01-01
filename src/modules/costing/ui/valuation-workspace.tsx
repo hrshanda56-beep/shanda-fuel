@@ -29,6 +29,8 @@ import {
   type MissingCostSource,
 } from '@/modules/inventory/ui/inventory-workspace';
 import { InfoTip } from '@/design-system/info-tip';
+import type { DepotFuel } from '@/modules/release-notes/sord';
+import { DepotFuelCard } from '@/modules/release-notes/ui/depot-fuel';
 import { TabbedCard } from '@/design-system/tabbed-card';
 import { ShellBack } from '@/design-system/shell-back';
 import { MetricCard, PageHeader } from '@/design-system/layout';
@@ -222,10 +224,13 @@ export function ValuationOverview({
   context,
   contextHref,
   initialData,
+  depotFuel,
 }: {
   context: InventoryContext;
   contextHref: string;
   initialData?: ValuationResponse;
+  /** Fuel NOIC has released that is still at depots; left out for people without release notes. */
+  depotFuel?: DepotFuel[] | null;
 }) {
   const [data, setData] = useState<ValuationResponse | null>(initialData ?? null);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
@@ -287,6 +292,12 @@ export function ValuationOverview({
           canAddTank={data.capabilities.addTank === true}
           onRefresh={() => void load()}
           refreshing={refreshing}
+        />
+      ) : null}
+      {depotFuel ? (
+        <DepotFuelCard
+          fuel={depotFuel}
+          href={hrefWithContext('/release-notes?tab=sord', contextHref)}
         />
       ) : null}
       {success ? <SuccessState title="Workflow updated" message={success} /> : null}

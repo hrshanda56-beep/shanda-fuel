@@ -28,6 +28,8 @@ import {
   setReleaseNoteStampInTransaction,
   voidReleaseNoteInTransaction,
 } from './persistence';
+import { cancelNoicMemoInTransaction, saveNoicMemoInTransaction } from './memo-persistence';
+import { cancelNoicSordInTransaction, recordNoicSordInTransaction } from './sord-persistence';
 
 type Handler<T extends ReleaseNoteCommandType> = {
   subjectType: string;
@@ -45,6 +47,32 @@ type Handler<T extends ReleaseNoteCommandType> = {
 const noteId = (_: unknown, result: Record<string, unknown>) => String(result.documentId);
 
 const HANDLERS: { [T in ReleaseNoteCommandType]: Handler<T> } = {
+  RecordNoicSord: {
+    subjectType: 'NOIC_SORD',
+    subjectId: (_input, result) => String(result.sordId),
+    created: true,
+    run: recordNoicSordInTransaction,
+  },
+  CancelNoicSord: {
+    subjectType: 'NOIC_SORD',
+    subjectId: (_input, result) => String(result.sordId),
+    reason: (input) => input.reason,
+    created: false,
+    run: cancelNoicSordInTransaction,
+  },
+  SaveNoicMemo: {
+    subjectType: 'NOIC_MEMO',
+    subjectId: (_input, result) => String(result.memoId),
+    created: true,
+    run: saveNoicMemoInTransaction,
+  },
+  CancelNoicMemo: {
+    subjectType: 'NOIC_MEMO',
+    subjectId: (_input, result) => String(result.memoId),
+    reason: (input) => input.reason,
+    created: false,
+    run: cancelNoicMemoInTransaction,
+  },
   SaveReleaseNoteSettings: {
     subjectType: 'RELEASE_NOTE_SETTINGS',
     subjectId: (_input, result) => String(result.settingsId),

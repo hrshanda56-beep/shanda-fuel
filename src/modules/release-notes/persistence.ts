@@ -18,6 +18,7 @@ import {
   totalQuantity,
   truckKey,
 } from './domain';
+import { assertSordsCover } from './sord-persistence';
 
 type Tx = ReleaseNoteTransaction;
 type Ctx = ReleaseNoteContext;
@@ -857,8 +858,15 @@ export async function issueReleaseNoteInTransaction(
     }
     issueDate = input.issueDate;
   }
-  const noSOrd = await tx.execute<{ description: string; s_ord_number: string }>(sql`
-    select description, s_ord_number from app.release_note_lines
+  const noSOrd = await tx.execute<{
+    description: string;
+    s_ord_number: string;
+    product_id: string | null;
+    quantity: string;
+    unit_label: string;
+  }>(sql`
+    select description, s_ord_number, product_id, quantity::text as quantity, unit_label
+    from app.release_note_lines
     where tenant_id = ${ctx.tenantId} and document_id = ${current.id} and revision = ${current.revision}
     order by line_no
   `);
@@ -871,6 +879,16 @@ export async function issueReleaseNoteInTransaction(
       `${sOrdProblems.join('. ')}. Open the draft, add it, then issue the note`,
     );
   }
+  await assertSordsCover(
+    tx,
+    ctx,
+    noSOrd.map((row) => ({
+      sOrdNumber: row.s_ord_number,
+      productId: row.product_id,
+      quantity: row.quantity,
+      unitLabel: row.unit_label,
+    })),
+  );
   const choice = {
     signMode: current.sign_mode,
     signatoryId: current.signatory_id,
