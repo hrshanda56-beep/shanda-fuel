@@ -242,7 +242,49 @@ export const voidReleaseNoteSchema = z.object({
   reason: text(500).min(1),
 });
 
+/** NOIC memos: quantities are in cubic metres, exactly as the letter shows them. */
+export const MAX_NOIC_MEMO_LINES = 20;
+
+/** Up to nine digits before the point: far above any real load, and safe for the database column. */
+const cubicMetres = decimal(3).refine(
+  (value) => /^\d{1,9}(\.|$)/.test(value),
+  'Number is too large',
+);
+
+export const noicMemoLineSchema = z.object({
+  lineDate: date,
+  supplierId: uuid.nullable().optional(),
+  supplierName: text(200).min(1, 'Enter the supplier'),
+  releaseRef: text(60).min(1, 'Enter the release ref'),
+  productId: uuid.nullable().optional(),
+  fuelType: text(100).min(1, 'Choose the fuel type'),
+  currentBalanceM3: cubicMetres,
+  quantityM3: cubicMetres.refine((value) => Number(value) > 0, 'Quantity must be more than zero'),
+  location: text(100).min(1, 'Enter the location'),
+});
+export type NoicMemoLineInput = z.infer<typeof noicMemoLineSchema>;
+
+export const saveNoicMemoSchema = z.object({
+  commandType: z.literal('SaveNoicMemo'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  memoDate: date,
+  attention: text(200).min(1).default('NOIC TEAM'),
+  lines: z.array(noicMemoLineSchema).min(1).max(MAX_NOIC_MEMO_LINES),
+});
+
+export const cancelNoicMemoSchema = z.object({
+  commandType: z.literal('CancelNoicMemo'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  memoId: uuid,
+  expectedVersion: version,
+  reason: text(500).min(1, 'Say why the memo is cancelled'),
+});
+
 export const RELEASE_NOTE_COMMAND_SCHEMAS = {
+  SaveNoicMemo: saveNoicMemoSchema,
+  CancelNoicMemo: cancelNoicMemoSchema,
   SaveReleaseNoteSettings: saveReleaseNoteSettingsSchema,
   SetReleaseNoteStamp: setReleaseNoteStampSchema,
   SaveReleaseNoteSignatory: saveReleaseNoteSignatorySchema,
@@ -270,6 +312,14 @@ export const RELEASE_NOTE_COMMAND_POLICY: Record<
   ReleaseNoteCommandType,
   { permissionCode: PermissionCode; auditActionCode: string }
 > = {
+  SaveNoicMemo: {
+    permissionCode: 'release_note.create',
+    auditActionCode: 'RELEASE_NOTE.MEMO_SAVED',
+  },
+  CancelNoicMemo: {
+    permissionCode: 'release_note.void',
+    auditActionCode: 'RELEASE_NOTE.MEMO_CANCELLED',
+  },
   SaveReleaseNoteSettings: {
     permissionCode: 'release_note.authority.manage',
     auditActionCode: 'RELEASE_NOTE.SETTINGS_SAVED',

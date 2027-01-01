@@ -21,6 +21,7 @@ describe('report catalog', () => {
       'tank-dip-history',
       'stock-movements',
       'delivery-variance',
+      'noic-memos',
       'stock-variance',
       'zera-return',
     ]);

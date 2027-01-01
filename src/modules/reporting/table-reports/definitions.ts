@@ -4,6 +4,7 @@
  * under and which columns it shows. The queries live in `read.ts`.
  */
 import type { ReportCategoryId } from '../catalog';
+import { NOIC_MEMOS_REPORT } from './noic-memos';
 import { CUSTOMER_AGEING_REPORT } from './customer-ageing';
 import { SALES_BY_PERIOD_REPORT } from './sales-by-period';
 import { STOCK_VARIANCE_REPORT } from './stock-variance';
@@ -120,6 +121,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
       { key: 'paidBackBy', label: 'Paid back by', kind: 'text' },
     ],
   },
+  NOIC_MEMOS_REPORT,
   {
     slug: 'expenses-detail',
     title: 'Expenses by Category',

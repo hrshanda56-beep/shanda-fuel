@@ -153,7 +153,7 @@ export function buildZeraPdf(input: ZeraPdfInput): Buffer {
   const facts: [string, string][] = [
     [say('Station').toUpperCase(), input.stationName],
     [say('Version').toUpperCase(), String(input.version)],
-    [say('Saved').toUpperCase(), dateLabel(input.savedAt)],
+    [say('Saved on').toUpperCase(), dateLabel(input.savedAt)],
   ];
   const colW = INNER / 3;
   facts.forEach(([label, value], index) => {

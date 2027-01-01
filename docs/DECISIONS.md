@@ -1449,3 +1449,15 @@ Date: 2026-12-31. Source: the project lead: the whole system switchable between 
 3. **Downloads and emails.** PDF, Excel and CSV files, staff invitations and quotation or invoice emails use the language of the person who asked for them. Daily alert digests and sign-up decision emails stay English, because no language preference is stored.
 4. **Not translated.** Names and descriptions people typed, product and company names, and reference codes.
 5. **No schema, permission or auth change.**
+
+## DEC-070 — NOIC memo (2027-01-01)
+
+Date: 2027-01-01. Source: the project lead, with three sample memos: "add one more section under the releases section ... It's like a letter you send to an external ... capture the dates, quantities etc so that it can be included when one generates a report".
+
+1. **What it is.** A letter asking NOIC for fuel against suppliers' release references, kept beside release notes. Each row has date, supplier, release ref, fuel type, current balance, quantity requested (both in cubic metres) and location.
+2. **Balance is typed.** A ref used before fills in the last balance less the quantity then requested, for the person to check. It is not a stock or supplier ledger.
+3. **No signature or stamp**, and nothing posts to stock, cash, accounts or profit.
+4. **Saved memos are not edited.** They can be cancelled with a reason, which needs the same permission and identity check as voiding a release note.
+5. **Report.** "NOIC memos", a finance report with a total per fuel; cancelled memos are left out.
+6. **Access.** The existing `release_note` permissions; no new permission. Migration 0136, additive.
+

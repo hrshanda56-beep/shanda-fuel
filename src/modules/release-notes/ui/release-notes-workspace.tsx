@@ -12,7 +12,9 @@ import type {
   ReleaseNoteListRow,
   ReleaseNoteRegister,
 } from '../queries';
+import type { NoicMemoScreen } from '../memo-queries';
 import { AuthorityPanel } from './authority-panel';
+import { MemoPanel } from './memo-panel';
 import { NoteDetail } from './note-detail';
 import { NoteEditor } from './note-editor';
 import { NoteList } from './note-list';
@@ -31,7 +33,9 @@ export type ReleaseNotesInitial = {
   customers: { customerId: string; name: string }[];
   register: ReleaseNoteRegister | null;
   mode: 'list' | 'new' | 'edit' | 'view';
-  tab: 'notes' | 'register' | 'authority';
+  tab: 'notes' | 'memo' | 'register' | 'authority';
+  /** Read only on the NOIC memo tab. */
+  memos: NoicMemoScreen | null;
   detail: ReleaseNoteDetail | null;
   today: string;
 };
@@ -54,6 +58,8 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
   const { capabilities, tenantId, legalEntityId } = initial;
   const go = (query: string) => router.push(query ? `${BASE}?${query}` : BASE);
   const reload = () => router.refresh();
+  // A memo being made or read has the screen to itself, without the tabs.
+  const openMemo = initial.tab === 'memo' ? params.get('memo') : null;
 
   // Msasa and Feruka are the usual depots, so they are there from the first note. Opening the
   // wizard adds any that are missing (safe to repeat), then refreshes so they show as choices.
@@ -98,6 +104,7 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
 
   const tabs = [
     { value: 'notes' as const, label: 'Release notes' },
+    { value: 'memo' as const, label: 'NOIC memo' },
     { value: 'register' as const, label: 'Depots, trucks & drivers' },
     ...(capabilities.manageAuthority
       ? [{ value: 'authority' as const, label: 'Stamp & signatures' }]
@@ -110,7 +117,8 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
         {initial.mode === 'new' || initial.mode === 'edit' ? (
           <ShellBack label="All release notes" onClick={() => go('')} />
         ) : null}
-        {initial.mode === 'list' ? (
+        {openMemo ? <ShellBack label="All NOIC memos" onClick={() => go('tab=memo')} /> : null}
+        {initial.mode === 'list' && !openMemo ? (
           <TabSwitcher
             label="Release note views"
             tabs={tabs}
@@ -137,6 +145,47 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
           <EmptyState
             title="Set up your company details"
             message="Add your company name and address once. They are printed at the top of every release note."
+            action={
+              <Button onClick={() => router.push('/sales-documents?company=1')}>
+                Add company details
+              </Button>
+            }
+          />
+        )
+      ) : null}
+
+      {initial.mode === 'list' && initial.tab === 'memo' && initial.memos ? (
+        initial.hasLetterhead ? (
+          <MemoPanel
+            key={params.get('memo') ?? 'list'}
+            tenantId={tenantId}
+            legalEntityId={legalEntityId}
+            screen={initial.memos}
+            fuels={initial.fuels}
+            locations={[
+              ...new Set([
+                'Feruka',
+                'Msasa',
+                ...(initial.register?.depots.map((depot) => depot.name) ?? []),
+              ]),
+            ]}
+            today={initial.today}
+            open={params.get('memo')}
+            canCreate={capabilities.create}
+            canCancel={capabilities.void}
+            onOpen={(memo) => {
+              setNotice(null);
+              go(memo ? `tab=memo&memo=${memo}` : 'tab=memo');
+            }}
+            onChanged={(message) => {
+              setNotice(message);
+              reload();
+            }}
+          />
+        ) : (
+          <EmptyState
+            title="Set up your company details"
+            message="Add your company name, logo and contacts once. They are printed at the top of every memo."
             action={
               <Button onClick={() => router.push('/sales-documents?company=1')}>
                 Add company details
