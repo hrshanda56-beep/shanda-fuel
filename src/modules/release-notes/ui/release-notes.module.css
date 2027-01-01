@@ -121,6 +121,12 @@
   outline-offset: -2px;
 }
 
+/* Cancelled records stay readable but step back. */
+.rowMuted .rowTitle,
+.rowMuted .rowAmount {
+  color: var(--text-secondary);
+}
+
 .rowMain {
   display: grid;
   gap: var(--space-1);
@@ -145,6 +151,13 @@
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* On a phone a long name takes a second line rather than being cut off. */
+@media (width <= 40rem) {
+  .rowTitle {
+    white-space: normal;
+  }
 }
 
 .rowMeta {

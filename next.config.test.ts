@@ -65,7 +65,8 @@ describe('Next security headers', () => {
     const rules = await routeHeaders();
     const releaseNoteRule = rules.find((rule) => rule.source === '/api/release-notes/pdf');
     const pdfPreviewRule = rules.find(
-      (rule) => rule.source === '/api/:module(sales-documents|release-notes)/:file(pdf|preview)',
+      (rule) =>
+        rule.source === '/api/:module(sales-documents|release-notes)/:file(pdf|memo-pdf|preview)',
     );
     expect(releaseNoteRule?.headers).toEqual([
       { key: 'Content-Security-Policy', value: expect.stringContaining("frame-ancestors 'self'") },

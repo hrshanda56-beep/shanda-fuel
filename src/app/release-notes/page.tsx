@@ -11,6 +11,7 @@ import {
   listReleaseNotesFromRequest,
 } from '@/modules/release-notes/queries';
 import { getNoicMemoScreenFromRequest } from '@/modules/release-notes/memo-queries';
+import { getNoicSordScreenFromRequest } from '@/modules/release-notes/sord-queries';
 import {
   ReleaseNotesWorkspace,
   type ReleaseNotesInitial,
@@ -30,11 +31,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
   const tab =
     first(search.tab) === 'memo'
       ? 'memo'
-      : first(search.tab) === 'register'
-        ? 'register'
-        : first(search.tab) === 'authority'
-          ? 'authority'
-          : 'notes';
+      : first(search.tab) === 'sord'
+        ? 'sord'
+        : first(search.tab) === 'register'
+          ? 'register'
+          : first(search.tab) === 'authority'
+            ? 'authority'
+            : 'notes';
   // A link id that is not shaped like an id reads as an id that does not exist: the same not-found.
   const rawOpenId = [viewId, editId].find((id) => id);
   const openId = rawOpenId ? lookupId(rawOpenId) : undefined;
@@ -59,12 +62,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
                 : 'list';
         const editing = requestedMode === 'new' || requestedMode === 'edit';
         const onMemos = requestedMode === 'list' && tab === 'memo';
-        const [letterhead, rows, choices, register, detail, memos] = await Promise.all([
+        const onSords = requestedMode === 'list' && tab === 'sord';
+        const [letterhead, rows, choices, register, detail, memos, sords] = await Promise.all([
           getReleaseNoteLetterheadFromRequest(request, scope),
           (requestedMode === 'list' || requestedMode === 'edit') && tab === 'notes'
             ? listReleaseNotesFromRequest(request, { ...scope, limit: 200 })
             : [],
-          editing || onMemos
+          editing || onMemos || onSords
             ? getReleaseNoteChoicesFromRequest(request, scope)
             : { fuels: [], customers: [] },
           editing || (requestedMode === 'list' && tab !== 'notes')
@@ -72,6 +76,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
             : null,
           openId ? getReleaseNoteFromRequest(request, { ...scope, documentId: openId }) : null,
           onMemos ? getNoicMemoScreenFromRequest(request, scope) : null,
+          editing || onMemos || onSords ? getNoicSordScreenFromRequest(request, scope) : null,
         ]);
         // Only a draft can be edited. An issued, cancelled or removed note opens to its own page
         // (or the list) even when someone types the edit address by hand.
@@ -95,6 +100,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
           tab: capabilities.manageAuthority || tab !== 'authority' ? tab : 'notes',
           detail,
           memos,
+          sords,
           today: businessToday(),
         };
       }}

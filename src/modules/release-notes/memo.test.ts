@@ -3,10 +3,10 @@ import { withFuelTotals } from '../reporting/table-reports/noic-memos';
 import { noicMemoLineSchema } from './contracts';
 import { buildNoicMemoPdf, cubicMetres, memoDateText } from './memo-pdf';
 import type { NoicMemo, NoicMemoLine } from './memo-queries';
-import { balanceLeft, latestByReleaseRef } from './memo-refs';
 import type { ReleaseNoteLetterhead } from './queries';
 
 const line: NoicMemoLine = {
+  id: 'l1',
   lineDate: '2026-12-31',
   supplierId: null,
   supplierName: 'Example Fuels Pvt Ltd',
@@ -72,18 +72,8 @@ describe('NOIC memos', () => {
     expect(pdf.toString('latin1')).toContain('CANCELLED');
   });
 
-  it('offers what the newest saved memo left on a release ref', () => {
-    const cancelled = memo({
-      status: 'CANCELLED',
-      lines: [{ ...line, currentBalanceM3: '1.000' }],
-    });
-    const latest = latestByReleaseRef([cancelled, memo()]).get('1000008#1')!;
-    expect(balanceLeft(latest)).toBe('279.5');
-    expect(balanceLeft({ ...latest, quantityM3: '380.000' })).toBe('');
-  });
-
   it('refuses a quantity of zero and numbers that are not exact strings', () => {
-    const input = { ...line, fuelType: 'Diesel' };
+    const input = { ...line, id: undefined, fuelType: 'Diesel' };
     expect(noicMemoLineSchema.safeParse(input).success).toBe(true);
     expect(noicMemoLineSchema.safeParse({ ...input, quantityM3: '0' }).success).toBe(false);
     expect(noicMemoLineSchema.safeParse({ ...input, quantityM3: 5 }).success).toBe(false);

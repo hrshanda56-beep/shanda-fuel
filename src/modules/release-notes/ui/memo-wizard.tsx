@@ -13,24 +13,20 @@ import {
   WizardChoices,
   WizardNotice,
   WizardPair,
-  WizardQuiet,
   WizardStep,
 } from '@/design-system/wizard';
 import { friendlyDate } from '../../sales-documents/format';
 import { MAX_NOIC_MEMO_LINES } from '../contracts';
-import { balanceLeft, latestByReleaseRef, plainQuantity } from '../memo-refs';
-import type { NoicMemoLine, NoicMemoScreen } from '../memo-queries';
+import type { NoicMemoScreen } from '../memo-queries';
 import type { ReleaseNoteFuelOption } from '../queries';
 import { ReviewFoot, ReviewLine, ReviewSection } from './note-review-parts';
 import { useReleaseNoteCommand } from './use-release-note-command';
 
-type Step = 'ref' | 'supplier' | 'fuel' | 'amounts' | 'location' | 'date' | 'more' | 'review';
+type Step = 'supplier' | 'fuel' | 'ref' | 'amounts' | 'location' | 'date' | 'more' | 'review';
 
 type Row = {
   key: number;
   lineDate: string;
-  /** '' nothing chosen yet, an earlier ref (upper case), or NEW for a ref typed in. */
-  refChoice: string;
   releaseRef: string;
   supplierName: string;
   supplierOther: boolean;
@@ -43,23 +39,20 @@ type Row = {
 
 const NEW = '__new__';
 const DECIMAL = /^\d{1,9}(\.\d{1,3})?$/;
-/** Earlier refs and saved suppliers offered as big answers before the list gets too long. */
-const MAX_REF_CHOICES = 6;
+/** Saved suppliers offered as big answers before the list gets too long. */
 const MAX_SUPPLIER_CHOICES = 8;
-
-const refKey = (value: string) => value.trim().toUpperCase();
 
 /** What is still wrong with one row: the screen to go to and the message for its box. */
 export function rowProblem(
-  row: Omit<Row, 'key' | 'refChoice' | 'supplierOther' | 'locationOther'>,
+  row: Omit<Row, 'key' | 'supplierOther' | 'locationOther'>,
 ): { step: Step; found: Record<string, string> } | null {
-  if (!row.releaseRef.trim()) {
-    return { step: 'ref', found: { 'memo-ref': 'Enter the release ref.' } };
-  }
   if (!row.supplierName.trim()) {
     return { step: 'supplier', found: { 'memo-supplier': 'Choose the supplier.' } };
   }
   if (!row.productId) return { step: 'fuel', found: { 'memo-fuel': 'Choose the fuel type.' } };
+  if (!row.releaseRef.trim()) {
+    return { step: 'ref', found: { 'memo-ref': 'Enter the release ref.' } };
+  }
   const amounts: Record<string, string> = {};
   if (!DECIMAL.test(row.currentBalanceM3.trim())) {
     amounts['memo-balance'] = 'Enter the current balance (up to 3 decimals).';
@@ -96,8 +89,6 @@ export function MemoWizard({
   onSaved: (id: string) => void;
 }) {
   const command = useReleaseNoteCommand(tenantId);
-  const earlier = latestByReleaseRef(screen.memos);
-  const earlierRefs = [...earlier.entries()];
   const supplierNames = [
     ...new Set([
       ...screen.suppliers.map((supplier) => supplier.name),
@@ -109,7 +100,6 @@ export function MemoWizard({
   const blank = (key: number, previous?: Row): Row => ({
     key,
     lineDate: previous?.lineDate ?? today,
-    refChoice: earlierRefs.length ? '' : NEW,
     releaseRef: '',
     supplierName: previous?.supplierName ?? '',
     supplierOther: previous?.supplierOther ?? supplierNames.length === 0,
@@ -124,20 +114,19 @@ export function MemoWizard({
   const [openRows, setOpenRows] = useState<number[]>([]);
 
   const discard = useDiscardGuard();
-  // A ref used before already has its supplier, fuel and location, so those are not asked again.
   const [current, setCurrent] = useState(0);
-  const known = (rows[current]?.refChoice ?? '') !== NEW && Boolean(rows[current]?.refChoice);
   const sequence: readonly Step[] = [
+    'supplier',
+    'fuel',
     'ref',
-    ...(known ? [] : (['supplier', 'fuel'] as const)),
     'amounts',
-    ...(known ? [] : (['location'] as const)),
+    'location',
     ...(current === 0 ? (['date'] as const) : []),
     'more',
     'review',
   ];
   const wizard = useWizard<Step>({
-    start: 'ref',
+    start: 'supplier',
     sequence,
     onCancel: discard.guard(onCancel),
   });
@@ -149,48 +138,17 @@ export function MemoWizard({
   const change = (patch: Partial<Row>) =>
     setRows((list) => list.map((item) => (item.key === row.key ? { ...item, ...patch } : item)));
 
-  /** Picking an earlier ref fills in everything known about it, and what was left on it. */
-  function pickRef(choice: string) {
-    const last: NoicMemoLine | undefined = earlier.get(choice);
-    if (!last) {
-      change({
-        refChoice: NEW,
-        ...(row.refChoice && row.refChoice !== NEW ? { releaseRef: '', currentBalanceM3: '' } : {}),
-      });
-      return;
-    }
-    change({
-      refChoice: choice,
-      releaseRef: last.releaseRef,
-      supplierName: last.supplierName,
-      supplierOther: !supplierNames.includes(last.supplierName),
-      productId: fuels.some((fuel) => fuel.productId === last.productId)
-        ? last.productId!
-        : row.productId,
-      location: last.location,
-      locationOther: !locations.includes(last.location),
-      currentBalanceM3: balanceLeft(last),
-    });
-  }
-
   /** The screen after this one, for the row being filled in. */
   const after = (from: Step): Step => sequence[sequence.indexOf(from) + 1] ?? 'review';
 
   function next() {
     switch (step) {
-      case 'ref': {
-        if (!row.releaseRef.trim()) {
-          return wizard.advance({ 'memo-ref': 'Choose or type the release ref.' }, 'supplier');
-        }
-        // A typed ref that was used before fills itself in, just like picking it.
-        if (row.refChoice === NEW && earlier.has(refKey(row.releaseRef))) {
-          pickRef(refKey(row.releaseRef));
-          return wizard.advance({}, 'amounts', 'review');
-        }
-        if (row.refChoice !== NEW) return wizard.advance({}, 'amounts', 'review');
-        // A new ref still needs whatever this row does not have yet.
-        return wizard.advance({}, 'supplier', row.supplierName ? 'review' : undefined);
-      }
+      case 'ref':
+        return wizard.advance(
+          row.releaseRef.trim() ? {} : { 'memo-ref': 'Enter the release ref.' },
+          'amounts',
+          'review',
+        );
       case 'supplier':
         return wizard.advance(
           row.supplierName.trim() ? {} : { 'memo-supplier': 'Choose the supplier.' },
@@ -200,7 +158,7 @@ export function MemoWizard({
       case 'fuel':
         return wizard.advance(
           row.productId ? {} : { 'memo-fuel': 'Choose the fuel type.' },
-          'amounts',
+          'ref',
           'review',
         );
       case 'amounts': {
@@ -245,7 +203,7 @@ export function MemoWizard({
     ]);
     setAnother(false);
     setCurrent(rows.length);
-    wizard.go('ref', rows.length);
+    wizard.go('supplier', rows.length);
   }
 
   function save() {
@@ -292,7 +250,6 @@ export function MemoWizard({
     DECIMAL.test(item.quantityM3.trim()) &&
     DECIMAL.test(item.currentBalanceM3.trim()) &&
     Number(item.quantityM3) > Number(item.currentBalanceM3);
-  const last = earlier.get(refKey(row.releaseRef));
   const fuelName = (productId: string) =>
     fuels.find((fuel) => fuel.productId === productId)?.name ?? '';
 
@@ -307,62 +264,6 @@ export function MemoWizard({
             next();
           }}
         >
-          {step === 'ref' ? (
-            <WizardStep
-              wizard={wizard}
-              title={`Which release ref are you drawing from?${count}`}
-              hint={
-                earlierRefs.length ? 'Pick one used before, or add a new one.' : 'As on the paper.'
-              }
-            >
-              {earlierRefs.length ? (
-                <WizardChoices label="Release ref">
-                  {earlierRefs.slice(0, MAX_REF_CHOICES).map(([key, line]) => {
-                    const left = balanceLeft(line);
-                    return (
-                      <WizardChoice
-                        key={key}
-                        id={`memo-ref-${key}`}
-                        name="memo-ref-choice"
-                        checked={row.refChoice === key}
-                        onPick={() => pickRef(key)}
-                        detail={
-                          left
-                            ? `${line.supplierName} · ${plainQuantity(left)} M3 left`
-                            : line.supplierName
-                        }
-                      >
-                        {line.releaseRef}
-                      </WizardChoice>
-                    );
-                  })}
-                  <WizardChoice
-                    id="memo-ref-new"
-                    name="memo-ref-choice"
-                    checked={row.refChoice === NEW}
-                    onPick={() => pickRef(NEW)}
-                  >
-                    Another release ref
-                  </WizardChoice>
-                </WizardChoices>
-              ) : null}
-              {row.refChoice === NEW ? (
-                <Field id="memo-ref" label="Release ref" required error={errors['memo-ref']}>
-                  <input
-                    id="memo-ref"
-                    maxLength={60}
-                    autoComplete="off"
-                    value={row.releaseRef}
-                    onChange={(event) => change({ releaseRef: event.target.value })}
-                  />
-                </Field>
-              ) : (
-                <FieldError id="memo-ref-error" error={errors['memo-ref']} />
-              )}
-              {actions}
-            </WizardStep>
-          ) : null}
-
           {step === 'supplier' ? (
             <WizardStep wizard={wizard} title={`Who is the supplier?${count}`}>
               {listSuppliers && supplierNames.length ? (
@@ -450,6 +351,25 @@ export function MemoWizard({
             </WizardStep>
           ) : null}
 
+          {step === 'ref' ? (
+            <WizardStep
+              wizard={wizard}
+              title={`What is the release ref?${count}`}
+              hint="As on the supplier’s paper."
+            >
+              <Field id="memo-ref" label="Release ref" required error={errors['memo-ref']}>
+                <input
+                  id="memo-ref"
+                  maxLength={60}
+                  autoComplete="off"
+                  value={row.releaseRef}
+                  onChange={(event) => change({ releaseRef: event.target.value })}
+                />
+              </Field>
+              {actions}
+            </WizardStep>
+          ) : null}
+
           {step === 'amounts' ? (
             <WizardStep
               wizard={wizard}
@@ -476,11 +396,6 @@ export function MemoWizard({
                   onChange={(event) => change({ quantityM3: event.target.value })}
                 />
               </WizardPair>
-              {last ? (
-                <WizardQuiet>
-                  {`Last memo for this ref: balance ${plainQuantity(last.currentBalanceM3)} M3, requested ${plainQuantity(last.quantityM3)} M3. Check the balance before saving.`}
-                </WizardQuiet>
-              ) : null}
               {overBalance(row) ? (
                 <div role="status">
                   <WizardNotice>
@@ -554,8 +469,8 @@ export function MemoWizard({
           ) : null}
 
           {step === 'more' ? (
-            <WizardStep wizard={wizard} title="Is there another release ref on this memo?">
-              <WizardChoices label="Another release ref">
+            <WizardStep wizard={wizard} title="Is there another line on this memo?">
+              <WizardChoices label="Another line">
                 <WizardChoice
                   id="memo-more-no"
                   name="memo-more"
@@ -650,7 +565,7 @@ export function MemoWizard({
               {rows.length < MAX_NOIC_MEMO_LINES ? (
                 <div>
                   <Button type="button" variant="quiet" size="sm" onClick={addRow}>
-                    Add another release ref
+                    Add another line
                   </Button>
                 </div>
               ) : null}

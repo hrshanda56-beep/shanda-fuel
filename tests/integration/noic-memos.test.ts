@@ -11,6 +11,10 @@ import { POST as commandPost } from '../../src/app/api/release-notes/commands/ro
 import { GET as exportGet } from '../../src/app/api/reports/export/route';
 import { downloadNoicMemoPdfFromRequest } from '../../src/modules/release-notes/memo-download';
 import { getNoicMemoScreenFromRequest } from '../../src/modules/release-notes/memo-queries';
+import {
+  getNoicDepotFuelFromRequest,
+  getNoicSordScreenFromRequest,
+} from '../../src/modules/release-notes/sord-queries';
 import { runTableReport } from '../../src/modules/reporting/table-reports/run';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -211,12 +215,113 @@ describe('NOIC memos', () => {
     expect((await report(tokens.finance)).rows).toEqual([]);
   });
 
+  it('records NOIC’s reply and never lets release notes take more than it holds', async () => {
+    const saved = await command(tokens.finance, memo([line({ quantityM3: '40' })]));
+    const memoId = String(saved.json.memoId);
+    const before = await getNoicSordScreenFromRequest(readRequest(tokens.finance), entity);
+    const waiting = before.waiting.find((item) => item.memoNumber === saved.json.docNumber)!;
+    expect(waiting.waitingLitres).toBe('40000.000');
+
+    const reply = {
+      ...entity,
+      commandType: 'RecordNoicSord',
+      memoLineId: waiting.memoLineId,
+      sordNumber: 'S-ORD22-900001',
+      sordDate: '2026-12-31',
+      depotName: 'Feruka',
+      fuelType: 'Diesel',
+      litres: '40000',
+    };
+    expect((await command(tokens.supervisor, reply)).status).toBe(403);
+    const recorded = await command(tokens.finance, reply);
+    expect(recorded.status).toBe(201);
+    const sordId = String(recorded.json.sordId);
+    // The same number typed another way is the same number.
+    expect(
+      (await command(tokens.finance, { ...reply, sordNumber: 's-ord22-900001 ' })).status,
+    ).toBe(409);
+
+    const cancelMemo = {
+      ...entity,
+      commandType: 'CancelNoicMemo',
+      memoId,
+      expectedVersion: 0,
+      reason: 'Wrong',
+    };
+    expect((await command(tokens.admin, cancelMemo)).status).toBeGreaterThanOrEqual(400);
+
+    const draft = async (quantity: string) => {
+      const response = await command(tokens.admin, {
+        ...entity,
+        commandType: 'SaveReleaseNoteDraft',
+        depotName: 'Feruka',
+        issueDate: '2026-12-31',
+        truckReg: 'NMT 0001',
+        driverName: 'Example Driver',
+        lines: [{ description: 'Diesel', sOrdNumber: 'S-ORD22-900001', quantity }],
+      });
+      expect(response.status).toBeLessThan(300);
+      return String(response.json.documentId);
+    };
+    const issue = (documentId: string) =>
+      command(tokens.admin, {
+        ...entity,
+        commandType: 'IssueReleaseNote',
+        documentId,
+        expectedVersion: 0,
+      });
+
+    // Two notes of 30,000 against 40,000, issued together: only one may succeed.
+    const [first, second] = [await draft('30000'), await draft('30000')];
+    const results = await Promise.all([issue(first), issue(second)]);
+    expect(results.map((result) => result.status).filter((status) => status < 300)).toHaveLength(1);
+    const refused = results.find((result) => result.status >= 300)!;
+    expect(JSON.stringify(refused.json)).toContain('Only 10,000 litres are left');
+    const issued = results[0]!.status < 300 ? first : second;
+
+    const screen = await getNoicSordScreenFromRequest(readRequest(tokens.finance), entity);
+    const sord = screen.sords.find((item) => item.id === sordId)!;
+    expect(sord.leftLitres).toBe('10000.000');
+    expect(sord.notes.map((note) => note.litres)).toEqual(['30000.000']);
+    expect(await getNoicDepotFuelFromRequest(readRequest(tokens.finance), entity)).toEqual([
+      { depotName: 'Feruka', fuelType: 'Diesel', leftLitres: '10000.000', sords: 1 },
+    ]);
+    expect(await getNoicDepotFuelFromRequest(readRequest(tokens.supervisor), entity)).toBeNull();
+
+    const cancelSord = {
+      ...entity,
+      commandType: 'CancelNoicSord',
+      sordId,
+      expectedVersion: 0,
+      reason: 'Typed wrongly',
+    };
+    expect((await command(tokens.admin, cancelSord)).status).toBeGreaterThanOrEqual(400);
+    await expect(client`update app.noic_sords set litres = 1 where id = ${sordId}`).rejects.toThrow(
+      /cannot be edited/,
+    );
+
+    // Cancelling the note gives the fuel back, and then the S-ORD and memo can be cancelled.
+    const voided = await command(tokens.admin, {
+      ...entity,
+      commandType: 'VoidReleaseNote',
+      documentId: issued,
+      expectedVersion: 1,
+      reason: 'Truck did not load',
+    });
+    expect(voided.status).toBe(200);
+    const after = await getNoicSordScreenFromRequest(readRequest(tokens.finance), entity);
+    expect(after.sords.find((item) => item.id === sordId)!.leftLitres).toBe('40000.000');
+    expect((await command(tokens.admin, cancelSord)).status).toBe(200);
+    expect((await command(tokens.admin, cancelMemo)).status).toBe(200);
+  });
+
   it('hides another organisation’s memos from the runtime role', async () => {
     await client.begin(async (tx) => {
       await tx.unsafe('set local role app_runtime');
       await tx`select set_config('app.tenant_id', ${randomUUID()}, true)`;
       expect(await tx`select 1 from app.noic_memos`).toHaveLength(0);
       expect(await tx`select 1 from app.noic_memo_lines`).toHaveLength(0);
+      expect(await tx`select 1 from app.noic_sords`).toHaveLength(0);
     });
   });
 });

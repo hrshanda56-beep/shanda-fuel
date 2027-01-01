@@ -1,6 +1,6 @@
 ## NOIC memo (DEC-070) — 2027-01-01 (branch `feat/noic-memo-release`, in review, not merged)
 
-A NOIC memo tab under Release notes, a PDF of the letter, and a NOIC memos report. Migration 0136 is applied to local databases only. It must be applied to production before this code is deployed. `feat/platform-console` was also recorded as using number 0136, so one of the two has to be renumbered.
+A NOIC memo tab under Release notes, a PDF of the letter, and a NOIC memos report. Then, after the client's explanation of the flow: S-ORD numbers recorded against memo lines, release notes limited to the litres left on them, and depot fuel shown on the Inventory pages (the later part is not committed; PR #374 does not include it). Migrations 0136 and 0137 are applied to local databases only. Both must be applied to production before this code is deployed. Older S-ORDs that have no memo here cannot be recorded, so their litres are neither checked nor shown. `feat/platform-console` was also recorded as using number 0136, so one of the two has to be renumbered.
 
 ## Live stations can change shifts (DEC-067) — 2026-12-09 (branch `ui/classy-ui`, uncommitted, not pushed)
 

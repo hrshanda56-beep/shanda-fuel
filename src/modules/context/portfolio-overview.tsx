@@ -16,6 +16,8 @@ import { buildContextHref } from './routes';
 import type { ContextResolution } from './contracts';
 import { portfolioStations, readLimiter, type PortfolioArea } from './portfolio';
 import { getSupplierSummaryFromRequest } from '@/modules/creditors/queries';
+import { getNoicDepotFuelFromRequest } from '@/modules/release-notes/sord-queries';
+import { DepotFuelCard } from '@/modules/release-notes/ui/depot-fuel';
 import { PortfolioOperationsTable, PortfolioStationRow } from './portfolio-table';
 import { loadPortfolioStation, type PortfolioFact } from './portfolio-data';
 const paths: Record<PortfolioArea, string> = {
@@ -100,8 +102,34 @@ export function PortfolioOverview({
           );
         })}
       </div>
+      {area === 'valuation'
+        ? [
+            ...new Map(rows.map((row) => [row.selection.legalEntityId, row.selection])).values(),
+          ].map((selection) => (
+            <Suspense key={selection.legalEntityId} fallback={null}>
+              <CompanyDepotFuel request={request} selection={selection} />
+            </Suspense>
+          ))
+        : null}
     </section>
   );
+}
+/** Fuel still at NOIC depots belongs to the company, so it shows without opening a station. */
+async function CompanyDepotFuel({
+  request,
+  selection,
+}: {
+  request: Request;
+  selection: ReturnType<typeof portfolioStations>[number]['selection'];
+}) {
+  const { organisationId, legalEntityId } = selection;
+  if (!legalEntityId) return null;
+  const fuel = await withRequestAuthority(() =>
+    getNoicDepotFuelFromRequest(request, { tenantId: organisationId, legalEntityId }),
+  );
+  return fuel ? (
+    <DepotFuelCard fuel={fuel} href={buildContextHref('/release-notes', 'tab=sord', selection)} />
+  ) : null;
 }
 async function StationFacts({
   request,

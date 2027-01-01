@@ -282,7 +282,36 @@ export const cancelNoicMemoSchema = z.object({
   reason: text(500).min(1, 'Say why the memo is cancelled'),
 });
 
+/** NOIC's reply to a memo line: the S-ORD number and the litres it holds. */
+export const recordNoicSordSchema = z.object({
+  commandType: z.literal('RecordNoicSord'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  memoLineId: uuid,
+  sordNumber: text(40).min(1, 'Enter the S-ORD number'),
+  sordDate: date,
+  depotName: text(200).min(1, 'Enter the depot'),
+  productId: uuid.nullable().optional(),
+  fuelType: text(100).min(1, 'Choose the fuel type'),
+  litres: decimal(3)
+    .refine((value) => /^\d{1,12}(\.|$)/.test(value), 'Number is too large')
+    .refine((value) => Number(value) > 0, 'Quantity must be more than zero'),
+  /** NOIC's "External Document No.", when written. */
+  externalDocNo: optionalText(40),
+});
+
+export const cancelNoicSordSchema = z.object({
+  commandType: z.literal('CancelNoicSord'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  sordId: uuid,
+  expectedVersion: version,
+  reason: text(500).min(1, 'Say why the S-ORD is cancelled'),
+});
+
 export const RELEASE_NOTE_COMMAND_SCHEMAS = {
+  RecordNoicSord: recordNoicSordSchema,
+  CancelNoicSord: cancelNoicSordSchema,
   SaveNoicMemo: saveNoicMemoSchema,
   CancelNoicMemo: cancelNoicMemoSchema,
   SaveReleaseNoteSettings: saveReleaseNoteSettingsSchema,
@@ -312,6 +341,14 @@ export const RELEASE_NOTE_COMMAND_POLICY: Record<
   ReleaseNoteCommandType,
   { permissionCode: PermissionCode; auditActionCode: string }
 > = {
+  RecordNoicSord: {
+    permissionCode: 'release_note.create',
+    auditActionCode: 'RELEASE_NOTE.SORD_RECORDED',
+  },
+  CancelNoicSord: {
+    permissionCode: 'release_note.void',
+    auditActionCode: 'RELEASE_NOTE.SORD_CANCELLED',
+  },
   SaveNoicMemo: {
     permissionCode: 'release_note.create',
     auditActionCode: 'RELEASE_NOTE.MEMO_SAVED',

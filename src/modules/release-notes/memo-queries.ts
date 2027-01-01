@@ -11,6 +11,7 @@ import {
 } from './queries';
 
 export type NoicMemoLine = {
+  id: string;
   lineDate: string;
   supplierId: string | null;
   supplierName: string;
@@ -63,7 +64,7 @@ const toMemo = (row: MemoRow): NoicMemo => ({
 /** One memo's lines as JSON; quantities are text so that nothing passes through a float. */
 const LINES = sql`(
   select jsonb_agg(jsonb_build_object(
-    'lineDate', l.line_date::text, 'supplierId', l.supplier_id, 'supplierName', l.supplier_name,
+    'id', l.id, 'lineDate', l.line_date::text, 'supplierId', l.supplier_id, 'supplierName', l.supplier_name,
     'releaseRef', l.release_ref, 'productId', l.product_id, 'fuelType', l.fuel_type,
     'currentBalanceM3', l.current_balance_m3::text, 'quantityM3', l.quantity_m3::text,
     'location', l.location

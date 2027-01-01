@@ -1454,10 +1454,13 @@ Date: 2026-12-31. Source: the project lead: the whole system switchable between 
 
 Date: 2027-01-01. Source: the project lead, with three sample memos: "add one more section under the releases section ... It's like a letter you send to an external ... capture the dates, quantities etc so that it can be included when one generates a report".
 
-1. **What it is.** A letter asking NOIC for fuel against suppliers' release references, kept beside release notes. Each row has date, supplier, release ref, fuel type, current balance, quantity requested (both in cubic metres) and location.
-2. **Balance is typed.** A ref used before fills in the last balance less the quantity then requested, for the person to check. It is not a stock or supplier ledger.
+1. **What it is.** A letter asking NOIC to release fuel bought from suppliers, quoting their release references, kept beside release notes. Each row has date, supplier, release ref, fuel type, current balance, quantity requested (both in cubic metres) and location.
+2. **It is a request, not a draw-down** (corrected after the client's explanation). The release ref and current balance are typed in; nothing is carried over from earlier memos.
 3. **No signature or stamp**, and nothing posts to stock, cash, accounts or profit.
 4. **Saved memos are not edited.** They can be cancelled with a reason, which needs the same permission and identity check as voiding a release note.
 5. **Report.** "NOIC memos", a finance report with a total per fuel; cancelled memos are left out.
 6. **Access.** The existing `release_note` permissions; no new permission. Migration 0136, additive.
+7. **S-ORD numbers** (the client's explanation and NOIC sample replies, 2027-01-01). NOIC answers each memo line with an S-ORD number holding litres at a depot. It is recorded against the memo line, with depot, fuel and litres prefilled and editable, and NOIC's "External Document No." when written. Part replies are allowed: the line stays waiting for the rest. A recorded S-ORD is not edited, only cancelled, and only while no issued release note draws from it. A memo with a recorded reply cannot be cancelled.
+8. **Draw-down.** A release note draws from an S-ORD by carrying its number. Litres left = litres on the S-ORD less litres on issued notes with that number, worked out and never stored. Issuing is refused when it would take more than is left, is another fuel, or is not in litres. Voiding a note gives the litres back. Drafts reserve nothing. A number that was never recorded can still be typed and is not checked, so older S-ORDs do not block notes.
+9. **Depot fuel.** The Inventory pages show litres left by depot and fuel, beside and not added into tank figures. It is a count, not stock value, and posts nothing. Migration 0137, additive.
 

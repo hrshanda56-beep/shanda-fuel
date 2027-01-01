@@ -6,6 +6,7 @@ import { AppError } from '../../platform/errors';
 import type { ReleaseNoteContext, ReleaseNoteTransaction } from './application';
 import type { ReleaseNoteCommandInput } from './contracts';
 import { formatReleaseNoteNumber } from './domain';
+import { lockNoicSords } from './sord-persistence';
 
 type Tx = ReleaseNoteTransaction;
 type Ctx = ReleaseNoteContext;
@@ -97,6 +98,8 @@ export async function cancelNoicMemoInTransaction(
   ctx: Ctx,
   input: ReleaseNoteCommandInput<'CancelNoicMemo'>,
 ) {
+  // A reply being recorded at the same moment must not slip past the check below.
+  await lockNoicSords(tx, ctx);
   const rows = await tx.execute<{ status: string; version: number; doc_number: string }>(sql`
     select status, version, doc_number from app.noic_memos
     where tenant_id = ${ctx.tenantId} and legal_entity_id = ${ctx.legalEntityId}
@@ -110,6 +113,18 @@ export async function cancelNoicMemoInTransaction(
   }
   if (memo.status === 'CANCELLED') {
     throw new AppError('CONFLICT', 'That memo is already cancelled');
+  }
+  const replies = await tx.execute(sql`
+    select 1 from app.noic_sords s
+    join app.noic_memo_lines l on l.tenant_id = s.tenant_id and l.id = s.memo_line_id
+    where s.tenant_id = ${ctx.tenantId} and l.memo_id = ${input.memoId} and s.status = 'RECORDED'
+    limit 1
+  `);
+  if (replies.length > 0) {
+    throw new AppError(
+      'INVARIANT_VIOLATION',
+      'NOIC has already replied to this memo. Cancel its S-ORD numbers first',
+    );
   }
   await tx.execute(sql`
     update app.noic_memos set status = 'CANCELLED', cancelled_at = now(),
