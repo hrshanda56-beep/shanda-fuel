@@ -124,7 +124,7 @@ export function PrintPanel({ href, label }: { href: string; label: string }) {
             <strong>Printed {label}</strong>
             <span className={styles.actions}>
               <a className="button button-secondary" href={view} target="_blank" rel="noopener">
-                Open
+                Open PDF
               </a>
               <a className="button button-secondary" href={href} download>
                 PDF

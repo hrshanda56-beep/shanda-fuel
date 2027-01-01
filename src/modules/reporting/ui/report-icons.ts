@@ -39,6 +39,7 @@ export const REPORT_ICONS: Record<string, IconName> = {
   'customer-ageing': 'clock',
   'sales-by-period': 'calendar',
   'stock-variance': 'alert',
+  'noic-memos': 'nozzle',
   'zera-return': 'fuel',
 };
 

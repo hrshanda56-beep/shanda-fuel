@@ -145,6 +145,20 @@ export function createMatcher(dictionary: Dictionary): (text: string) => string 
       if (done.every((part) => part === undefined)) continue;
       return done.map((part, index) => part ?? dates(parts[index]!)).join(separator);
     }
+    // The two rules below come last, so they never replace a translation found above.
+    // "Office rent (Rent)" is someone's own name for a thing, then its kind. Translate the kind only.
+    const kind = /^(.+) \(([^()]+)\)$/.exec(text);
+    const knownKind = kind ? exact(kind[2]!) : undefined;
+    if (knownKind !== undefined) {
+      return `${phrase(kind![1]!, depth + 1) ?? kind![1]}（${knownKind}）`;
+    }
+    // "Harare Road: message" names the station first; translate the message and keep the name.
+    // Whole strings only: a colon inside a longer sentence is ordinary punctuation.
+    const named = depth === 0 ? /^([^:]+): (.+)$/.exec(text) : null;
+    if (named) {
+      const message = phrase(named[2]!, depth + 1);
+      if (message !== undefined) return `${phrase(named[1]!, depth + 1) ?? named[1]}：${message}`;
+    }
     return undefined;
   }
 

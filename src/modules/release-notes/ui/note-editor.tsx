@@ -23,6 +23,8 @@ import { formatAmount } from '../../sales-documents/format';
 import { useReleaseNoteCommand } from './use-release-note-command';
 import { MAX_RELEASE_NOTE_LINES } from '../contracts';
 import { MAX_SIGNERS, totalQuantity } from '../domain';
+import { litresText, sordKey, sordProblems } from '../sord';
+import type { NoicSord } from '../sord-queries';
 import type {
   ReleaseNoteCapabilities,
   ReleaseNoteDetail,
@@ -113,6 +115,7 @@ export function NoteEditor({
   existing,
   register,
   fuels,
+  sords,
   capabilities,
   onSaved,
   onCancel,
@@ -123,6 +126,8 @@ export function NoteEditor({
   register: ReleaseNoteRegister;
   fuels: ReleaseNoteFuelOption[];
   customers: { customerId: string; name: string }[];
+  /** Recorded S-ORDs, with the litres left on each. */
+  sords: NoicSord[];
   capabilities: ReleaseNoteCapabilities;
   today: string;
   onSaved: (documentId: string) => void;
@@ -281,6 +286,27 @@ export function NoteEditor({
   const { step, errors, index } = wizard;
   const line = lines[index] ?? lines[0]!;
 
+  const recorded = sords.filter((sord) => sord.status === 'RECORDED');
+  const sordOf = (item: Line) =>
+    recorded.find((sord) => sordKey(sord.sordNumber) === sordKey(item.sOrdNumber));
+  /** S-ORDs with fuel left that suit this product. */
+  const openSords = recorded.filter(
+    (sord) =>
+      Number(sord.leftLitres) > 0 &&
+      (!line.productId || !sord.productId || sord.productId === line.productId),
+  );
+  /** Lines where the person chose to type a number that is not in the list. */
+  const [typedSords, setTypedSords] = useState<number[]>([]);
+  const typing = !sordOf(line) && (typedSords.includes(line.key) || line.sOrdNumber.trim() !== '');
+  /** What is wrong with the amounts taken from this line's S-ORD, if anything. */
+  const sordTrouble = (item: Line): Errors => {
+    const sord = sordOf(item);
+    if (!sord) return {};
+    const same = lines.filter((entry) => sordKey(entry.sOrdNumber) === sordKey(item.sOrdNumber));
+    const [message] = sordProblems(same, [sord]);
+    return message ? { 'rn-qty': message } : {};
+  };
+
   const setLine = (key: number, change: Partial<Line>) =>
     setLines((list) => list.map((item) => (item.key === key ? { ...item, ...change } : item)));
 
@@ -344,6 +370,10 @@ export function NoteEditor({
       const found =
         bad.step === 'product' ? checkProduct(target.description) : checkQuantity(target.quantity);
       return { step: bad.step, index: bad.index, found };
+    }
+    for (const [position, item] of lines.entries()) {
+      const found = sordTrouble(item);
+      if (Object.keys(found).length) return { step: 'qty', index: position, found };
     }
     const signer = checkSigner(signMode, signatoryId, furtherSigners);
     if (Object.keys(signer).length) return { step: 'signer', found: signer };
@@ -449,7 +479,8 @@ export function NoteEditor({
       case 'sord':
         return wizard.advance({}, 'qty', 'review');
       case 'qty': {
-        const found = checkQuantity(line.quantity);
+        const basic = checkQuantity(line.quantity);
+        const found = Object.keys(basic).length ? basic : sordTrouble(line);
         // Walking through a draft that already has more products: go to the next one.
         if (walking && index < lines.length - 1 && Object.keys(found).length === 0) {
           wizard.go('product', index + 1);
@@ -864,15 +895,47 @@ export function NoteEditor({
               title={`What is the S-ORD number for ${line.description || 'this product'}?`}
               hint="Not known yet? Leave it empty."
             >
-              <Field id="rn-sord" label="S-ORD number" optional error={errors['rn-sord']}>
-                <input
-                  id="rn-sord"
-                  value={line.sOrdNumber}
-                  onChange={(e) => setLine(line.key, { sOrdNumber: e.target.value })}
-                  maxLength={40}
-                  autoComplete="off"
-                />
-              </Field>
+              {openSords.length > 0 ? (
+                <WizardChoices label="S-ORD number">
+                  {openSords.map((sord) => (
+                    <WizardChoice
+                      key={sord.id}
+                      id={`rn-sord-${sord.id}`}
+                      name="rn-sord-choice"
+                      checked={sordOf(line)?.id === sord.id}
+                      onPick={() => setLine(line.key, { sOrdNumber: sord.sordNumber })}
+                      detail={`${sord.depotName} · ${litresText(sord.leftLitres)} L left`}
+                    >
+                      {sord.sordNumber}
+                    </WizardChoice>
+                  ))}
+                  <WizardChoice
+                    id="rn-sord-other"
+                    name="rn-sord-choice"
+                    checked={typing}
+                    onPick={() => {
+                      setTypedSords((list) => [...list, line.key]);
+                      if (sordOf(line)) setLine(line.key, { sOrdNumber: '' });
+                    }}
+                  >
+                    Another number
+                  </WizardChoice>
+                </WizardChoices>
+              ) : null}
+              {openSords.length === 0 || typing ? (
+                <Field id="rn-sord" label="S-ORD number" optional error={errors['rn-sord']}>
+                  <input
+                    id="rn-sord"
+                    value={line.sOrdNumber}
+                    onChange={(e) => {
+                      setTypedSords((list) => [...list, line.key]);
+                      setLine(line.key, { sOrdNumber: e.target.value });
+                    }}
+                    maxLength={40}
+                    autoComplete="off"
+                  />
+                </Field>
+              ) : null}
               {actions}
             </WizardStep>
           ) : null}
@@ -881,6 +944,11 @@ export function NoteEditor({
             <WizardStep
               wizard={wizard}
               title={`How much ${line.description || 'fuel'} is being released?`}
+              hint={
+                sordOf(line)
+                  ? `${litresText(sordOf(line)!.leftLitres)} litres left on ${sordOf(line)!.sordNumber}.`
+                  : undefined
+              }
             >
               <NumericInput
                 id="rn-qty"

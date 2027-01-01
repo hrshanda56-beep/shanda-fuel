@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
         // printed" preview). Only our own site may frame them; every other route stays unframeable.
         // The PDF viewer needs a same-origin object source, while the global policy keeps all other
         // responses closed.
-        source: '/api/:module(sales-documents|release-notes)/:file(pdf|preview)',
+        source: '/api/:module(sales-documents|release-notes)/:file(pdf|memo-pdf|preview)',
         headers: [
           {
             key: 'Content-Security-Policy',

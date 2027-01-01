@@ -8,6 +8,7 @@ import {
   ValuationStreamDetail,
   RevaluationDetail,
 } from './ui/valuation-workspace';
+import { getNoicDepotFuelFromRequest } from '@/modules/release-notes/sord-queries';
 import { getInventoryValuationReadModel, getInventoryRevaluationReadModel } from './queries';
 export function ValuationPage({
   search,
@@ -58,6 +59,13 @@ export function ValuationPage({
           kind: 'valuation' as const,
           context,
           contextHref,
+          depotFuel:
+            tankId || productId
+              ? null
+              : await getNoicDepotFuelFromRequest(request, {
+                  tenantId: organisation.id,
+                  legalEntityId: entity.id,
+                }),
           data: await getInventoryValuationReadModel(request, {
             ...input,
             ...(tankId ? { tankId: lookupId(tankId) } : {}),
@@ -101,6 +109,7 @@ export function ValuationPage({
             context={result.context}
             contextHref={result.contextHref}
             initialData={result.data}
+            depotFuel={result.depotFuel}
           />
         );
       }}

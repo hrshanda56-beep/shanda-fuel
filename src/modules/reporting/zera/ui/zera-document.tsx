@@ -42,7 +42,7 @@ export function ZeraDocument({
           </div>
         ) : null}
         <div className={styles.fact}>
-          <dt className={styles.factLabel}>Saved</dt>
+          <dt className={styles.factLabel}>Saved on</dt>
           <dd className={styles.factValue}>{savedOn}</dd>
         </div>
       </dl>
