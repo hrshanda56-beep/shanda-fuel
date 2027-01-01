@@ -36,7 +36,14 @@ export type NavigationKey =
   | 'settings';
 
 export type NavigationSectionKey =
-  'my-shift' | 'today' | 'operations' | 'finance' | 'suppliers' | 'reports' | 'settings';
+  | 'my-shift'
+  | 'today'
+  | 'operations'
+  | 'commercial-bulk'
+  | 'finance'
+  | 'suppliers'
+  | 'reports'
+  | 'settings';
 
 export type NavigationProjection = {
   key: NavigationKey;
@@ -68,6 +75,8 @@ export type NavigationItem = {
 export type NavigationSection = {
   key: NavigationSectionKey;
   label: string;
+  /** Used on the phone bottom bar when the label is too long for a tab. */
+  shortLabel?: string;
   icon: IconName;
   items: readonly NavigationItem[];
   /** Settings sits apart at the foot of the navigation. */
@@ -109,7 +118,7 @@ export const navigationSections: readonly NavigationSection[] = [
   },
   {
     key: 'operations',
-    label: 'Operations',
+    label: 'Retail',
     icon: 'fuel',
     items: [
       {
@@ -150,6 +159,24 @@ export const navigationSections: readonly NavigationSection[] = [
         destination: { kind: 'route', path: '/inventory/deliveries' },
         availability: 'active',
         match: [/^\/inventory\/deliveries(\/|$)/],
+      },
+    ],
+  },
+  {
+    key: 'commercial-bulk',
+    label: 'Commercial Bulk',
+    shortLabel: 'Bulk',
+    icon: 'truck',
+    items: [
+      {
+        // One destination named like its group, so the menu shows a single link.
+        key: 'release-notes',
+        label: 'Commercial Bulk',
+        searchLabel: 'Commercial Bulk',
+        icon: 'truck',
+        destination: { kind: 'route', path: '/release-notes' },
+        availability: 'active',
+        match: [/^\/release-notes(\/|$)/],
       },
     ],
   },
@@ -202,15 +229,6 @@ export const navigationSections: readonly NavigationSection[] = [
         destination: { kind: 'route', path: '/sales-documents' },
         availability: 'active',
         match: [/^\/sales-documents(\/|$)/],
-      },
-      {
-        key: 'release-notes',
-        label: 'Release notes',
-        searchLabel: 'Release notes',
-        icon: 'truck',
-        destination: { kind: 'route', path: '/release-notes' },
-        availability: 'active',
-        match: [/^\/release-notes(\/|$)/],
       },
       {
         key: 'profitability',
@@ -528,13 +546,14 @@ export function resolveNavigation(
 }
 
 /**
- * The phone bottom bar mirrors the desktop top-level groups: Today, Operations and Finance, with
- * My Shift first for staff who have one. Suppliers, Reports and Settings live behind "More".
+ * The phone bottom bar mirrors the desktop top-level groups: Today, Retail, Commercial Bulk and
+ * Finance, with My Shift first for staff who have one. Suppliers, Reports and Settings live behind "More".
  */
 const MOBILE_NAVIGATION_SECTIONS: readonly NavigationSectionKey[] = [
   'my-shift',
   'today',
   'operations',
+  'commercial-bulk',
   'finance',
 ];
 
@@ -563,7 +582,7 @@ export function selectMobileNavigationItems(
         key: section.key as NavigationKey,
         icon: section.icon,
         match: section.items.flatMap((item) => item.match),
-        mobileLabel: section.label,
+        mobileLabel: section.shortLabel ?? section.label,
       },
     ];
   });

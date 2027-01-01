@@ -55,7 +55,7 @@ test.describe('desktop sidebar', () => {
     const nav = sidebarNav(page);
 
     await expect(nav.getByRole('link', { name: 'Today' })).toBeVisible();
-    await expect(nav.getByRole('button', { name: 'Operations' })).toHaveAttribute(
+    await expect(nav.getByRole('button', { name: 'Retail' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
@@ -79,7 +79,7 @@ test.describe('desktop sidebar', () => {
     const nav = sidebarNav(page);
     const finance = nav.getByRole('button', { name: 'Finance' });
 
-    await expect(nav.getByRole('button', { name: 'Operations' })).toHaveAttribute(
+    await expect(nav.getByRole('button', { name: 'Retail' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
@@ -116,7 +116,7 @@ test.describe('desktop sidebar', () => {
     await page.goto('/operations/daily');
     await waitForHydration(page);
     const operationsNav = sidebarNav(page);
-    await expect(operationsNav.getByRole('button', { name: 'Operations' })).toHaveAttribute(
+    await expect(operationsNav.getByRole('button', { name: 'Retail' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
@@ -130,7 +130,7 @@ test.describe('desktop sidebar', () => {
     await page.goto('/stations/station-1/settlements?tenantId=tenant-1');
     await waitForHydration(page);
     const financeNav = sidebarNav(page);
-    await expect(financeNav.getByRole('button', { name: 'Operations' })).toHaveAttribute(
+    await expect(financeNav.getByRole('button', { name: 'Retail' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
@@ -169,7 +169,7 @@ test.describe('desktop sidebar', () => {
 
     // A group in the rail reopens the full sidebar with that group expanded.
     await waitForHydration(page);
-    await nav.getByRole('button', { name: 'Operations' }).click();
+    await nav.getByRole('button', { name: 'Retail' }).click();
     await expect(page.locator('html')).not.toHaveAttribute('data-sidebar', 'collapsed');
     await expect(nav.getByRole('link', { name: 'Daily operations' })).toBeVisible();
   });

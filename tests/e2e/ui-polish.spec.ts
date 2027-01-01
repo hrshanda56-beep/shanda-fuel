@@ -602,9 +602,7 @@ test.describe('click targets', () => {
     expect(await cursorOver(page, sidebar.getByRole('button', { name: 'Reports' }))).toBe(
       'pointer',
     );
-    expect(await cursorOver(page, sidebar.getByRole('button', { name: 'Operations' }))).toBe(
-      'pointer',
-    );
+    expect(await cursorOver(page, sidebar.getByRole('button', { name: 'Retail' }))).toBe('pointer');
     await page.getByRole('button', { name: 'Account' }).click();
     expect(
       await cursorOver(

@@ -1472,3 +1472,12 @@ Owner instruction: quotations, invoices, release notes and NOIC memos use what t
 1. **Before details are saved**, documents print the legal entity's name and, when recorded, its registration reference, with the usual defaults (VAT label, 0% tax, QT/INV/RC prefixes, 30 days). Nothing is stored, so a change to the organisation shows through.
 2. **Saved company details always win.** Address, phone, email, logo, tax numbers and bank details appear only once someone saves them; a staff member's contact details are never printed automatically.
 3. **Replaces** the earlier rule that nothing could be issued until company details were saved. Issued documents still keep the details they were issued with. No migration.
+
+## DEC-072 — Retail and Commercial Bulk in the menu (2027-01-01)
+
+Client request, approved by the owner. Supersedes DEC-059 item 9 on where Release notes sits.
+
+1. The Operations menu group is called **Retail**. Its entries are unchanged.
+2. **Commercial Bulk** follows it as a single link, with no drop menu, to the Release notes screen and its tabs. Release notes is no longer listed under Finance. Search lists it as "Commercial Bulk" too.
+3. The phone bottom bar shows Today, Retail, Bulk and Finance.
+4. Menu changes only: no change to data, permissions or addresses.

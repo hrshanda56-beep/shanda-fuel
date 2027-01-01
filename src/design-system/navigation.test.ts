@@ -23,7 +23,8 @@ describe('grouped navigation model', () => {
     expect(navigationSections.map((section) => section.label)).toEqual([
       'My shift',
       'Today',
-      'Operations',
+      'Retail',
+      'Commercial Bulk',
       'Finance',
       'Suppliers',
       'Reports',
@@ -51,7 +52,6 @@ describe('navigation projection', () => {
       entry.key === 'settlements' ||
       entry.key === 'expenses' ||
       entry.key === 'sales-documents' ||
-      entry.key === 'release-notes' ||
       entry.key === 'profitability' ||
       entry.key === 'customers' ||
       entry.key === 'staff-benefit'
@@ -122,12 +122,12 @@ describe('navigation destinations', () => {
       'Reconciliations',
       'Inventory',
       'Fuel deliveries',
+      'Commercial Bulk',
       'Finance overview',
       'Cash & Banking',
       'Provider payouts',
       'Expenses',
       'Quotes & invoices',
-      'Release notes',
       'Profits',
       'Customers',
       'Staff fuel benefit',
@@ -143,15 +143,21 @@ describe('navigation destinations', () => {
 });
 
 describe('mobile navigation projection', () => {
-  it('mirrors the desktop groups: Today, Operations and Finance', () => {
+  it('mirrors the desktop groups: Today, Retail, Bulk and Finance', () => {
     const items = selectMobileNavigationItems(resolveNavigation(syntheticNavigationProjection, {}));
 
     expect(items.map((entry) => [entry.key, entry.mobileLabel])).toEqual([
       ['today', 'Today'],
-      ['operations', 'Operations'],
+      ['operations', 'Retail'],
+      ['commercial-bulk', 'Bulk'],
       ['finance', 'Finance'],
     ]);
-    expect(items.map((entry) => entry.href)).toEqual(['/', '/operations/daily', '/finance']);
+    expect(items.map((entry) => entry.href)).toEqual([
+      '/',
+      '/operations/daily',
+      '/release-notes',
+      '/finance',
+    ]);
     expect(items.every((entry) => entry.state === 'link')).toBe(true);
   });
 
@@ -164,7 +170,12 @@ describe('mobile navigation projection', () => {
     const items = selectMobileNavigationItems(resolveNavigation(projection, {}));
 
     // Operations opens its next usable page; Finance has no usable first page, so it opens Cash.
-    expect(items.map((entry) => entry.key)).toEqual(['today', 'operations', 'finance']);
+    expect(items.map((entry) => entry.key)).toEqual([
+      'today',
+      'operations',
+      'commercial-bulk',
+      'finance',
+    ]);
     expect(items.map((entry) => entry.href)).not.toContain('/operations/daily');
     expect(items.map((entry) => entry.href)).not.toContain('/finance');
   });
