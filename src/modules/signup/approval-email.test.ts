@@ -9,14 +9,14 @@ describe('buildSignupApprovedEmail', () => {
   const email = buildSignupApprovedEmail({
     name: 'Tendai <b>',
     organisationName: 'Kampani',
-    signInUrl: 'https://fuel.shandahr.com/login',
-    logoUrl: 'https://fuel.shandahr.com/email-logo.png',
+    signInUrl: 'https://shandafuel.com/login',
+    logoUrl: 'https://shandafuel.com/email-logo.png',
   });
 
   it('tells the owner they are approved and links to sign-in in both parts', () => {
     expect(email.subject).toBe('Kampani is approved on Shanda Fuel');
-    expect(email.html).toContain('href="https://fuel.shandahr.com/login"');
-    expect(email.text).toContain('https://fuel.shandahr.com/login');
+    expect(email.html).toContain('href="https://shandafuel.com/login"');
+    expect(email.text).toContain('https://shandafuel.com/login');
   });
 
   it('never carries a password or token, and escapes names', () => {
@@ -41,7 +41,7 @@ describe('rejection', () => {
       name: 'Tendai',
       organisationName: 'Kampani',
       reason: 'Registration <script>x</script> not found',
-      logoUrl: 'https://fuel.shandahr.com/email-logo.png',
+      logoUrl: 'https://shandafuel.com/email-logo.png',
     });
     expect(email.text).toContain('Reason: Registration <script>x</script> not found');
     expect(email.html).toContain('Registration &lt;script&gt;x&lt;/script&gt; not found');

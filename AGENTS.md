@@ -55,7 +55,7 @@ Important established constraints include:
 - Dashboard/management UI must not display synthetic production figures.
 - Station operational time must use station timezone metadata, not browser-local guesses.
 - Exact monetary precision must be preserved where the schema/API contract requires it.
-- Owner handoff uses only `https://fuel.shandahr.com`.
+- Owner handoff uses only `https://shandafuel.com`.
 
 ## 4. Inspect before modifying
 

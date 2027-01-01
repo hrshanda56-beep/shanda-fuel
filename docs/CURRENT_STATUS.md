@@ -4,6 +4,10 @@ Owners and administrators can add, rename and retime shifts on a live station; r
 
 # Shanda Fuel — Current Status
 
+## Production domain moved to shandafuel.com (DEC-070) — 2027-01-01
+
+Operator-run cutover: Clerk production domain and DNS changed and verified, proxy set to `https://shandafuel.com/api/clerk`, `APP_URL` and the publishable key updated in Vercel with a redeploy, `fuel.shandahr.com` redirected, and `mail.shandafuel.com` verified in Resend. This entry records what the operator reported; it was not independently verified against production. **Not confirmed:** the signed-in smoke test on the new domain, and an email sent from the new address. The repository change is documentation, the sign-in `next` parsing base, a comment and test fixtures; no schema, RLS or auth-policy change. Entries below that name `fuel.shandahr.com` are history.
+
 ## English and Chinese (DEC-069) — 2027-01-01 (branch `bi-lingual`, uncommitted, not pushed, no migration)
 
 Language button in the top bar and on signed-out screens; screens, tab titles, downloads and emails sent by a person in Simplified Chinese. Checks: typecheck, lint, format, 3,094 unit tests (388 files) and production build pass. In the local app, buttons and wizards were opened in Chinese as owner, finance, supervisor and attendant (without finishing any action), and pages were crawled in light and dark at 1440px and 360px with no sideways overflow. Report CSV, Excel and PDF, invoice, quotation, release-note and ZERA files and the invitation email were generated directly from their builders, because the local sign-in cannot pass the step-up check on the download routes. **Not run:** integration, E2E and accessibility suites; no email was sent. UI lock manifest re-baselined. Translation needs review by a native speaker.
@@ -1903,7 +1907,7 @@ Final owner handoff is not green because the following remain open:
 
 Owner handoff must use only:
 
-`https://fuel.shandahr.com`
+`https://shandafuel.com`
 
 ## 12. Observability
 

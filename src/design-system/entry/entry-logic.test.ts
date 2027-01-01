@@ -53,6 +53,18 @@ describe('password reset', () => {
 });
 
 describe('safePostSignInPath', () => {
+  it('keeps a station link on the production domain as a path', () => {
+    expect(safePostSignInPath('https://shandafuel.com/stations/s1?tenantId=t&stationId=s1')).toBe(
+      '/stations/s1?tenantId=t&stationId=s1',
+    );
+  });
+
+  it('ignores an absolute station link on the retired domain', () => {
+    expect(
+      safePostSignInPath('https://fuel.shandahr.com/stations/s1?tenantId=t&stationId=s1'),
+    ).toBe('/workplace');
+  });
+
   it('allows only the default route and invitation paths', () => {
     expect(safePostSignInPath('/invite/abc_DEF-123')).toBe('/invite/abc_DEF-123');
     expect(safePostSignInPath(undefined)).toBe('/workplace');

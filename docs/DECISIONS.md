@@ -554,7 +554,7 @@ credentials. No production rerun is authorized by this proposal.
 
 **Context:** The owner needs a stable real product location rather than deployment-specific previews.
 
-**Chosen approach:** Handoff uses only `https://fuel.shandahr.com`.
+**Chosen approach:** Handoff uses only one production URL: `https://shandafuel.com` (DEC-070, 2027-01-01; previously `https://fuel.shandahr.com`).
 
 **Rationale:** Avoids confusion over which build is authoritative.
 
@@ -1328,7 +1328,7 @@ Date: 2026-12-01. Source: the project lead's request ("a new user/organization c
 4. **How it is created.** One `SECURITY DEFINER` function owned by `migration_owner` with a fixed search path, no public execute, and execute granted only to the web role. It creates the tenant, user, identity, pending membership and OWNER assignment atomically, and the signed audit events are passed in by the application exactly as first-owner provisioning does. The application only calls it for the **signed-in Clerk user's own id and Clerk-verified email**, never for an id or email from the request body.
 5. **Abuse control.** The existing persistent rate limit and the pending state itself (nothing is reachable until the operator approves). Vercel BotID on the sign-up route was intended but is NOT implemented; adding it needs the `botid` dependency and a `next.config` change and is awaiting owner approval.
 6. **Not built, for the project lead to decide:** billing and plans; a self-service operator approval screen (approval is a runbook SQL operation for now); deleting or exporting an organisation; one person owning several organisations; custom sign-in domains per organisation.
-7. **Defaults.** Billing: none at launch. Sign-in: everyone uses `https://fuel.shandahr.com`. Currency and timezone: the owner chooses them in guided setup, never guessed. Logo: a new organisation uploads its own (the coded logo is Shanda's only).
+7. **Defaults.** Billing: none at launch. Sign-in: everyone uses `https://fuel.shandahr.com` (now `https://shandafuel.com`, DEC-070). Currency and timezone: the owner chooses them in guided setup, never guessed. Logo: a new organisation uploads its own (the coded logo is Shanda's only).
 8. **Tests required before release.** Cross-organisation isolation both ways for a self-service tenant; the web role cannot insert tenants, memberships or roles directly; a pending owner reads nothing; a second sign-up with the same Clerk id or email is refused.
 9. **First station (added 2026-12-05, approved by the project lead: "lets do that").** An approved owner used to land on "You don't have a workplace yet", because the app shows an organisation only once it has a legal entity and a station and the signup made neither. Sign-up now asks a third plain question, the name of the first station, stored on `platform.organisation_signups.first_station_name`. **Approval** (`platform.decide_organisation_signup`) then creates, in the same transaction as the owner's activation, one legal entity named like the company and one station (code `MAIN`, the name given, status `ONBOARDING`, the schema's own timezone default). Pending and rejected sign-ups get neither. The owner finishes setup in the app (fuel, pumps, activation) and can add or rename stations later. Migrations 0128 and 0129 were amended in place (both unapplied everywhere real), so the signup function now takes the station name as a ninth argument.
 
@@ -1449,3 +1449,13 @@ Date: 2026-12-31. Source: the project lead: the whole system switchable between 
 3. **Downloads and emails.** PDF, Excel and CSV files, staff invitations and quotation or invoice emails use the language of the person who asked for them. Daily alert digests and sign-up decision emails stay English, because no language preference is stored.
 4. **Not translated.** Names and descriptions people typed, product and company names, and reference codes.
 5. **No schema, permission or auth change.**
+
+## DEC-070 — Production domain is shandafuel.com (2027-01-01)
+
+Date: 2027-01-01. Source: the project lead: the app should run on `shandafuel.com` and not on `fuel.shandahr.com`.
+
+1. **Production and owner handoff URL.** `https://shandafuel.com`. Replaces the URL in DEC-014; the rule of one production URL, never preview links, is unchanged.
+2. **Old address.** `fuel.shandahr.com` stays attached and redirects, so earlier invitation and email links keep working.
+3. **Sign-in.** Clerk's production domain is `shandafuel.com`, with the Frontend API proxied at `/api/clerk`.
+4. **Email.** The sending domain is `mail.shandafuel.com`, set by `RESEND_FROM_EMAIL`.
+5. **No schema, permission or RLS change.**

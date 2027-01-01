@@ -32,7 +32,7 @@ function ports(overrides: Partial<DigestPorts> = {}) {
       sent.push(message.to);
       return { messageId: `msg-${sent.length}` };
     },
-    appUrl: 'https://fuel.shandahr.com',
+    appUrl: 'https://shandafuel.com',
     ...overrides,
   };
   return { base, sent, recorded };

@@ -36,7 +36,7 @@ describe('composeDigest', () => {
     recipientName: 'Rudo',
     stationName: 'Main Station',
     unavailable: [],
-    appUrl: 'https://fuel.shandahr.com/',
+    appUrl: 'https://shandafuel.com/',
   };
 
   it('lists only the things that need attention, with working links', () => {
@@ -44,17 +44,15 @@ describe('composeDigest', () => {
     expect(digest.subject).toBe('2 things need your attention at Main Station');
     expect(digest.itemIds).toEqual(['a', 'c']);
     expect(digest.text).toContain('Hello Rudo,');
-    expect(digest.text).toContain('https://fuel.shandahr.com/stations/s1/a');
+    expect(digest.text).toContain('https://shandafuel.com/stations/s1/a');
     expect(digest.text).not.toContain('Item b');
-    expect(digest.html).toContain('href="https://fuel.shandahr.com/stations/s1/c"');
+    expect(digest.html).toContain('href="https://shandafuel.com/stations/s1/c"');
   });
 
   it('says how to stop the emails', () => {
     const digest = composeDigest({ ...base, items: [item('a')] });
-    expect(digest.text).toContain(
-      'Stop these emails: https://fuel.shandahr.com/settings/alert-email',
-    );
-    expect(digest.html).toContain('href="https://fuel.shandahr.com/settings/alert-email"');
+    expect(digest.text).toContain('Stop these emails: https://shandafuel.com/settings/alert-email');
+    expect(digest.html).toContain('href="https://shandafuel.com/settings/alert-email"');
   });
 
   it('uses the singular for one alert', () => {
@@ -95,7 +93,7 @@ describe('composeDigest', () => {
       expect(out).not.toContain('1,234');
       expect(out).not.toContain('52 days');
     }
-    expect(digest.text).toContain('https://fuel.shandahr.com/customers/c1');
+    expect(digest.text).toContain('https://shandafuel.com/customers/c1');
   });
 
   it('uses the area for an alert it has no wording for', () => {

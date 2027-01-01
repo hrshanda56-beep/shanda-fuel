@@ -38,7 +38,7 @@ Business timezone: CAT / Africa/Harare • V1 currency: USD • Default shift du
 |----------------------------|------------------------------------------------------------------------------------------------------|
 | Document                   | Shanda Fuel Master Product & Engineering Blueprint                                                   |
 | Version                    | 1.2                                                                                                  |
-| Product domain             | fuel.shandahr.com                                                                                    |
+| Product domain             | shandafuel.com                                                                                       |
 | Product family             | Shanda Fuel by ShandaHR                                                                              |
 | Initial operating customer | TEI Oils / Triumph Energy working identity; legal spelling to be verified at onboarding              |
 | Business timezone          | CAT; stored/configured technically as Africa/Harare                                                  |

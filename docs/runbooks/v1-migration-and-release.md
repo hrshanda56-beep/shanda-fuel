@@ -173,7 +173,7 @@ Tick each box and write who ticked it and when in the record (section 7).
    `AUDIT_SIGNING_KEY_ID`, `AUDIT_SIGNING_KEY`, database URLs, Resend (only if alert email is enabled),
    R2 credentials and bucket, `CRON_SECRET` (only if a cron is enabled).
 8. [ ] Production Clerk is the live instance, not the test one, and its allowed origin is
-   `https://fuel.shandahr.com`.
+   `https://shandafuel.com`.
 9. [ ] A maintenance window is agreed. No one is entering sales, cash or customer payments during it.
 10. [ ] Someone is named to approve a rollback and someone to run it.
 
@@ -231,7 +231,7 @@ Stop at the first step that does not give the expected result. Do not continue "
 9. **First-user bootstrap** (only if production has no owner yet) follows
    [`v1-first-user-provisioning.md`](v1-first-user-provisioning.md): dry run, zero-write proof,
    explicit approval, a separately reviewed real run, credential cleanup. Do not combine it with this runbook.
-10. **Smoke test as the real owner** on `https://fuel.shandahr.com` (not a preview URL):
+10. **Smoke test as the real owner** on `https://shandafuel.com` (not a preview URL):
     sign in; open the dashboard; open Daily Operations; open one report and download its CSV;
     open Cash; open Settings. Nothing should show a made-up number; empty areas say so.
 11. **Reopen** to staff only after the smoke test passes. Record the time.

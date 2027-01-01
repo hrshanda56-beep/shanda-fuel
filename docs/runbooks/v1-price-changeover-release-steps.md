@@ -48,7 +48,7 @@ Neither migration changes existing rows. Both are forward-only (no down-migratio
      `WHERE (state = 'ACTIVE')`;
    - RLS is still forced on `selling_prices` and `fuel_deliveries`, and `app_runtime` owns nothing.
 7. **Deploy** the web app at the release commit only after step 6 passes, then smoke test as the real
-   owner on `https://fuel.shandahr.com`.
+   owner on `https://shandafuel.com`.
 
 ## First live use
 

@@ -77,7 +77,7 @@ Tax/VAT/statutory invoice treatment is specifically **not to be invented**. Buil
 
 - Product: **Shanda Fuel**
 - Brand family: **Shanda Fuel by ShandaHR**
-- Product domain: `fuel.shandahr.com`
+- Product domain: `shandafuel.com`
 - Initial working customer: TEI Oils / Triumph Energy Investments (Pvt) Ltd working identity; exact legal spelling remains onboarding-verifiable.
 - Business timezone: **CAT**, represented technically as `Africa/Harare`.
 - V1 operating currency: **USD**.
