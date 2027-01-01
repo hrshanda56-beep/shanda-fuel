@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { authorize, isPermissionGranted } from '../../platform/security/permissions';
 import { withTenantTransaction } from '../../platform/db/transaction';
 import { AppError } from '../../platform/errors';
+import { organisationProfile } from './organisation-profile';
 import type { AuthenticatedActorContext } from '../identity';
 import type { SalesDocumentContext } from './application';
 import { resolveSalesDocumentReadContext } from './read-context';
@@ -332,6 +333,8 @@ export async function getSalesDocumentFromRequest(
 }
 
 export type SalesDocumentProfileView = {
+  /** Nobody has saved company details yet: these come from the organisation. */
+  fromOrganisation?: boolean;
   profileId: string;
   version: number;
   displayName: string;
@@ -395,9 +398,11 @@ export async function getSalesDocumentProfileFromRequest(
       from app.sales_doc_profiles
       where tenant_id = ${context.tenantId} and legal_entity_id = ${context.legalEntityId}
     `);
-    const row = rows[0];
+    const row =
+      rows[0] ?? (await organisationProfile(transaction, context.tenantId, context.legalEntityId));
     if (!row) return null;
     return {
+      fromOrganisation: !rows[0],
       profileId: row.id,
       version: Number(row.version),
       displayName: row.display_name,

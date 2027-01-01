@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { authorize, isPermissionGranted } from '../../platform/security/permissions';
 import { withTenantTransaction } from '../../platform/db/transaction';
 import { AppError } from '../../platform/errors';
+import { organisationProfile } from '../sales-documents/organisation-profile';
 import type { AuthenticatedActorContext } from '../identity';
 import { resolveSalesDocumentReadContext } from '../sales-documents/read-context';
 import type { ReleaseNoteContext } from './application';
@@ -774,7 +775,8 @@ export async function getReleaseNoteLetterheadFromRequest(
       from app.sales_doc_profiles
       where tenant_id = ${context.tenantId} and legal_entity_id = ${context.legalEntityId}
     `);
-    const row = rows[0];
+    const row =
+      rows[0] ?? (await organisationProfile(transaction, context.tenantId, context.legalEntityId));
     if (!row) return null;
     return {
       displayName: row.display_name,

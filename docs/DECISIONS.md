@@ -1464,3 +1464,11 @@ Date: 2027-01-01. Source: the project lead, with three sample memos: "add one mo
 8. **Draw-down.** A release note draws from an S-ORD by carrying its number. Litres left = litres on the S-ORD less litres on issued notes with that number, worked out and never stored. Issuing is refused when it would take more than is left, is another fuel, or is not in litres. Voiding a note gives the litres back. Drafts reserve nothing. A number that was never recorded can still be typed and is not checked, so older S-ORDs do not block notes.
 9. **Depot fuel.** The Inventory pages show litres left by depot and fuel, beside and not added into tank figures. It is a count, not stock value, and posts nothing. Migration 0137, additive.
 
+
+## DEC-071 — Documents start with the organisation's own name (2027-01-01)
+
+Owner instruction: quotations, invoices, release notes and NOIC memos use what the system already knows about the organisation, and the company details can be changed when needed.
+
+1. **Before details are saved**, documents print the legal entity's name and, when recorded, its registration reference, with the usual defaults (VAT label, 0% tax, QT/INV/RC prefixes, 30 days). Nothing is stored, so a change to the organisation shows through.
+2. **Saved company details always win.** Address, phone, email, logo, tax numbers and bank details appear only once someone saves them; a staff member's contact details are never printed automatically.
+3. **Replaces** the earlier rule that nothing could be issued until company details were saved. Issued documents still keep the details they were issued with. No migration.
