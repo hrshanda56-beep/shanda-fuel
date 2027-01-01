@@ -115,6 +115,12 @@ export function SalesDocumentsWorkspace({ initial }: { initial: SalesDocumentsIn
     <div className={styles.page}>
       {head}
       {shownNotice ? <SuccessState title="Done" message={shownNotice} /> : null}
+      {initial.mode === 'list' && profile?.fromOrganisation && capabilities.manageProfile ? (
+        <p className={styles.muted}>
+          Documents use your organisation&apos;s name. Add your address, phone and logo under
+          Company details.
+        </p>
+      ) : null}
 
       {initial.mode === 'list' ? (
         profile ? (

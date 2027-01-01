@@ -6489,6 +6489,7 @@
   "Company details": "公司信息",
   "Add your company name and address once. They are printed at the top of every quotation, invoice and receipt.": "添加一次公司名称和地址，打印在每张报价单、发票和收据顶部。",
   "Ask the owner to add the company details. They are printed at the top of every document.": "请让所有者添加公司信息。它打印在每张单据顶部。",
+  "Documents use your organisation's name. Add your address, phone and logo under Company details.": "单据使用您组织的名称。请在“公司信息”中添加地址、电话和徽标。",
   "Company details saved.": "公司信息已保存。",
   "The email could not be sent.": "邮件无法发送。",
   "{} {} was emailed to {}.": "{} {} 已发送至 {}。",

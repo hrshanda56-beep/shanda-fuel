@@ -130,8 +130,18 @@ describe('NOIC memos', () => {
 
   afterAll(async () => client?.end());
 
-  it('needs company details, and refuses people who may not use release notes', async () => {
-    expect((await command(tokens.finance, memo())).status).toBe(400);
+  it('uses the organisation’s name without saved details, and refuses people who may not', async () => {
+    // Dated outside the report range the next test adds up.
+    const early = {
+      ...memo([line({ lineDate: '2026-11-30' })]),
+      memoDate: '2026-11-30',
+    };
+    const first = await command(tokens.finance, early);
+    expect(first.status).toBeLessThan(300);
+    const [row] = await client<{ name: string }[]>`
+      select letterhead->>'displayName' as name from app.noic_memos
+      where tenant_id = ${ids.tenant} order by created_at limit 1`;
+    expect(row!.name).toBe('NM Legal');
     await client`
       insert into app.sales_doc_profiles (tenant_id, legal_entity_id, display_name, address, updated_by)
       values (${ids.tenant}, ${ids.legal}, 'NM Fuel', '1 Main Road', ${ids.adminMembership})

@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AppError } from '../../platform/errors';
+import { organisationProfile } from './organisation-profile';
 import { ExactDecimal } from '../../platform/domain/primitives';
 import type { SalesDocumentContext, SalesDocumentTransaction } from './application';
 import { amountOverBalanceMessage } from './field-rules';
@@ -64,8 +65,11 @@ async function loadProfile(tx: Tx, ctx: Ctx): Promise<ProfileRow | undefined> {
   return rows[0];
 }
 
+/** Saved details, or the organisation's own until someone saves theirs. */
 async function requireProfile(tx: Tx, ctx: Ctx): Promise<ProfileRow> {
-  const profile = await loadProfile(tx, ctx);
+  const profile =
+    (await loadProfile(tx, ctx)) ??
+    (await organisationProfile(tx, ctx.tenantId, ctx.legalEntityId));
   if (!profile) {
     throw new AppError(
       'INVARIANT_VIOLATION',

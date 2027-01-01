@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AppError } from '../../platform/errors';
+import { organisationProfile } from '../sales-documents/organisation-profile';
 import { authorize, isPermissionGranted } from '../../platform/security/permissions';
 import { readJpeg } from '../sales-documents/pdf';
 import type { ReleaseNoteContext, ReleaseNoteTransaction } from './application';
@@ -787,13 +788,14 @@ async function requireProfile(tx: Tx, ctx: Ctx): Promise<ProfileRow> {
     from app.sales_doc_profiles
     where tenant_id = ${ctx.tenantId} and legal_entity_id = ${ctx.legalEntityId}
   `);
-  if (!rows[0]) {
+  const profile = rows[0] ?? (await organisationProfile(tx, ctx.tenantId, ctx.legalEntityId));
+  if (!profile) {
     throw new AppError(
       'INVARIANT_VIOLATION',
       'Set up the company details for documents first (Settings > Company documents)',
     );
   }
-  return rows[0];
+  return profile;
 }
 
 /** What is copied onto an issued note so later edits to the company never change it. */

@@ -57,7 +57,7 @@ export function CompanyForm({
         commandType: 'SaveSalesDocProfile',
         tenantId,
         legalEntityId,
-        ...(profile ? { expectedVersion: profile.version } : {}),
+        ...(profile && !profile.fromOrganisation ? { expectedVersion: profile.version } : {}),
         displayName: value.displayName,
         address: value.address,
         phone: value.phone,
@@ -95,7 +95,7 @@ export function CompanyForm({
     >
       <CompanyWizard
         initial={initial}
-        existing={profile !== null}
+        existing={profile !== null && !profile.fromOrganisation}
         busy={command.busy}
         error={command.error}
         onCancel={onClose}
