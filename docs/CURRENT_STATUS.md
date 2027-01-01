@@ -8,7 +8,7 @@ Owners and administrators can add, rename and retime shifts on a live station; r
 
 # Shanda Fuel — Current Status
 
-## Production domain moved to shandafuel.com (DEC-071) — 2027-01-01
+## Production domain moved to shandafuel.com (DEC-072) — 2027-01-01
 
 Operator-run cutover: Clerk production domain and DNS changed and verified, proxy set to `https://shandafuel.com/api/clerk`, `APP_URL` and the publishable key updated in Vercel with a redeploy, `fuel.shandahr.com` redirected, and `mail.shandafuel.com` verified in Resend. This entry records what the operator reported; it was not independently verified against production. **Not confirmed:** the signed-in smoke test on the new domain, and an email sent from the new address. The repository change is documentation, the sign-in `next` parsing base, a comment and test fixtures; no schema, RLS or auth-policy change. Entries below that name `fuel.shandahr.com` are history.
 

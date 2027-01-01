@@ -334,17 +334,21 @@ describe('sales documents PostgreSQL persistence (DEC-045)', () => {
     expect(invoice.docNumber).toMatch(/^INV-2026-\d{4}$/);
   });
 
-  it('refuses to issue until the company has a letterhead', async () => {
+  it('uses the organisation’s name until company details are saved', async () => {
     const other = { tenantId: ids.tenant, legalEntityId: ids.legal2 };
     const saved = await command(tokens.admin, draft({ ...other }));
     expect(saved.status).toBe(201);
-    const refused = await command(tokens.admin, {
+    const issuedNow = await command(tokens.admin, {
       ...other,
       commandType: 'IssueSalesDocument',
       documentId: saved.json.documentId,
       expectedVersion: saved.json.version,
     });
-    expect(refused.status).toBe(422);
+    expect(issuedNow.status).toBe(200);
+    const [row] = await client<{ name: string }[]>`
+      select letterhead->>'displayName' as name from app.sales_documents
+      where id = ${saved.json.documentId}`;
+    expect(row!.name).toBe('SD Legal Two');
   });
 
   it('makes an issued document unchangeable, even straight in the database', async () => {

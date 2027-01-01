@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AppError } from '../../platform/errors';
+import { organisationProfile } from '../sales-documents/organisation-profile';
 import type { ReleaseNoteContext, ReleaseNoteTransaction } from './application';
 import type { ReleaseNoteCommandInput } from './contracts';
 import { formatReleaseNoteNumber } from './domain';
@@ -43,7 +44,22 @@ export async function saveNoicMemoInTransaction(
     from app.sales_doc_profiles
     where tenant_id = ${ctx.tenantId} and legal_entity_id = ${ctx.legalEntityId}
   `);
-  const letterhead = profiles[0]?.letterhead;
+  let letterhead = profiles[0]?.letterhead;
+  if (!letterhead) {
+    const own = await organisationProfile(tx, ctx.tenantId, ctx.legalEntityId);
+    letterhead = own && {
+      displayName: own.display_name,
+      address: null,
+      phone: null,
+      email: null,
+      tin: null,
+      registrationNumber: own.registration_number,
+      taxLabel: own.tax_label,
+      taxNumber: null,
+      logoJpegBase64: null,
+      brandColour: null,
+    };
+  }
   if (!letterhead) {
     throw new AppError('VALIDATION_FAILED', 'Add your company details first');
   }

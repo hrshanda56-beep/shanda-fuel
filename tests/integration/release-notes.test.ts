@@ -668,17 +668,23 @@ describe('release notes PostgreSQL persistence (DEC-059)', () => {
     expect(results[0]!.json.docNumber).toMatch(/^RN-2026-\d{4}$/);
   });
 
-  it('refuses to issue until the company has a letterhead', async () => {
+  it('uses the organisation’s name until company details are saved', async () => {
     const other = { tenantId: ids.tenantB, legalEntityId: ids.legalB };
     const saved = await command(tokens.financeB, draft({ ...other }));
     expect(saved.status).toBe(201);
-    const refused = await command(tokens.financeB, {
+    const issuedNow = await command(tokens.financeB, {
       ...other,
       commandType: 'IssueReleaseNote',
       documentId: saved.json.documentId,
       expectedVersion: saved.json.version,
     });
-    expect(refused.status).toBe(422);
+    expect(issuedNow.status).toBe(200);
+    const [row] = await client<{ name: string; legal: string }[]>`
+      select n.letterhead->>'displayName' as name, e.legal_name as legal
+      from app.release_notes n
+      join app.legal_entities e on e.tenant_id = n.tenant_id and e.id = n.legal_entity_id
+      where n.id = ${saved.json.documentId}`;
+    expect(row!.name).toBe(row!.legal);
   });
 
   it('makes an issued note unchangeable, even straight in the database', async () => {
