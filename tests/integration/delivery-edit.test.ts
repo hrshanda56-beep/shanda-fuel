@@ -208,7 +208,7 @@ describe('editing a draft delivery (PostgreSQL)', { timeout: 120_000 }, () => {
     const rows = await client<{ status: string; delivery_note_number: string }[]>`
       select status, delivery_note_number from app.fuel_deliveries
       where id in ${client([first.deliveryId, second.deliveryId])}
-      order by delivery_note_number
+      order by delivery_note_number collate "C"
     `;
     expect(rows.map((row) => [row.status, row.delivery_note_number])).toEqual([
       ['CANCELLED', 'QA1-DN-edit-cancel (cancelled 2)'],
