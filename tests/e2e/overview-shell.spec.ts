@@ -422,7 +422,7 @@ test('owner shell keeps grouped navigation, collapse, and global search', async 
   const nav = sidebar.getByRole('navigation', { name: 'Primary navigation' });
 
   await expect(nav.getByRole('link', { name: 'Today', exact: true })).toBeVisible();
-  await expect(nav.getByRole('button', { name: 'Operations' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Retail' })).toBeVisible();
   await expect(sidebar.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
   await expect(sidebar.getByRole('searchbox')).toHaveCount(0);
 

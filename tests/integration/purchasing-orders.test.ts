@@ -6,6 +6,7 @@ import { POST as purchasingCommandPost } from '../../src/app/api/purchasing/comm
 import { GET as purchasingListGet } from '../../src/app/api/purchasing/list/route';
 import { GET as purchasingDetailGet } from '../../src/app/api/purchasing/detail/route';
 import { GET as purchasingReferenceGet } from '../../src/app/api/purchasing/reference/route';
+import { POST as deliveryCommandPost } from '../../src/app/api/deliveries/commands/route';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -570,6 +571,28 @@ describe('purchase orders PostgreSQL persistence', () => {
       deliveryId,
     });
     expect(link.status).toBe(201);
+    // A linked delivery cannot be cancelled from under its order.
+    const headers = new Headers({
+      'content-type': 'application/json',
+      'idempotency-key': randomUUID(),
+      'x-real-ip': `90a0-${randomUUID()}`,
+    });
+    for (const [name, value] of Object.entries(clerkHeaders(tokens.admin)))
+      headers.set(name, value);
+    const cancel = await deliveryCommandPost(
+      new Request('http://127.0.0.1:3000/api/deliveries/commands', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          ...station,
+          commandType: 'CancelDelivery',
+          deliveryId,
+          reason: 'Entered by mistake',
+        }),
+      }),
+    );
+    expect(cancel.status).toBe(409);
+    expect(JSON.stringify(await cancel.json())).toContain('linked to a purchase order');
     const removal = await transition(
       'AmendPurchaseOrder',
       linked.id,

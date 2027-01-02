@@ -11,6 +11,7 @@ const detail: DeliveryDetail = {
   stationTimezone: 'Africa/Harare',
   waterTestRequired: true,
   canConfirm: true,
+  canCancel: false,
   tanks: [
     {
       id: 'tk1',

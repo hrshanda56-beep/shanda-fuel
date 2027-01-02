@@ -212,7 +212,10 @@ export function AddSupplierWizard({
         </WizardStep>
       ) : null}
       {step === 'who' ? (
-        <WizardStep wizard={wizard} title="Who is the supplier?">
+        <WizardStep
+          wizard={wizard}
+          title={fixedRole ? 'Who is the transporter?' : 'Who is the supplier?'}
+        >
           <Field id="supplier-legal-name" label="Legal name" error={nameError} required>
             <input
               id="supplier-legal-name"

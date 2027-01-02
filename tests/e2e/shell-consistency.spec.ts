@@ -87,8 +87,8 @@ test.describe('shared shell consistency', () => {
     await expect(page.locator('.app-shell')).toHaveAttribute('data-shell-mode', 'tablet');
     await expect(sidebar).toBeVisible();
     await expect(page.locator('.shell-topbar')).toBeHidden();
-    await expect(nav.getByRole('button', { name: 'Operations' })).toBeVisible();
-    await expect(nav.getByRole('button', { name: 'Operations' }).locator('.nav-label')).toHaveCSS(
+    await expect(nav.getByRole('button', { name: 'Retail' })).toBeVisible();
+    await expect(nav.getByRole('button', { name: 'Retail' }).locator('.nav-label')).toHaveCSS(
       'opacity',
       '0',
     );
@@ -138,8 +138,13 @@ test.describe('shared shell consistency', () => {
     await prepareShell(page, { width: 390, height: 844 });
     const bottomNav = page.getByRole('navigation', { name: 'Mobile navigation' });
     await expect(bottomNav).toBeVisible();
-    await expect(bottomNav.getByRole('link')).toHaveText(['Today', 'Operations', 'Finance']);
-    await expect(bottomNav.getByRole('link', { name: 'Operations' })).toHaveAttribute(
+    await expect(bottomNav.getByRole('link')).toHaveText([
+      'Today',
+      'Retail',
+      'Finance',
+      'Logistics',
+    ]);
+    await expect(bottomNav.getByRole('link', { name: 'Retail' })).toHaveAttribute(
       'href',
       '/operations/daily',
     );

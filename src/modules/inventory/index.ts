@@ -32,7 +32,7 @@ export {
   setTankCalibrationFromRequest,
   requestInventoryCostRevaluationFromRequest,
 } from './commands';
-export { queryDeliverySuppliers, queryInventoryStock } from './queries';
+export { queryDeliverySuppliers, queryDeliveryTrucks, queryInventoryStock } from './queries';
 export type { DeliverySupplierOption } from './queries';
 export {
   getExpectedTankStock,

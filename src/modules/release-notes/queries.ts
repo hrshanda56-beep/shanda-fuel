@@ -516,6 +516,8 @@ export type ReleaseNoteSettingsView = {
 };
 export type ReleaseNoteRegister = {
   trucks: ReleaseNoteTruckRow[];
+  /** Names of the saved suppliers who carry fuel, to pick a truck's owner from. */
+  transporters: string[];
   depots: ReleaseNoteDepotRow[];
   drivers: ReleaseNoteDriverRow[];
   signatories: ReleaseNoteSignatoryRow[];
@@ -583,6 +585,11 @@ export async function getReleaseNoteRegisterFromRequest(
     }>(sql`
       select id, truck_reg, trailer_reg, transporter_name, status, version
       from app.release_note_trucks where ${scope} order by truck_reg limit 500
+    `);
+    const transporters = await transaction.execute<{ legal_name: string }>(sql`
+      select legal_name from app.suppliers
+      where tenant_id = ${context.tenantId} and status = 'ACTIVE' and provides_transport
+      order by legal_name limit 500
     `);
     const depots = await transaction.execute<{
       id: string;
@@ -657,6 +664,7 @@ export async function getReleaseNoteRegisterFromRequest(
         status: t.status,
         version: Number(t.version),
       })),
+      transporters: transporters.map((row) => row.legal_name),
       depots: depots.map((d) => ({
         depotId: d.id,
         name: d.name,

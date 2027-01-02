@@ -13,6 +13,7 @@ import { NoteEditor } from './note-editor';
 const register = {
   depots: [],
   trucks: [],
+  transporters: [],
   drivers: [],
   signatories: [],
   settings: { hasStamp: false, defaultAttention: 'NOIC Depot Manager' },

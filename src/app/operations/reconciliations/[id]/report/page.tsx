@@ -20,10 +20,7 @@ export default async function OperationsDailyReportPage({
       pathname={`/operations/reconciliations/${id}/report`}
       search={search}
       shell={{
-        breadcrumbs: [
-          { label: 'Operations', href: '/operations/daily' },
-          { label: 'Daily report' },
-        ],
+        breadcrumbs: [{ label: 'Retail', href: '/operations/daily' }, { label: 'Daily report' }],
       }}
       fallback={
         <ContextRequiredState

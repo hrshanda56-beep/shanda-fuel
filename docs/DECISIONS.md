@@ -1472,3 +1472,23 @@ Owner instruction: quotations, invoices, release notes and NOIC memos use what t
 1. **Before details are saved**, documents print the legal entity's name and, when recorded, its registration reference, with the usual defaults (VAT label, 0% tax, QT/INV/RC prefixes, 30 days). Nothing is stored, so a change to the organisation shows through.
 2. **Saved company details always win.** Address, phone, email, logo, tax numbers and bank details appear only once someone saves them; a staff member's contact details are never printed automatically.
 3. **Replaces** the earlier rule that nothing could be issued until company details were saved. Issued documents still keep the details they were issued with. No migration.
+
+## DEC-072 — Retail and Logistics in the menu (2027-01-02)
+
+Client request, approved by the owner. Supersedes DEC-059 item 9 on where Release notes sits.
+
+1. The Operations menu group is called **Retail**. Its entries are unchanged.
+2. A new **Logistics** group follows Finance, with, in order: NOIC memo, S-ORD numbers, Release notes, Depots, trucks & drivers, Stamp & signatures. Each opens the matching tab of the Release notes screen. Release notes is no longer under Finance.
+3. Stamp & signatures shows only to those who may manage it (the owner).
+4. The phone bottom bar shows Today, Retail, Finance and Logistics.
+5. Menu changes only: no change to data, permissions or addresses.
+6. **Replaces** an earlier, unmerged version that had a single "Commercial Bulk" link.
+
+## DEC-073 — Client feedback fixes: order size, saved lists, empty tanks, cancelling a delivery (2027-01-02)
+
+From the client's first messages on the live system, approved by the owner. No migration.
+
+1. **Purchase order litres** may be up to 100,000,000 (was 100,000).
+2. **Saved lists.** The NOIC memo offers fuel suppliers only. A truck's transporter, and the truck on a delivery, are picked from saved lists, with a typed name still allowed.
+3. **Empty tank.** Entering 0 litres in opening balances means the same as "None": nothing is recorded. The database does not accept an opening line of 0 litres, so an empty tank still shows as having no opening stock recorded; changing that needs a migration.
+4. **Cancelling a delivery.** Owner and administrator only (`tenant.manage`, with a fresh identity check), with a reason kept in the audit log. Only a delivery that is not confirmed, has no active purchase-order link and has no loss claim that is approved or waiting for approval. The record is kept as `CANCELLED`, its note number is marked "(cancelled)" so it can be entered again, and it is hidden from the list unless the Cancelled filter is chosen. Confirmed deliveries cannot be cancelled.

@@ -98,7 +98,7 @@ init script in `src/app/layout.tsx` (theme + shell preferences) needs a nonce or
 
 Every product page renders inside `AppShell`; do not add per-page navigation markup.
 
-- **Desktop (≥ 75rem):** persistent sidebar grouped as Today, Operations, Finance,
+- **Desktop (≥ 75rem):** persistent sidebar grouped as Today, Retail, Finance, Logistics,
   Suppliers, Reports, Settings. Groups with several destinations collapse
   (`aria-expanded`); single-destination sections are plain links. The sidebar collapses to
   an icon rail whose labels become hover/focus tooltips. Rail and closed groups persist per

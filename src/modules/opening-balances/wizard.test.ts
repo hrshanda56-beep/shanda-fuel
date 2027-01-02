@@ -9,6 +9,7 @@ import {
   checkBalance,
   checkDue,
   checkLitres,
+  isEmptyTank,
   checkPick,
   checkReference,
   countEntered,
@@ -74,7 +75,13 @@ describe('the checks', () => {
 
   it('needs litres that fit the tank, and a value only if it is a real amount', () => {
     expect(checkLitres({ litres: '', value: '' }, '50000')).toHaveProperty('litres');
-    expect(checkLitres({ litres: '0', value: '' }, '50000')).toHaveProperty('litres');
+    // 0 means the tank is empty, which is accepted (and recorded as nothing).
+    expect(checkLitres({ litres: '0', value: '' }, '50000')).toEqual({});
+    expect(checkLitres({ litres: '0', value: '0' }, '50000')).toEqual({});
+    expect(checkLitres({ litres: '0', value: '5' }, '50000')).toHaveProperty('value');
+    expect(isEmptyTank('0.000')).toBe(true);
+    expect(isEmptyTank('1')).toBe(false);
+    expect(isEmptyTank('')).toBe(false);
     expect(checkLitres({ litres: '12.3456', value: '' }, '50000')).toHaveProperty('litres');
     expect(checkLitres({ litres: '60000', value: '' }, '50000').litres).toContain('50,000');
     expect(checkLitres({ litres: '1,200.5', value: '' }, '50000')).toEqual({});

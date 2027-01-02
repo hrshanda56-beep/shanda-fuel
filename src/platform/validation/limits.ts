@@ -11,9 +11,9 @@ export const MAX_PAYMENT_AMOUNT = 1_000_000;
 export const MIN_EXPENSE_AMOUNT = 0.01;
 export const MAX_EXPENSE_AMOUNT = 1_000_000;
 
-/** Litres on a purchase order: 1 to 100,000, up to three decimals. */
+/** Litres on a purchase order: 1 to 100,000,000, up to three decimals. */
 export const MIN_PO_LITRES = 1;
-export const MAX_PO_LITRES = 100_000;
+export const MAX_PO_LITRES = 100_000_000;
 export const PO_LITRES_DECIMALS = 3;
 
 /** Any other money input without a limit of its own. */
