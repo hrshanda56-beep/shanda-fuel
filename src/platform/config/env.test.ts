@@ -40,7 +40,7 @@ describe('server environment validation', () => {
 
   it('requires a database in production', () => {
     expect(() =>
-      getServerEnv({ APP_ENV: 'production', APP_URL: 'https://fuel.shandahr.com' }),
+      getServerEnv({ APP_ENV: 'production', APP_URL: 'https://shandafuel.com' }),
     ).toThrow();
   });
 
@@ -122,7 +122,7 @@ describe('server environment validation', () => {
       getServerEnv({
         ...validR2,
         APP_ENV: 'production',
-        APP_URL: 'https://fuel.shandahr.com',
+        APP_URL: 'https://shandafuel.com',
         DATABASE_URL: 'postgresql://configured',
         CLERK_SECRET_KEY: 'sk_fixture',
         NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_fixture',
@@ -147,7 +147,7 @@ describe('server environment validation', () => {
     expect(() =>
       getServerEnv({
         APP_ENV: 'production',
-        APP_URL: 'http://fuel.shandahr.com',
+        APP_URL: 'http://shandafuel.com',
         DATABASE_URL: 'postgresql://configured',
         CLERK_SECRET_KEY: 'sk_fixture',
         NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_fixture',
@@ -179,7 +179,7 @@ describe('server environment validation', () => {
     expect(() =>
       getServerEnv({
         APP_ENV: 'production',
-        APP_URL: 'https://fuel.shandahr.com',
+        APP_URL: 'https://shandafuel.com',
         DATABASE_URL: 'postgresql://configured',
         DATABASE_DIRECT_URL: 'postgresql://migration-owner',
         CLERK_SECRET_KEY: 'sk_fixture',
@@ -194,7 +194,7 @@ describe('server environment validation', () => {
     expect(() =>
       getServerEnv({
         APP_ENV: 'production',
-        APP_URL: 'https://fuel.shandahr.com',
+        APP_URL: 'https://shandafuel.com',
         DATABASE_URL: 'postgresql://configured',
       }),
     ).toThrow('Clerk secret key');
@@ -227,7 +227,7 @@ describe('server environment validation', () => {
   it('requires audit signing credentials in production', () => {
     const base = {
       APP_ENV: 'production',
-      APP_URL: 'https://fuel.shandahr.com',
+      APP_URL: 'https://shandafuel.com',
       DATABASE_URL: 'postgresql://configured',
       CLERK_SECRET_KEY: 'sk_fixture',
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: 'pk_fixture',
@@ -251,7 +251,7 @@ describe('server environment validation', () => {
 
   it('requires APP_ENV to be explicit in a production Node runtime while allowing staging', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    expect(() => getServerEnv({ APP_URL: 'https://fuel.shandahr.com' })).toThrow(
+    expect(() => getServerEnv({ APP_URL: 'https://shandafuel.com' })).toThrow(
       'APP_ENV must be explicitly configured',
     );
     expect(

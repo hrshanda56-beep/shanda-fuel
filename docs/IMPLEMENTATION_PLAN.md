@@ -610,7 +610,7 @@ Deploy the approved integrated release and verify that production points to the 
 **Acceptance criteria**
 
 - Production deployment READY/healthy.
-- `https://fuel.shandahr.com` resolves to the intended release.
+- `https://shandafuel.com` resolves to the intended release.
 - Exact production release SHA matches the approved integrated commit.
 - No unintended migration is run.
 
@@ -762,7 +762,7 @@ Declare Phase 0 owner-ready and hand over the stable production URL.
 
 - Owner-ready status recorded.
 - Final production SHA recorded.
-- Handoff URL is only `https://fuel.shandahr.com`.
+- Handoff URL is only `https://shandafuel.com`.
 - Known temporary release exceptions remain accurately documented.
 
 **Parallel safety**

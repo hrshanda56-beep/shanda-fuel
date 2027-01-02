@@ -1,6 +1,6 @@
 # Self-service signup: approving a new organisation (DEC-060, migration 0128)
 
-A person who signs up at `https://fuel.shandahr.com/signup` gets a brand-new organisation that is
+A person who signs up at `https://shandafuel.com/signup` gets a brand-new organisation that is
 **pending**. They can sign in, but they can open nothing until you approve it. Approval is an
 operator action: it is not available to the web application or any runtime role.
 
@@ -45,7 +45,7 @@ SELECT platform.decide_organisation_signup(
 
 The owner's membership becomes active, and the company's legal entity and the first station the
 owner named at sign-up (code `MAIN`, status onboarding) are created in the same step. They can
-sign in at `https://fuel.shandahr.com` and go through guided setup (fuel, pumps, activation).
+sign in at `https://shandafuel.com` and go through guided setup (fuel, pumps, activation).
 Rejecting creates nothing.
 
 ## 3. Or reject (the owner is emailed your reason)

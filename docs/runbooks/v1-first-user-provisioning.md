@@ -23,7 +23,7 @@ DEC-040. The tool is `scripts/first-user-provisioning.ts`. If this file disagree
    the database check (step 7) and the app is deployed at the recorded commit.
 2. [ ] `REQUIRE_LOGIN_MFA` has been set as decided (section 3a of the release runbook).
 3. [ ] The person's work email, display name and role are agreed in writing by T.E.I Oils.
-4. [ ] The production Clerk instance is the live one and allows `https://fuel.shandahr.com`.
+4. [ ] The production Clerk instance is the live one and allows `https://shandafuel.com`.
 5. [ ] The operator has the provider/deployment-admin connection and can run the reviewed helper
    `scripts/production/first-user-provisioner-credential.ts` (see `deployment.md`). The helper has
    been run once against a disposable PostgreSQL 18 before use, and is not run by an assistant.
@@ -52,7 +52,7 @@ DEC-040. The tool is `scripts/first-user-provisioning.ts`. If this file disagree
    fresh temporary credential and cleanup afterwards. This step is not part of the dry run.
 8. **Widen access properly.** The first account is read-only by design. The owner role is given
    through the normal in-app staff screens by an authorised person, with the audit trail.
-9. **Authenticated smoke** on `https://fuel.shandahr.com` as that person: sign in, open the dashboard,
+9. **Authenticated smoke** on `https://shandafuel.com` as that person: sign in, open the dashboard,
    open Daily Operations, open one report. With MFA off there is no second code. Record the result.
 10. **Final cleanup check.** Confirm no temporary credential, file or shell history entry remains.
 

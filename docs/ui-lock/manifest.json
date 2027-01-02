@@ -169,7 +169,7 @@
     "src/design-system/discard-guard.tsx": "fe38834c6aaa03bc9f9427677c5e41fb2da29a2e662931c3521059ffd8d48f8f",
     "src/design-system/dropdown.tsx": "817aabf207fe77494f3e15ed8c4284c0b27486fcd5074dfbfc619acfed246a3c",
     "src/design-system/entry/clerk-login-form.tsx": "b746bb2f27ec99370e4bea4b5883a194ab4d510044461c9f5cb0e86967937436",
-    "src/design-system/entry/entry-logic.ts": "36e893a0c6f48dc0faf1324286ca657321839d33e90cb0ff9294899893478a18",
+    "src/design-system/entry/entry-logic.ts": "6df15115df5d659ae3836f6b8e60fb584c36274c7b2f277c6f7d417dd5a505dc",
     "src/design-system/entry/entry-shell.tsx": "58c42f23f3f7f544276dbf7cef3423f0ee1e1142d5a993001e954f2da0880d43",
     "src/design-system/entry/invitation.ts": "e1b21c7069c083df8d0c9d102e45f3168c4f505b09117729d91c84ebacd86c1f",
     "src/design-system/entry/invite-acceptance.tsx": "5192e273352e1b8cef0ba03fdba2716395abdf06c3c25d215ecf44d437cf853b",

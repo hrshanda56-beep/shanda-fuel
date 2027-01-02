@@ -19,7 +19,7 @@ Production platform:
 - **Web hosting:** Vercel.
 - **Database:** Neon PostgreSQL 18.x.
 - **Private object/recovery storage:** Cloudflare R2.
-- **Production URL:** `https://fuel.shandahr.com`.
+- **Production URL:** `https://shandafuel.com`.
 
 The application is organized around a multi-tenant organisational hierarchy:
 
@@ -324,7 +324,7 @@ Do not assume `job_runtime` exists in production without catalog evidence.
 
 Owner handoff uses only:
 
-`https://fuel.shandahr.com`
+`https://shandafuel.com`
 
 Preview/deployment-specific URLs are not owner handoff URLs.
 

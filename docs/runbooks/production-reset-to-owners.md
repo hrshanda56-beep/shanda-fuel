@@ -33,7 +33,7 @@ around it; report the table list.
 
 ## 3. After
 0. **Add the company's legal entity first.** The reset empties `app.legal_entities`, and owners see "You don't have a workplace yet" until one exists (found live on 2026-12-02). Run `node --import tsx scripts/production/add-first-legal-entity.ts` (hidden direct `migration_owner` URI, then the company's legal name, then type `ADD <database>`). It inserts one row, only if the organisation has no legal entities and no stations. It leaves no audit event (see DEC-061 item 9).
-1. Both owners sign out, sign in at `https://fuel.shandahr.com` and confirm they land in an empty organisation.
+1. Both owners sign out, sign in at `https://shandafuel.com` and confirm they land in an empty organisation.
 2. Run guided setup (station, tanks, pumps, products, prices).
 3. An owner re-invites the pending staff member from Settings > Staff.
 4. Delete the stored files in Cloudflare R2 (bucket for the app): empty it in the dashboard after step 1 passes.
