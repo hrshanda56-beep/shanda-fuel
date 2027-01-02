@@ -22,6 +22,7 @@ import type { DeliveryDetail } from '../queries';
 import { ShellBack } from '@/design-system/shell-back';
 import { InfoTip } from '@/design-system/info-tip';
 import { DeliveryLoss, hasLoss } from './delivery-loss';
+import { TransportCard } from './transport-card';
 import type { VarianceCause } from '../variance-assessment';
 
 export type DeliveryDetailsContext = Readonly<{
@@ -641,10 +642,12 @@ export function DeliveryDetails({
           <dl className="dd-lines dd-lines-3">
             <Line label="Fuel">{delivery.productName}</Line>
             <Line label="Supplier">{delivery.supplierName ?? notRecorded}</Line>
-            <Line label="Delivered">
+            <Line label="Delivered at">
               {stationDateTime(delivery.deliveredAt, data.stationTimezone)}
             </Line>
-            <Line label="Transporter">{delivery.transporter ?? notRecorded}</Line>
+            <Line label="Transporter">
+              {delivery.transporter ?? data.transport?.transporterName ?? notRecorded}
+            </Line>
             <Line label="Truck">{delivery.truckRegistration ?? notRecorded}</Line>
             <Line label="Driver">{delivery.driver ?? notRecorded}</Line>
             <Line label="On the delivery note">
@@ -1030,6 +1033,28 @@ export function DeliveryDetails({
             />
           ) : null}
         </div>
+        {delivery.status === 'CANCELLED' || editing ? null : (
+          <TransportCard
+            key={`${data.transport?.ratePerLitre ?? ''}-${data.transport?.updatedAt ?? ''}-${
+              data.transport?.transporterName ?? ''
+            }`}
+            tenantId={context.tenantId}
+            stationId={context.stationId}
+            deliveryId={delivery.id}
+            price={data.transport}
+            transporter={delivery.transporter}
+            receivedLitres={delivery.receivedLitres}
+            canEdit={data.canConfirm}
+            lossOnTransportBill={
+              data.lossClaim?.settlementMethod === 'TRANSPORT_BILL' &&
+              data.lossClaim.approvalStatus !== 'REJECTED'
+            }
+            onSaved={async () => {
+              await reload();
+              toast.success('The transport price was saved.');
+            }}
+          />
+        )}
       </article>
 
       {editing ? (

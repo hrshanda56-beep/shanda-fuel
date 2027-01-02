@@ -46,6 +46,8 @@ type Pattern = {
   anchor: string;
   /** How many letters of fixed text it has, so how sure a match is. */
   weight: number;
+  /** All of its fixed text, punctuation too, to choose between equally weighted patterns. */
+  length: number;
 };
 
 /** Below this much fixed text, a slot may not swallow words that have no translation. */
@@ -70,9 +72,11 @@ function compile(dictionary: Dictionary): Pattern[] {
       chinese,
       anchor: literals.reduce((longest, next) => (next.length > longest.length ? next : longest)),
       weight,
+      length: literals.join('').length,
     });
   }
-  return patterns.sort((a, b) => b.weight - a.weight);
+  // On a tie the more exact one goes first, so "Filters{}" does not take "Filters: {}".
+  return patterns.sort((a, b) => b.weight - a.weight || b.length - a.length);
 }
 
 export function createMatcher(dictionary: Dictionary): (text: string) => string {

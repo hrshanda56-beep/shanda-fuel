@@ -8,6 +8,7 @@ import {
   recordDeliveryWaterTestFromRequest,
   reviewDeliveryLossClaimFromRequest,
   setDeliveryNoPurchaseOrderReasonFromRequest,
+  setDeliveryTransportPriceFromRequest,
   setWaterTestRequiredFromRequest,
 } from '../../../../modules/deliveries';
 import { AppError } from '../../../../platform/errors';
@@ -23,6 +24,7 @@ const COMMANDS = [
   'SetDeliveryNoPurchaseOrderReason',
   'SetWaterTestRequired',
   'CancelDelivery',
+  'SetDeliveryTransportPrice',
 ] as const;
 
 type CommandType = (typeof COMMANDS)[number];
@@ -65,6 +67,9 @@ export const POST = withRequestObservability(
           break;
         case 'CancelDelivery':
           result = await cancelDeliveryFromRequest(request, body);
+          break;
+        case 'SetDeliveryTransportPrice':
+          result = await setDeliveryTransportPriceFromRequest(request, body);
           break;
         case 'SetWaterTestRequired':
           result = await setWaterTestRequiredFromRequest(request, body);

@@ -230,4 +230,107 @@ describe('editing a draft delivery (PostgreSQL)', { timeout: 120_000 }, () => {
     expect(attempt.response.status, JSON.stringify(attempt.body)).toBe(409);
     expect(JSON.stringify(attempt.body)).toContain('its fuel is in the tank');
   });
+
+  it('records a transport price before and after confirmation, and reports the charge', async () => {
+    const ctx = await createQa1ScenarioContext(client, 'edit-price');
+    await postOpeningPosition(client, ctx, 'edit-price-opening', '1000.000', '1000.0000');
+    const supplierId = await createSupplier(ctx, 'price', 'Supplier P');
+    const delivery = await createDelivery(ctx, 'edit-price', {
+      quantityLitres: '400.000',
+      deliveredAt: hoursAfterOpening(2),
+      supplierId,
+    });
+    const price = (key: string, ratePerLitre: string | null, transporterName?: string) =>
+      deliveryDetail(
+        ctx,
+        {
+          commandType: 'SetDeliveryTransportPrice',
+          tenantId: ctx.tenantId,
+          stationId: ctx.stationId,
+          deliveryId: delivery.deliveryId,
+          ratePerLitre,
+          ...(transporterName ? { transporterName } : {}),
+        },
+        key,
+        'supervisor',
+      );
+
+    const zero = await price('edit-price-zero', '0');
+    expect(zero.response.status, JSON.stringify(zero.body)).toBe(400);
+    // This delivery records no transporter, so there is nobody to pay until one is named.
+    const nobody = await price('edit-price-nobody', '0.05');
+    expect(nobody.response.status, JSON.stringify(nobody.body)).toBe(400);
+    expect(JSON.stringify(nobody.body)).toContain('who the transporter is');
+    const first = await price('edit-price-1', '0.05', 'GGT');
+    expect(first.response.status, JSON.stringify(first.body)).toBe(200);
+    await confirmDelivery(ctx, delivery.deliveryId, 'edit-price-confirm');
+    // The price is often agreed after the fuel is already in the tank.
+    const changed = await price('edit-price-2', '0.033333');
+    expect(changed.response.status, JSON.stringify(changed.body)).toBe(200);
+    const rows = await client<
+      { rate: string; shorts_amount: string | null; transporter_name: string }[]
+    >`
+      select rate_per_litre::text as rate, shorts_amount::text as shorts_amount, transporter_name
+      from app.delivery_transport_prices
+      where delivery_id = ${delivery.deliveryId}
+    `;
+    // A screen that read the price before this change cannot overwrite it.
+    const stale = await deliveryDetail(
+      ctx,
+      {
+        commandType: 'SetDeliveryTransportPrice',
+        tenantId: ctx.tenantId,
+        stationId: ctx.stationId,
+        deliveryId: delivery.deliveryId,
+        ratePerLitre: '0.07',
+        expectedUpdatedAt: null,
+      },
+      'edit-price-stale',
+      'supervisor',
+    );
+    expect(stale.response.status, JSON.stringify(stale.body)).toBe(409);
+    // The name given with the first price is still there after the price changed.
+    expect([...rows]).toEqual([{ rate: '0.033333', shorts_amount: null, transporter_name: 'GGT' }]);
+  });
+
+  it('refuses an edit that would leave shorts above the charge, or nobody to pay', async () => {
+    const ctx = await createQa1ScenarioContext(client, 'edit-shorts');
+    await postOpeningPosition(client, ctx, 'edit-shorts-opening', '1000.000', '1000.0000');
+    const supplierId = await createSupplier(ctx, 'shorts', 'Supplier S');
+    const delivery = await createDelivery(ctx, 'edit-shorts', {
+      quantityLitres: '500.000',
+      deliveredAt: hoursAfterOpening(2),
+      supplierId,
+    });
+    const priced = await deliveryDetail(
+      ctx,
+      {
+        commandType: 'SetDeliveryTransportPrice',
+        tenantId: ctx.tenantId,
+        stationId: ctx.stationId,
+        deliveryId: delivery.deliveryId,
+        ratePerLitre: '0.1',
+        shortsAmount: '45',
+        transporterName: 'GGT',
+      },
+      'edit-shorts-price',
+      'supervisor',
+    );
+    expect(priced.response.status, JSON.stringify(priced.body)).toBe(200);
+    const edit = (key: string, litres: string) =>
+      update(ctx, key, delivery.deliveryId, {
+        supplierId,
+        deliveryNoteNumber: 'SHORTS-1',
+        actualQuantityLitres: litres,
+        transporter: 'GGT',
+        varianceCause: 'OTHER',
+        varianceNote: 'Checking the shorts guard',
+      });
+    // 400 litres × 0.1 = 40, less than the 45 already taken off.
+    const refused = await edit('edit-shorts-low', '400');
+    expect(refused.response.status, JSON.stringify(refused.body)).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain('Change the shorts first');
+    const allowed = await edit('edit-shorts-ok', '480');
+    expect(allowed.response.status, JSON.stringify(allowed.body)).toBe(200);
+  });
 });

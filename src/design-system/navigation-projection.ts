@@ -90,6 +90,7 @@ const NAVIGATION_PERMISSION_CANDIDATES: Readonly<Record<NavigationKey, readonly 
     'noic-memo': ['release_note.view'],
     'sord-numbers': ['release_note.view'],
     'release-notes': ['release_note.view'],
+    'customer-loads': ['release_note.view'],
     'release-register': ['release_note.view'],
     // The stamp and stored signatures are the owner's alone, as on the page itself.
     'release-authority': ['release_note.authority.manage'],

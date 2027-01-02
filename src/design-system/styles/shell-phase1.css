@@ -3,8 +3,8 @@
  *
  *   - A slim page header: title on the left; station pill, search and avatar
  *     on the right. No logo, hamburger or long context text.
- *   - Phone: a large page title with search and avatar beside it, the station
- *     as one quiet line, and a bottom bar of Today, Daily ops, Customers and
+ *   - Phone: station, search and avatar on the top row, the page title on its
+ *     own line below, and a bottom bar of Today, Daily ops, Customers and
  *     More. More holds every destination and the station switcher.
  *   - Today: plain lists on the page background, not boxed cards.
  */
@@ -342,13 +342,6 @@
     min-width: 0;
   }
 
-  .shell-page-heading h1 {
-    overflow: hidden;
-    font-size: var(--font-size-2xl);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   /* The station pill in the header names the station; no second line. */
   .shell-station-line {
     display: none;
@@ -363,11 +356,9 @@
     margin-left: auto;
   }
 
-  /* One row: title left; station switcher and avatar right. Long station
-     names truncate inside the pill instead of wrapping the header. */
+  /* Long station names truncate inside the pill instead of wrapping the row. */
   .shell-header-controls .shell-context-selector {
     width: auto;
-    max-width: 44vw;
     flex: 0 1 auto;
     min-width: 0;
   }

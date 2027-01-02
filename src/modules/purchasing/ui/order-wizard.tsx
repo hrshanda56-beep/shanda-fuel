@@ -17,10 +17,12 @@ import { checkOrderDates, checkOrderFuel, checkOrderSupplier } from '../order-ch
 import { checkOrderLines, todayBusinessDate, type OrderLineInput } from './purchasing-format';
 import type { OrderReference } from './purchasing-types';
 
-type OrderStep = 'supplier' | 'fuel' | 'price' | 'dates' | 'expected' | 'notes' | 'review';
+type OrderStep =
+  'supplier' | 'depot' | 'fuel' | 'price' | 'dates' | 'expected' | 'notes' | 'review';
 
 export type NewOrderValue = {
   supplierId: string;
+  depotName: string;
   orderDate: string;
   expected: string;
   notes: string;
@@ -52,6 +54,7 @@ export function OrderWizard({
   const [supplierId, setSupplierId] = useState(
     suppliers.length === 1 ? (suppliers[0]?.id ?? '') : '',
   );
+  const [depotName, setDepotName] = useState('');
   const [orderDate, setOrderDate] = useState(todayBusinessDate());
   const [expected, setExpected] = useState('');
   const [notes, setNotes] = useState('');
@@ -59,6 +62,7 @@ export function OrderWizard({
 
   const sequence: readonly OrderStep[] = [
     'supplier',
+    'depot',
     'fuel',
     'price',
     'dates',
@@ -82,8 +86,9 @@ export function OrderWizard({
 
   function next() {
     if (step === 'supplier') {
-      return wizard.advance(checkOrderSupplier(supplierId), 'fuel', 'review');
+      return wizard.advance(checkOrderSupplier(supplierId), 'depot', 'review');
     }
+    if (step === 'depot') return wizard.advance({}, 'fuel', 'review');
     if (step === 'fuel') {
       return wizard.advance(
         pick(checkOrderFuel(lines, unitOf), (id) => !id.startsWith('po-price')),
@@ -115,7 +120,7 @@ export function OrderWizard({
     if (step === 'notes') return wizard.advance({}, 'review');
     const checked = checkOrderLines(lines, unitOf);
     if (!checked.ok) return wizard.change('fuel');
-    onSubmit({ supplierId, orderDate, expected, notes: notes.trim(), lines });
+    onSubmit({ supplierId, depotName, orderDate, expected, notes: notes.trim(), lines });
   }
 
   const supplierName = suppliers.find((s) => s.id === supplierId)?.legalName ?? '';
@@ -145,6 +150,20 @@ export function OrderWizard({
               onChange={(event) => setSupplierId(event.target.value)}
               placeholder="Choose a supplier"
               options={suppliers.map((s) => ({ value: s.id, label: s.legalName }))}
+            />
+          </Field>
+          <WizardActions wizard={wizard} onContinue={next} />
+        </WizardStep>
+      ) : null}
+      {step === 'depot' ? (
+        <WizardStep wizard={wizard} title="Which depot is it collected from?" hint="Optional.">
+          <Field id="po-depot" label="Depot" optional>
+            <Select
+              id="po-depot"
+              value={depotName}
+              onChange={(event) => setDepotName(event.target.value)}
+              placeholder="Not chosen"
+              options={(reference?.depots ?? []).map((name) => ({ value: name, label: name }))}
             />
           </Field>
           <WizardActions wizard={wizard} onContinue={next} />
@@ -286,6 +305,9 @@ export function OrderWizard({
           <WizardSummary>
             <WizardSummaryRow label="Supplier" onChange={() => wizard.change('supplier')}>
               {supplierName}
+            </WizardSummaryRow>
+            <WizardSummaryRow label="Depot" onChange={() => wizard.change('depot')}>
+              {depotName || 'Not chosen'}
             </WizardSummaryRow>
             <WizardSummaryRow label="Fuel" onChange={() => wizard.change('fuel')}>
               {lines

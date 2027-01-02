@@ -37,6 +37,7 @@ type PurchaseOrderRow = {
   order_number: string;
   order_date: string;
   expected_delivery_date: string | null;
+  depot_name: string | null;
   notes: string | null;
   state: PurchaseOrderState;
   version: number | string;
@@ -52,7 +53,7 @@ async function lockPurchaseOrder(
   purchaseOrderId: string,
 ): Promise<PurchaseOrderRow> {
   const rows = await transaction.execute<PurchaseOrderRow>(sql`
-    select id, supplier_id, order_number, order_date, expected_delivery_date, notes, state,
+    select id, supplier_id, order_number, order_date, expected_delivery_date, notes, depot_name, state,
            version, revision_no, created_by, submitted_by
     from app.purchase_orders
     where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
@@ -136,7 +137,7 @@ async function snapshotOf(
   purchaseOrderId: string,
 ): Promise<Record<string, unknown>> {
   const rows = await transaction.execute<PurchaseOrderRow>(sql`
-    select id, supplier_id, order_number, order_date, expected_delivery_date, notes, state,
+    select id, supplier_id, order_number, order_date, expected_delivery_date, notes, depot_name, state,
            version, revision_no, created_by, submitted_by
     from app.purchase_orders
     where tenant_id = ${context.tenantId} and id = ${purchaseOrderId}
@@ -148,6 +149,7 @@ async function snapshotOf(
     supplierId: header.supplier_id,
     orderDate: header.order_date,
     expectedDeliveryDate: header.expected_delivery_date,
+    depotName: header.depot_name,
     notes: header.notes,
     state: header.state,
     revisionNo: header.revision_no,
@@ -226,11 +228,11 @@ export async function createPurchaseOrderInTransaction(
   await transaction.execute(sql`
     insert into app.purchase_orders (
       id, tenant_id, legal_entity_id, station_id, supplier_id, order_number, order_date,
-      expected_delivery_date, notes, created_by
+      expected_delivery_date, notes, depot_name, created_by
     ) values (
       ${purchaseOrderId}, ${context.tenantId}, ${context.legalEntityId}, ${context.stationId},
       ${input.supplierId}, ${orderNumber}, ${input.orderDate}, ${expectedDeliveryDate},
-      ${input.notes ?? null}, ${actorId(context)}
+      ${input.notes ?? null}, ${input.depotName ?? null}, ${actorId(context)}
     )
   `);
   let lineNumber = 0;
@@ -339,6 +341,7 @@ export async function amendPurchaseOrderInTransaction(
     input.expectedDeliveryDate === undefined
       ? order.expected_delivery_date
       : input.expectedDeliveryDate;
+  const depotName = input.depotName === undefined ? order.depot_name : input.depotName;
   assertOrderDates(orderDate, expectedDeliveryDate);
   const wanted = validateLines(input.lines);
   const existing = await loadLines(transaction, context, order.id);
@@ -418,6 +421,7 @@ export async function amendPurchaseOrderInTransaction(
   await transaction.execute(sql`
     update app.purchase_orders
     set order_date = ${orderDate}, expected_delivery_date = ${expectedDeliveryDate},
+        depot_name = ${depotName},
         notes = ${notes}, state = ${nextState}, revision_no = ${revisionNo},
         submitted_by = ${nextState === 'DRAFT' ? order.submitted_by : actorId(context)},
         submitted_at = ${nextState === 'DRAFT' ? sql`submitted_at` : sql`now()`},

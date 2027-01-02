@@ -43,4 +43,9 @@ describe('createMatcher', () => {
     expect(match('5 Jan 2026')).toBe('2026年1月5日');
     expect(match('Harare Depot')).toBe('Harare Depot');
   });
+
+  it('prefers the pattern with more fixed text when two are equally weighted', () => {
+    const tied = createMatcher({ 'Filters{}': '筛选{}', 'Filters: {}': '筛选：{}', Sales: '销售' });
+    expect(tied('Filters: Sales')).toBe('筛选：销售');
+  });
 });

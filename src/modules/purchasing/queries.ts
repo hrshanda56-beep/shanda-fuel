@@ -63,6 +63,7 @@ type HeaderRow = {
   order_number: string;
   order_date: string;
   expected_delivery_date: string | null;
+  depot_name: string | null;
   notes: string | null;
   state: PurchaseOrderState;
   version: number | string;
@@ -81,7 +82,7 @@ type HeaderRow = {
 
 const headerColumns = sql`
   p.id, p.supplier_id, s.code as supplier_code, s.legal_name as supplier_name, p.order_number,
-  p.order_date, p.expected_delivery_date, p.notes, p.state, p.version, p.revision_no,
+  p.order_date, p.expected_delivery_date, p.notes, p.depot_name, p.state, p.version, p.revision_no,
   p.created_by, p.created_at::text as created_at, p.submitted_by,
   p.submitted_at::text as submitted_at, p.approved_by, p.approved_at::text as approved_at,
   p.cancelled_at::text as cancelled_at, p.cancellation_reason, p.closed_at::text as closed_at,
@@ -150,6 +151,7 @@ function headerResult(row: HeaderRow, lines: Awaited<ReturnType<typeof linesWith
     supplierName: row.supplier_name,
     orderDate: row.order_date,
     expectedDeliveryDate: row.expected_delivery_date,
+    depotName: row.depot_name,
     notes: row.notes,
     state: row.state,
     /** APPROVED orders show PARTIALLY_RECEIVED/RECEIVED once confirmed deliveries arrive. */
@@ -316,6 +318,13 @@ export async function getPurchaseOrderReferenceFromRequest(
       where p.tenant_id = ${context.tenantId} and p.status = 'ACTIVE'
       order by ${productOrderSql('p')}, p.code
     `);
+    const depots = await transaction.execute<{ name: string }>(sql`
+      select distinct d.name from app.release_note_depots d
+      join app.stations s on s.tenant_id = d.tenant_id and s.legal_entity_id = d.legal_entity_id
+      where d.tenant_id = ${context.tenantId} and s.id = ${context.stationId}
+        and d.status = 'ACTIVE'
+      order by d.name
+    `);
     const deliveries = await transaction.execute<{
       id: string;
       delivery_note_number: string;
@@ -352,6 +361,7 @@ export async function getPurchaseOrderReferenceFromRequest(
         name: row.name,
         unit: row.unit === 'KILOGRAMS' ? ('KILOGRAMS' as const) : ('LITRES' as const),
       })),
+      depots: [...new Set(['Feruka', 'Msasa', ...depots.map((row) => row.name)])],
       linkableDeliveries: [...deliveries].map((row) => ({
         id: row.id,
         deliveryNoteNumber: row.delivery_note_number,

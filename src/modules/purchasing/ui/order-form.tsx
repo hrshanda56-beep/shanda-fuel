@@ -42,6 +42,7 @@ function OrderFormBody({ tenantId, stationId, reference, order, onClose, onSaved
   const [orderDate, setOrderDate] = useState(order?.orderDate ?? todayBusinessDate());
   const [expected, setExpected] = useState(order?.expectedDeliveryDate ?? '');
   const [notes, setNotes] = useState(order?.notes ?? '');
+  const [depotName, setDepotName] = useState(order?.depotName ?? '');
   const [reason, setReason] = useState('');
   const [lines, setLines] = useState<OrderLineInput[]>(
     order
@@ -90,6 +91,7 @@ function OrderFormBody({ tenantId, stationId, reference, order, onClose, onSaved
           reason: reason.trim(),
           orderDate,
           expectedDeliveryDate: expected || null,
+          depotName: depotName || null,
           notes: notes.trim() || null,
           lines: checked.lines,
         }
@@ -100,6 +102,7 @@ function OrderFormBody({ tenantId, stationId, reference, order, onClose, onSaved
           supplierId,
           orderDate,
           ...(expected ? { expectedDeliveryDate: expected } : {}),
+          ...(depotName ? { depotName } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
           lines: checked.lines,
         };
@@ -121,6 +124,7 @@ function OrderFormBody({ tenantId, stationId, reference, order, onClose, onSaved
       supplierId: value.supplierId,
       orderDate: value.orderDate,
       ...(value.expected ? { expectedDeliveryDate: value.expected } : {}),
+      ...(value.depotName ? { depotName: value.depotName } : {}),
       ...(value.notes ? { notes: value.notes } : {}),
       lines: checked.lines,
     });
@@ -223,6 +227,23 @@ function OrderFormBody({ tenantId, stationId, reference, order, onClose, onSaved
               />
             </Field>
           )}
+          <Field id="po-depot" label="Depot" optional>
+            <select
+              id="po-depot"
+              value={depotName}
+              onChange={(event) => setDepotName(event.target.value)}
+            >
+              <option value="">Not chosen</option>
+              {[...new Set([...(reference?.depots ?? []), depotName].filter(Boolean))].map(
+                (name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ),
+              )}
+            </select>
+          </Field>
+
           <div className={styles.pair}>
             <Field id="po-date" label="Order date" required>
               <input

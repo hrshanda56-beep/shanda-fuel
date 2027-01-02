@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  useCallback,
+} from 'react';
 import { Checkbox } from './forms';
 import { Button, FieldError } from './primitives';
 import {
@@ -374,21 +381,24 @@ export function WizardConfirm({
   onCancel: () => void;
 }) {
   const [acknowledged, setAcknowledged] = useState(false);
+  // One stable ref: an inline one runs on every render and would pull focus out of the reason box
+  // after each letter typed.
+  const focusHeading = useCallback(
+    (el: HTMLHeadingElement | null) => {
+      // Risky confirmations start on the safe choice (the cancel button) instead of the heading.
+      if (tone === 'default') el?.focus();
+    },
+    [tone],
+  );
   const reasonMissing = Boolean(reason?.required) && !reason?.value.trim();
   const ackMissing = Boolean(acknowledgement) && !acknowledged;
   return (
     <div className={styles.page}>
-      <h2
-        tabIndex={-1}
-        className={styles.question}
-        // Risky confirmations start on the safe choice (the cancel button) instead of the heading.
-        ref={(el) => {
-          if (tone === 'default') el?.focus();
-        }}
-      >
+      <h2 tabIndex={-1} className={styles.question} ref={focusHeading}>
         {title}
       </h2>
-      <p className={styles.hint}>{consequence}</p>
+      {/* A div, because the consequence may carry its own paragraphs and fields. */}
+      <div className={styles.hint}>{consequence}</div>
       {details && details.length > 0 ? (
         <WizardSummary>
           {details.map((detail) => (

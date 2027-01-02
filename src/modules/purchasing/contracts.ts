@@ -50,6 +50,8 @@ export const createPurchaseOrderSchema = stationBase.extend({
   orderDate: date,
   expectedDeliveryDate: date.optional(),
   notes: z.string().trim().max(1000).optional(),
+  /** The depot the fuel is collected from, such as Msasa or Feruka. */
+  depotName: z.string().trim().min(1).max(200).optional(),
   lines: z.array(newLine).min(1).max(50),
 });
 
@@ -76,6 +78,8 @@ export const amendPurchaseOrderSchema = stationBase.extend({
   /** Omit to keep, null to clear. */
   expectedDeliveryDate: date.nullable().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
+  /** Omit to keep, null to clear. */
+  depotName: z.string().trim().min(1).max(200).nullable().optional(),
   /** The complete new line set. Existing lines left out are removed (never when linked). */
   lines: z.array(amendLine).min(1).max(50),
 });

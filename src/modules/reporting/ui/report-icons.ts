@@ -9,6 +9,7 @@ export const CATEGORY_ICONS: Record<ReportCategoryId, IconName> = {
   payments: 'card',
   credit: 'users',
   inventory: 'drop',
+  logistics: 'truck',
 };
 
 /**
@@ -40,6 +41,10 @@ export const REPORT_ICONS: Record<string, IconName> = {
   'sales-by-period': 'calendar',
   'stock-variance': 'alert',
   'noic-memos': 'nozzle',
+  'sord-balances': 'drop',
+  'release-note-register': 'tag',
+  'transport-charges': 'dollar',
+  'customer-deliveries': 'building',
   'zera-return': 'fuel',
 };
 

@@ -5,6 +5,7 @@
  */
 import type { ReportCategoryId } from '../catalog';
 import { NOIC_MEMOS_REPORT } from './noic-memos';
+import { LOGISTICS_REPORTS } from './logistics';
 import { CUSTOMER_AGEING_REPORT } from './customer-ageing';
 import { SALES_BY_PERIOD_REPORT } from './sales-by-period';
 import { STOCK_VARIANCE_REPORT } from './stock-variance';
@@ -122,6 +123,7 @@ export const TABLE_REPORTS: readonly TableReportDefinition[] = [
     ],
   },
   NOIC_MEMOS_REPORT,
+  ...LOGISTICS_REPORTS,
   {
     slug: 'expenses-detail',
     title: 'Expenses by Category',

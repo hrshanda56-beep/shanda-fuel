@@ -6711,18 +6711,6 @@ a.operations-attention-row:hover {
   min-width: 0;
 }
 
-/* Phones: give the page name room. The station pill shrinks first and the title
-   steps down a size, so names like "Reconciliations" are not cut off. */
-@media (max-width: 29.99rem) {
-  .shell-header .shell-page-heading h1 {
-    font-size: var(--font-size-xl);
-  }
-
-  .shell-header .shell-header-controls .shell-context-selector {
-    max-width: 34vw;
-  }
-}
-
 /* Fuel Deliveries: one card with the title, count and main action together. */
 .deliveries-head {
   display: flex;
@@ -7336,6 +7324,11 @@ a.operations-attention-row:hover {
 }
 .rd-actions .button {
   width: 100%;
+}
+.dd-price-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 @media (max-width: 29.99rem) {
   .deliveries-head > .button,
@@ -9979,19 +9972,13 @@ a.operations-attention-row:hover {
   z-index: 20;
 }
 
-/* The extra button must not squeeze the page title off a narrow phone. */
+/* Five controls must fit one row on a narrow phone. */
 @media (max-width: 29.999rem) {
   .shell-header {
     --header-control-height: 2.5rem;
   }
   .shell-header .shell-header-controls {
     gap: var(--space-1);
-  }
-  .shell-header .shell-header-controls .shell-context-selector {
-    max-width: 5rem;
-  }
-  .shell-header .shell-page-heading h1 {
-    font-size: 1.0625rem;
   }
   .shell-header .shell-header-controls .global-search-compact,
   .shell-header .shell-language,
@@ -10023,5 +10010,38 @@ html[lang='zh-CN'] .perf-chart-x li {
   /* Every other date, and always the last one, so the row stays inside the card. */
   html[lang='zh-CN'] .perf-chart-x li:nth-child(even):not(:last-child) {
     display: none;
+  }
+}
+
+/* Phones: the controls take the top row and the page name has a line of its own
+   below them, so it is never cut off. The station picker takes the spare width. */
+@media (max-width: 47.99rem) {
+  .shell-main .shell-header {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .shell-main .shell-header .shell-header-controls {
+    flex: 0 0 100%;
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .shell-main .shell-header .shell-header-controls .shell-context-selector {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .shell-main .shell-header .shell-page-heading {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  .shell-main .shell-header .shell-page-heading h1 {
+    overflow: visible;
+    font-size: var(--font-size-xl);
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 }

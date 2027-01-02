@@ -23,6 +23,7 @@ export type PurchaseOrder = {
   supplierName: string;
   orderDate: string;
   expectedDeliveryDate: string | null;
+  depotName?: string | null;
   notes: string | null;
   state: string;
   displayState: string;
@@ -66,6 +67,8 @@ export type PurchaseOrderDetailData = PurchaseOrder & {
 };
 
 export type OrderReference = {
+  /** Depots fuel can be collected from. */
+  depots?: string[];
   suppliers: { id: string; code: string; legalName: string }[];
   products: { id: string; code: string; name: string; unit?: 'LITRES' | 'KILOGRAMS' }[];
   linkableDeliveries: {

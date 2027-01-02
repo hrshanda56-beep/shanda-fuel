@@ -9,12 +9,15 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button, Card, ErrorState, Field, SuccessState } from '@/design-system/primitives';
 import { DocumentAttachments } from '../../documents/ui/document-attachments';
 import { StepUpDialog } from '../../setup/ui/step-up-dialog';
 import type { DeliveryTank } from '../queries';
 import { TruckField, type SavedTruck } from './truck-field';
+import { TransportFields, transportSummary } from './transport-fields';
+import { transportProblems, TRANSPORTER_MESSAGE } from '../transport';
 import {
   clearDraft,
   draftStorageKey,
@@ -80,6 +83,8 @@ type DeliveryDraft = {
   waterMm: string;
   noPo: string;
   noPoNote: string;
+  rate?: string;
+  shorts?: string;
 };
 /** Everything the form starts with when it edits a delivery that is already recorded. */
 export type DeliveryEdit = Readonly<{
@@ -129,6 +134,7 @@ type Progress = {
   compartments?: boolean;
   waterTest?: boolean;
   driver?: boolean;
+  transport?: boolean;
   /** The purchase-order answer is saved: a reason was recorded or the order was linked. */
   purchaseOrder?: boolean;
 };
@@ -220,6 +226,7 @@ type GuideStep =
   | 'received'
   | 'po'
   | 'truck'
+  | 'price'
   | 'dips'
   | 'compartments'
   | 'water'
@@ -333,6 +340,7 @@ export function RecordDelivery({
     | null
   >(null);
   const [savedTrucks, setSavedTrucks] = useState<readonly SavedTruck[]>([]);
+  const [toCustomer, setToCustomer] = useState(false);
   const [supplierId, setSupplierId] = useState(start?.supplierId ?? '');
   // A tank is chosen on purpose, unless the station has only one (then there is nothing to choose).
   const [tankId, setTankId] = useState(start?.tankId ?? (tanks.length === 1 ? tanks[0]!.id : ''));
@@ -355,6 +363,8 @@ export function RecordDelivery({
   const [variance, setVariance] = useState<VarianceReasonValue>(
     start?.variance ?? EMPTY_VARIANCE_REASON,
   );
+  const [rate, setRate] = useState('');
+  const [shorts, setShorts] = useState('');
   const [dipBefore, setDipBefore] = useState('');
   const [dipAfter, setDipAfter] = useState('');
   const [compartments, setCompartments] = useState<CompartmentRow[]>(() =>
@@ -412,6 +422,7 @@ export function RecordDelivery({
     'received',
     'po',
     'truck',
+    'price',
     'dips',
     'compartments',
     'water',
@@ -443,6 +454,8 @@ export function RecordDelivery({
     waterMm,
     noPo,
     noPoNote,
+    rate,
+    shorts,
   };
   const typedJson = JSON.stringify(typed);
   // Companies that only carry fuel are not offered as "who supplied it"; a saved supplier stays visible.
@@ -466,6 +479,15 @@ export function RecordDelivery({
     transporterSupplierId: carrierSupplierId,
     transporter: carrier === OTHER_VALUE ? transporter.trim() || null : null,
   };
+  /** An existing delivery has its own Transport charge section, so no price is asked then. */
+  const price = edit ? {} : transportProblems(rate, shorts, receivedLitres.trim() || null);
+  const rateProblem =
+    price.rate ?? (!edit && rate.trim() && !carrierName ? TRANSPORTER_MESSAGE : undefined);
+  const priceErrors: Record<string, string> = {
+    ...(rateProblem ? { 'rd-transport-rate': rateProblem } : {}),
+    ...(price.shorts ? { 'rd-transport-shorts': price.shorts } : {}),
+  };
+  const priceProblem = Object.keys(priceErrors).length > 0;
   const carrierField = (id: string, label: string, optional = true) => (
     <Field
       id={id}
@@ -553,6 +575,8 @@ export function RecordDelivery({
     setWaterMm(draft.waterMm);
     setNoPo(draft.noPo);
     setNoPoNote(draft.noPoNote);
+    setRate(draft.rate ?? '');
+    setShorts(draft.shorts ?? '');
     touched.current = true;
     carrierPicked.current = true;
   }
@@ -575,6 +599,8 @@ export function RecordDelivery({
       waterMm: '',
       noPo: '',
       noPoNote: '',
+      rate: '',
+      shorts: '',
     });
     touched.current = false;
     carrierPicked.current = false;
@@ -592,6 +618,7 @@ export function RecordDelivery({
       .then(
         (body: {
           trucks?: SavedTruck[];
+          mayRecordCustomerLoad?: boolean;
           data: {
             id: string;
             code: string;
@@ -601,6 +628,7 @@ export function RecordDelivery({
           }[];
         }) => {
           setSavedTrucks(body.trucks ?? []);
+          setToCustomer(body.mayRecordCustomerLoad === true);
           setSuppliers(
             body.data.map((row) => ({
               id: row.id,
@@ -902,6 +930,16 @@ export function RecordDelivery({
         });
         state.waterTest = true;
       }
+      // Only a new delivery: an existing one has its own Transport charge section.
+      if (!edit && rate.trim() && !state.transport) {
+        await post('/api/deliveries/commands', 'transport', {
+          commandType: 'SetDeliveryTransportPrice',
+          deliveryId: id,
+          ratePerLitre: rate.trim(),
+          shortsAmount: shorts.trim() || null,
+        });
+        state.transport = true;
+      }
       if (driver.trim() && !state.driver) {
         await post('/api/deliveries/commands', 'driver', {
           commandType: 'RecordDeliveryDriverConfirmation',
@@ -1022,9 +1060,14 @@ export function RecordDelivery({
     }
     if (step === 'water') return wizard.advance(checkWater(water, waterMm), after, 'review');
     if (step === 'truck') return wizard.advance({}, after, 'review');
+    if (step === 'price') return wizard.advance(priceErrors, after, 'review');
     // The last screen saves. Anything still wrong is shown on the screen that holds it.
     if (choiceProblem) return wizard.change('po');
     if (sumProblem) return wizard.change('compartments');
+    if (priceProblem) {
+      wizard.change('price');
+      return wizard.setErrors(priceErrors);
+    }
     void record();
   }
 
@@ -1072,6 +1115,14 @@ export function RecordDelivery({
               ))}
             </select>
           </Field>
+          {toCustomer ? (
+            <p className="field-hint">
+              This records fuel coming into your tanks.{' '}
+              <Link href="/release-notes?tab=loads&load=new">
+                Going straight to a customer instead?
+              </Link>
+            </p>
+          ) : null}
           <WizardActions wizard={wizard} onContinue={guideNext} />
         </WizardStep>
       ) : null}
@@ -1244,6 +1295,21 @@ export function RecordDelivery({
           <WizardActions wizard={wizard} onContinue={guideNext} />
         </WizardStep>
       ) : null}
+      {step === 'price' ? (
+        <WizardStep wizard={wizard} title="What does transport cost?" hint="Optional.">
+          <TransportFields
+            id="rd-transport"
+            rate={rate}
+            onRate={setRate}
+            shorts={shorts}
+            onShorts={setShorts}
+            received={receivedLitres.trim()}
+            error={errors['rd-transport-rate']}
+            shortsError={errors['rd-transport-shorts']}
+          />
+          <WizardActions wizard={wizard} onContinue={guideNext} />
+        </WizardStep>
+      ) : null}
       {step === 'dips' ? (
         <WizardStep
           wizard={wizard}
@@ -1353,6 +1419,9 @@ export function RecordDelivery({
             </WizardSummaryRow>
             <WizardSummaryRow label="Truck and driver" onChange={() => wizard.change('truck')}>
               {[carrierName, truck.trim(), driver.trim()].filter(Boolean).join(' · ') || unanswered}
+            </WizardSummaryRow>
+            <WizardSummaryRow label="Transport charge" onChange={() => wizard.change('price')}>
+              {transportSummary(receivedLitres.trim(), rate, shorts) ?? unanswered}
             </WizardSummaryRow>
             <WizardSummaryRow label="Tank dips" onChange={() => wizard.change('dips')}>
               {dipBefore.trim() || dipAfter.trim()

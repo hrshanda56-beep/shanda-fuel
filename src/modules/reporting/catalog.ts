@@ -11,6 +11,7 @@ export const REPORT_CATEGORIES = [
   { id: 'payments', label: 'Electronic payments' },
   { id: 'credit', label: 'Suppliers & Customers' },
   { id: 'inventory', label: 'Inventory' },
+  { id: 'logistics', label: 'Logistics' },
 ] as const;
 
 export type ReportCategoryId = (typeof REPORT_CATEGORIES)[number]['id'];
