@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PHONE_MESSAGE, isValidPhone } from '../../platform/validation/phone';
 import type { PermissionCode } from '../../platform/security/permissions';
+import { rateSchema, shortsSchema } from '../deliveries/transport';
 
 export const RELEASE_NOTE_PERMISSION_CODES = [
   'release_note.view',
@@ -309,7 +310,57 @@ export const cancelNoicSordSchema = z.object({
   reason: text(500).min(1, 'Say why the S-ORD is cancelled'),
 });
 
+const litres = decimal(3).refine((value) => /^\d{1,12}(\.|$)/.test(value), 'Number is too large');
+
+/** A load from the depot straight to a customer. It never enters a station's stock. */
+export const recordCustomerLoadSchema = z.object({
+  commandType: z.literal('RecordCustomerLoad'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  loadDate: date,
+  deliveryNoteNumber: text(60).min(1, 'Enter the delivery note number'),
+  customerId: uuid.nullable().optional(),
+  customerName: text(200).min(1, 'Enter the customer'),
+  destination: text(200).min(1, 'Enter where it is going'),
+  supplierId: uuid.nullable().optional(),
+  depotName: optionalText(200),
+  sordNumber: optionalText(40),
+  productId: uuid,
+  litresLoaded: litres.refine((value) => Number(value) > 0, 'Quantity must be more than zero'),
+  litresDelivered: litres.nullable().optional(),
+  transporterName: optionalText(120),
+  truckReg: optionalText(60),
+  driverName: optionalText(120),
+  ratePerLitre: rateSchema.nullable().optional(),
+  shortsAmount: shortsSchema.nullable().optional(),
+});
+
+export const setCustomerLoadTransportSchema = z.object({
+  commandType: z.literal('SetCustomerLoadTransport'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  loadId: uuid,
+  expectedVersion: version,
+  litresDelivered: litres.nullable(),
+  ratePerLitre: rateSchema.nullable(),
+  shortsAmount: shortsSchema.nullable().default(null),
+  /** Fills in a transporter that was left blank; one already recorded is never replaced. */
+  transporterName: optionalText(120),
+});
+
+export const cancelCustomerLoadSchema = z.object({
+  commandType: z.literal('CancelCustomerLoad'),
+  tenantId: uuid,
+  legalEntityId: uuid,
+  loadId: uuid,
+  expectedVersion: version,
+  reason: text(500).min(1, 'Say why this delivery is being cancelled'),
+});
+
 export const RELEASE_NOTE_COMMAND_SCHEMAS = {
+  RecordCustomerLoad: recordCustomerLoadSchema,
+  SetCustomerLoadTransport: setCustomerLoadTransportSchema,
+  CancelCustomerLoad: cancelCustomerLoadSchema,
   RecordNoicSord: recordNoicSordSchema,
   CancelNoicSord: cancelNoicSordSchema,
   SaveNoicMemo: saveNoicMemoSchema,
@@ -341,6 +392,18 @@ export const RELEASE_NOTE_COMMAND_POLICY: Record<
   ReleaseNoteCommandType,
   { permissionCode: PermissionCode; auditActionCode: string }
 > = {
+  RecordCustomerLoad: {
+    permissionCode: 'release_note.create',
+    auditActionCode: 'RELEASE_NOTE.CUSTOMER_LOAD_RECORDED',
+  },
+  SetCustomerLoadTransport: {
+    permissionCode: 'release_note.create',
+    auditActionCode: 'RELEASE_NOTE.CUSTOMER_LOAD_PRICED',
+  },
+  CancelCustomerLoad: {
+    permissionCode: 'release_note.void',
+    auditActionCode: 'RELEASE_NOTE.CUSTOMER_LOAD_CANCELLED',
+  },
   RecordNoicSord: {
     permissionCode: 'release_note.create',
     auditActionCode: 'RELEASE_NOTE.SORD_RECORDED',

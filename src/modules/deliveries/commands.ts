@@ -35,6 +35,7 @@ import {
   checkLossRecovery,
 } from './variance-assessment';
 import { setNoPurchaseOrderReasonSchema } from './purchase-order-choice';
+import { TRANSPORTER_MESSAGE, rateSchema, shortsSchema, transportProblems } from './transport';
 
 const uuid = z.string().uuid();
 const litresText = z
@@ -92,6 +93,17 @@ const lossClaimReviewPayload = authorityPayload.extend({
 
 const cancelDeliveryPayload = authorityPayload.extend({
   reason: z.string().trim().min(3, 'Say why this delivery is being cancelled').max(500),
+});
+
+const transportPricePayload = authorityPayload.extend({
+  /** Null takes the price off again. */
+  ratePerLitre: rateSchema.nullable(),
+  /** Shorts or losses taken off the charge; null or left out means none. */
+  shortsAmount: shortsSchema.nullable().default(null),
+  /** What the screen showed: null for no price yet. Left out only for a delivery just made. */
+  expectedUpdatedAt: z.string().max(64).nullable().optional(),
+  /** Used only when the delivery itself records no transporter. */
+  transporterName: z.string().trim().min(1).max(120).optional(),
 });
 
 const waterTestRequiredPayload = z.object({
@@ -481,6 +493,110 @@ export function cancelDeliveryCommand(
 export async function cancelDeliveryFromRequest(request: Request, input: unknown) {
   const payload = cancelDeliveryPayload.parse(input);
   return cancelDeliveryCommand(
+    await contextFor(request, payload),
+    payload,
+    requireIdempotency(request),
+  );
+}
+
+/**
+ * Records what it costs to carry a delivery. It can be entered or changed before or after the
+ * delivery is confirmed, because the price is often agreed later. Nothing is posted anywhere.
+ */
+export function setDeliveryTransportPriceCommand(
+  context: InventoryCommandContext,
+  payload: z.infer<typeof transportPricePayload>,
+  key: string,
+) {
+  return executeInventoryCommand({
+    context,
+    commandType: 'SetDeliveryTransportPrice',
+    permissionCode: 'inventory.delivery.manage',
+    idempotencyKey: key,
+    requestHash: requestHash(payload),
+    audit: {
+      actionCode: 'INVENTORY.DELIVERY_TRANSPORT_PRICE_SET',
+      subjectType: 'FuelDelivery',
+      subjectId: payload.deliveryId,
+      readBefore: async (transaction) => {
+        const rows = await transaction.execute(sql`
+          select rate_per_litre::text as "ratePerLitre", shorts_amount::text as "shortsAmount",
+            transporter_name as "transporterName"
+          from app.delivery_transport_prices
+          where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+            and delivery_id = ${payload.deliveryId}
+        `);
+        return rows[0];
+      },
+    },
+    execute: async (transaction) => {
+      const delivery = await loadDeliveryForUpdate(
+        transaction,
+        scopeOf(context, payload.deliveryId),
+      );
+      if (delivery.status === 'CANCELLED') {
+        throw new AppError('CONFLICT', 'This delivery was cancelled, so it cannot be changed.');
+      }
+      const actor = context.authority.membership.membershipId;
+      const [carrier] = await transaction.execute<{
+        own: string | null;
+        kept: string | null;
+        received: string;
+        updated_at: string | null;
+      }>(sql`
+        select nullif(btrim(d.transporter), '') as own, p.transporter_name as kept,
+          d.actual_quantity_litres::text as received,
+          p.updated_at::text as updated_at
+        from app.fuel_deliveries d
+        left join app.delivery_transport_prices p
+          on p.tenant_id = d.tenant_id and p.delivery_id = d.id
+        where d.tenant_id = ${context.tenantId} and d.id = ${delivery.id}
+      `);
+      if (
+        payload.expectedUpdatedAt !== undefined &&
+        payload.expectedUpdatedAt !== (carrier?.updated_at ?? null)
+      ) {
+        throw new AppError(
+          'CONFLICT',
+          'The transport price changed since it was opened; reload and try again',
+        );
+      }
+      const transporterName = carrier?.own
+        ? null
+        : (payload.transporterName ?? carrier?.kept ?? null);
+      if (payload.ratePerLitre && !carrier?.own && !transporterName) {
+        throw new AppError('VALIDATION_FAILED', TRANSPORTER_MESSAGE);
+      }
+      const problems = transportProblems(
+        payload.ratePerLitre ?? '',
+        payload.shortsAmount ?? '',
+        carrier?.received ?? null,
+      );
+      if (problems.shorts) throw new AppError('VALIDATION_FAILED', problems.shorts);
+      await transaction.execute(sql`
+        insert into app.delivery_transport_prices (
+          tenant_id, station_id, delivery_id, rate_per_litre, shorts_amount, transporter_name, updated_by
+        ) values (
+          ${context.tenantId}, ${context.stationId}, ${delivery.id}, ${payload.ratePerLitre},
+          ${payload.shortsAmount}, ${transporterName}, ${actor}
+        )
+        on conflict (tenant_id, delivery_id) do update set
+          rate_per_litre = excluded.rate_per_litre, shorts_amount = excluded.shorts_amount,
+          transporter_name = excluded.transporter_name,
+          updated_by = excluded.updated_by, updated_at = now()
+      `);
+      return {
+        deliveryId: delivery.id,
+        ratePerLitre: payload.ratePerLitre,
+        shortsAmount: payload.shortsAmount,
+      };
+    },
+  });
+}
+
+export async function setDeliveryTransportPriceFromRequest(request: Request, input: unknown) {
+  const payload = transportPricePayload.parse(input);
+  return setDeliveryTransportPriceCommand(
     await contextFor(request, payload),
     payload,
     requireIdempotency(request),

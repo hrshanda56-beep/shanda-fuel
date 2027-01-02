@@ -237,6 +237,7 @@ describe('server navigation projection', () => {
       'noic-memo',
       'sord-numbers',
       'release-notes',
+      'customer-loads',
       'release-register',
       'release-authority',
       'profitability',

@@ -134,6 +134,7 @@ describe('navigation destinations', () => {
       'NOIC memo',
       'S-ORD numbers',
       'Release notes',
+      'Customer deliveries',
       'Depots, trucks & drivers',
       'Stamp & signatures',
       'Suppliers',
@@ -227,6 +228,7 @@ describe('current-route indication', () => {
     ['?new=1', 'release-notes'],
     ['?tab=memo&memo=new', 'noic-memo'],
     ['?tab=sord', 'sord-numbers'],
+    ['?tab=loads', 'customer-loads'],
     ['?tab=register&tenantId=t', 'release-register'],
     ['?tab=authority', 'release-authority'],
   ])('/release-notes%s marks %s as current', (search, key) => {

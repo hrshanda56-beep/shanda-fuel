@@ -7,6 +7,12 @@ import type { ManagementReportQuery } from '../contracts';
 import type { TableReportRow } from './definitions';
 import { TABLE_REPORT_ROW_LIMIT } from './definitions';
 import { withFuelTotals } from './noic-memos';
+import {
+  readCustomerDeliveries,
+  readReleaseNoteRegister,
+  readSordBalances,
+  readTransportCharges,
+} from './logistics-read';
 import { readCustomerAgeing } from './customer-ageing-read';
 import { readSalesByPeriod, readStockVariance } from './read-more';
 import {
@@ -629,4 +635,8 @@ export const TABLE_REPORT_READERS: Readonly<Record<string, TableReportReader>> =
   'sales-by-period': readSalesByPeriod,
   'stock-variance': readStockVariance,
   'noic-memos': readNoicMemos,
+  'sord-balances': readSordBalances,
+  'release-note-register': readReleaseNoteRegister,
+  'transport-charges': readTransportCharges,
+  'customer-deliveries': readCustomerDeliveries,
 };

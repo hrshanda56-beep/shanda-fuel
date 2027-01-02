@@ -1492,3 +1492,20 @@ From the client's first messages on the live system, approved by the owner. No m
 2. **Saved lists.** The NOIC memo offers fuel suppliers only. A truck's transporter, and the truck on a delivery, are picked from saved lists, with a typed name still allowed.
 3. **Empty tank.** Entering 0 litres in opening balances means the same as "None": nothing is recorded. The database does not accept an opening line of 0 litres, so an empty tank still shows as having no opening stock recorded; changing that needs a migration.
 4. **Cancelling a delivery.** Owner and administrator only (`tenant.manage`, with a fresh identity check), with a reason kept in the audit log. Only a delivery that is not confirmed, has no active purchase-order link and has no loss claim that is approved or waiting for approval. The record is kept as `CANCELLED`, its note number is marked "(cancelled)" so it can be entered again, and it is hidden from the list unless the Cancelled filter is chosen. Confirmed deliveries cannot be cancelled.
+
+## DEC-074 — Depot on purchase orders, transport charges, customer deliveries and logistics reports (2027-01-02)
+
+From the client's messages on the live system, with the owner's answers of 2027-01-02. Migration 0138, additive.
+
+1. **Depot on a purchase order** is optional and chosen each time, from Feruka, Msasa and the depots saved under Release notes.
+2. **Transport price per litre** is typed by whoever records the load, because prices change. It is optional and can be entered or changed later, with each change audited. The charge is the litres **received** × the price, calculated and never stored (client, 2027-01-02: the transporter is paid on litres received; there is no choice of litres loaded). No currency is recorded with it.
+
+   **Shorts / losses** (client, 2027-01-02) are an optional figure written by hand and taken off the transport charge; what to pay is the charge less shorts. Read as a money amount. Shorts need a price and cannot exceed the charge when they are saved. Nothing is posted, so a loss already taken off the transport bill through a loss claim (DEC-055) must not be entered again; the delivery screen says so.
+3. **Customer deliveries** (fuel going straight from a depot to a customer) are recorded under Logistics with a destination the user chooses. They are kept apart from fuel deliveries: they never change tank stock, customer accounts or supplier balances. An S-ORD number on one is a reference only; release notes are what draw S-ORDs down.
+4. A recorded customer delivery cannot be edited apart from litres delivered, price, shorts and a transporter that was left blank. A wrong one is cancelled (owner or administrator) and recorded again. Litres delivered cannot exceed litres loaded.
+
+   A transport price always has a transporter. Where a fuel delivery records none, the name is kept with the price.
+5. Recording and viewing use the release-note permissions (owner, administrator, finance). A transport price on a fuel delivery uses `inventory.delivery.manage`, so supervisors can enter it. Supervisors get no access to Logistics.
+6. **Reports**, under a Logistics category: S-ORD numbers, release notes issued, transport charges, customer deliveries.
+
+Not decided and not built: starting a fuel delivery from a release note, a standard price list per destination, and posting transport charges to accounts.

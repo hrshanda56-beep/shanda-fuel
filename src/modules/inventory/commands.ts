@@ -34,6 +34,7 @@ import {
   assessDeliveryVariance,
   missingExplanation,
 } from '../deliveries/variance-assessment';
+import { transportProblems } from '../deliveries/transport';
 import { loadPurchasingPolicy } from '../creditors/purchasing-persistence';
 import {
   assertWithinTankCapacity,
@@ -1156,6 +1157,37 @@ async function assertActiveSupplier(
  * delivery reads the same whether the name was picked or typed. With none chosen, the typed name
  * is kept as before.
  */
+/** An edit must not leave shorts above the new charge, or a price with nobody to pay. */
+async function assertTransportPriceStillHolds(
+  transaction: InventoryTransaction,
+  tenantId: string,
+  deliveryId: string,
+  next: { receivedLitres: string; hasTransporter: boolean },
+): Promise<void> {
+  const [price] = await transaction.execute<{
+    rate: string | null;
+    shorts: string | null;
+    kept: string | null;
+  }>(sql`
+    select rate_per_litre::text as rate, shorts_amount::text as shorts, transporter_name as kept
+    from app.delivery_transport_prices
+    where tenant_id = ${tenantId} and delivery_id = ${deliveryId}
+  `);
+  if (!price?.rate) return;
+  if (!next.hasTransporter && !price.kept) {
+    throw new AppError(
+      'CONFLICT',
+      'This delivery has a transport price, so it needs a transporter. Take the price off first.',
+    );
+  }
+  if (transportProblems(price.rate, price.shorts ?? '', next.receivedLitres).shorts) {
+    throw new AppError(
+      'CONFLICT',
+      'The shorts would be more than the transport charge. Change the shorts first.',
+    );
+  }
+}
+
 async function resolveTransporter(
   transaction: InventoryTransaction,
   tenantId: string,
@@ -1653,6 +1685,10 @@ export async function updateDeliveryFromRequest(request: Request, input: unknown
       }
       validateDeliveryAllocations(payload.actualQuantityLitres, [payload.actualQuantityLitres]);
       const transport = await resolveTransporter(transaction, context.tenantId, payload);
+      await assertTransportPriceStillHolds(transaction, context.tenantId, delivery.id, {
+        receivedLitres: actual.toString(),
+        hasTransporter: Boolean(transport.transporter || transport.transporterSupplierId),
+      });
       const variance = await assessAndRequireExplanation(transaction, context, payload, {
         noteLitres: note.toString(),
         receivedLitres: actual.toString(),

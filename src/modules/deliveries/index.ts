@@ -23,6 +23,7 @@ export {
   recordDeliveryWaterTestFromRequest,
   reviewDeliveryLossClaimFromRequest,
   setDeliveryNoPurchaseOrderReasonFromRequest,
+  setDeliveryTransportPriceFromRequest,
   setWaterTestRequiredFromRequest,
 } from './commands';
 export { queryDeliveryDetail, queryDeliveryList } from './queries';

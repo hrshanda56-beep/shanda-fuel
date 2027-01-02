@@ -12,6 +12,7 @@ const detail: DeliveryDetail = {
   waterTestRequired: true,
   canConfirm: true,
   canCancel: false,
+  transport: null,
   tanks: [
     {
       id: 'tk1',

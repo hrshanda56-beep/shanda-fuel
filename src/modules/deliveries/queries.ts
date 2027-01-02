@@ -272,6 +272,15 @@ export type DeliveryDetail = Readonly<{
   canConfirm: boolean;
   /** Owner and administrator: may cancel a delivery that was never confirmed. */
   canCancel: boolean;
+  /** What carrying it costs, when a price was entered. */
+  transport: Readonly<{
+    ratePerLitre: string | null;
+    shortsAmount: string | null;
+    /** Sent back when saving, so one person's change never silently replaces another's. */
+    updatedAt: string;
+    /** Only when the delivery records no transporter of its own. */
+    transporterName: string | null;
+  }> | null;
   /** Tanks of this delivery's fuel that it can go into, for the edit form. */
   tanks: readonly DeliveryTank[];
   delivery: Readonly<{
@@ -524,6 +533,19 @@ export async function queryDeliveryDetail(input: {
         where tenant_id = ${context.tenantId} and delivery_id = ${parsed.deliveryId}
       `);
       const claim = claims[0];
+      const prices = await transaction.execute<{
+        rate_per_litre: string | null;
+        shorts_amount: string | null;
+        updated_at: string;
+        transporter_name: string | null;
+      }>(sql`
+        select rate_per_litre::text as rate_per_litre,
+          shorts_amount::text as shorts_amount, transporter_name,
+          updated_at::text as updated_at
+        from app.delivery_transport_prices
+        where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+          and delivery_id = ${parsed.deliveryId}
+      `);
       const ownerMaySelfApprove = await ownerMayApproveOwn(transaction, {
         tenantId: context.tenantId,
         stationId: context.stationId,
@@ -562,6 +584,14 @@ export async function queryDeliveryDetail(input: {
         waterTestRequired: settings[0]?.water_test_required ?? false,
         canConfirm: roleAllows(context, 'inventory.delivery.manage'),
         canCancel: roleAllows(context, 'tenant.manage'),
+        transport: prices[0]
+          ? {
+              ratePerLitre: prices[0].rate_per_litre,
+              shortsAmount: prices[0].shorts_amount,
+              updatedAt: prices[0].updated_at,
+              transporterName: prices[0].transporter_name,
+            }
+          : null,
         tanks: tanks.map((row) => ({
           id: row.id,
           code: row.code,

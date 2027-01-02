@@ -421,6 +421,10 @@ export function PurchaseOrderDetail({
                 <dd>{dateText(order.orderDate)}</dd>
               </div>
               <div>
+                <dt>Depot</dt>
+                <dd>{order.depotName ?? 'Not chosen'}</dd>
+              </div>
+              <div>
                 <dt>Fuel expected by</dt>
                 <dd>
                   {order.expectedDeliveryDate ? dateText(order.expectedDeliveryDate) : 'Not set'}

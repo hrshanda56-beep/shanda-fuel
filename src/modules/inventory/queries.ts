@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AppError } from '../../platform/errors';
-import { authorize } from '../../platform/security/permissions';
+import { authorize, isPermissionGranted } from '../../platform/security/permissions';
 import { getStationProductStock, getTankVariance } from './persistence';
 import { sql } from 'drizzle-orm';
 import {
@@ -121,7 +121,7 @@ export async function queryDeliveryTrucks(input: {
   request: Request;
   tenantId: string;
   stationId: string;
-}): Promise<DeliveryTruckOption[]> {
+}): Promise<{ trucks: DeliveryTruckOption[]; mayRecordCustomerLoad: boolean }> {
   const parsed = z
     .object({ tenantId: z.string().uuid(), stationId: z.string().uuid() })
     .parse({ tenantId: input.tenantId, stationId: input.stationId });
@@ -144,10 +144,18 @@ export async function queryDeliveryTrucks(input: {
         order by t.truck_reg
         limit 500
       `);
-      return rows.map((row) => ({
-        registration: row.trailer_reg ? `${row.truck_reg} + ${row.trailer_reg}` : row.truck_reg,
-        transporterName: row.transporter_name,
-      }));
+      return {
+        trucks: rows.map((row) => ({
+          registration: row.trailer_reg ? `${row.truck_reg} + ${row.trailer_reg}` : row.truck_reg,
+          transporterName: row.transporter_name,
+        })),
+        // Whether to offer "straight to a customer", which is recorded under Logistics.
+        mayRecordCustomerLoad: isPermissionGranted({
+          actor: context.authority.authorization,
+          permissionCode: 'release_note.create',
+          requestedScope: context.scope,
+        }),
+      };
     },
   );
 }

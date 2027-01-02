@@ -29,6 +29,7 @@ export type NavigationKey =
   | 'sales-documents'
   | 'noic-memo'
   | 'sord-numbers'
+  | 'customer-loads'
   | 'release-notes'
   | 'release-register'
   | 'release-authority'
@@ -275,6 +276,15 @@ export const navigationSections: readonly NavigationSection[] = [
         destination: { kind: 'route', path: '/release-notes' },
         availability: 'active',
         match: [/^\/release-notes(\/|$)/],
+      },
+      {
+        key: 'customer-loads',
+        label: 'Customer deliveries',
+        searchLabel: 'Customer deliveries',
+        icon: 'arrows',
+        destination: { kind: 'route', path: '/release-notes?tab=loads' },
+        availability: 'active',
+        match: [/^\/release-notes\?tab=loads$/],
       },
       {
         key: 'release-register',

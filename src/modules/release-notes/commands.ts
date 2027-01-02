@@ -30,6 +30,11 @@ import {
 } from './persistence';
 import { cancelNoicMemoInTransaction, saveNoicMemoInTransaction } from './memo-persistence';
 import { cancelNoicSordInTransaction, recordNoicSordInTransaction } from './sord-persistence';
+import {
+  cancelCustomerLoadInTransaction,
+  recordCustomerLoadInTransaction,
+  setCustomerLoadTransportInTransaction,
+} from './load-persistence';
 
 type Handler<T extends ReleaseNoteCommandType> = {
   subjectType: string;
@@ -47,6 +52,25 @@ type Handler<T extends ReleaseNoteCommandType> = {
 const noteId = (_: unknown, result: Record<string, unknown>) => String(result.documentId);
 
 const HANDLERS: { [T in ReleaseNoteCommandType]: Handler<T> } = {
+  RecordCustomerLoad: {
+    subjectType: 'CUSTOMER_LOAD',
+    subjectId: (_input, result) => String(result.loadId),
+    created: true,
+    run: recordCustomerLoadInTransaction,
+  },
+  SetCustomerLoadTransport: {
+    subjectType: 'CUSTOMER_LOAD',
+    subjectId: (_input, result) => String(result.loadId),
+    created: false,
+    run: setCustomerLoadTransportInTransaction,
+  },
+  CancelCustomerLoad: {
+    subjectType: 'CUSTOMER_LOAD',
+    subjectId: (_input, result) => String(result.loadId),
+    reason: (input) => input.reason,
+    created: false,
+    run: cancelCustomerLoadInTransaction,
+  },
   RecordNoicSord: {
     subjectType: 'NOIC_SORD',
     subjectId: (_input, result) => String(result.sordId),

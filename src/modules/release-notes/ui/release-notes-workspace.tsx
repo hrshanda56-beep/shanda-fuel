@@ -14,6 +14,8 @@ import type {
 } from '../queries';
 import type { NoicMemoScreen } from '../memo-queries';
 import type { NoicSordScreen } from '../sord-queries';
+import type { CustomerLoadScreen } from '../load-queries';
+import { LoadPanel } from './load-panel';
 import { AuthorityPanel } from './authority-panel';
 import { MemoPanel } from './memo-panel';
 import { NoteDetail } from './note-detail';
@@ -35,11 +37,13 @@ export type ReleaseNotesInitial = {
   customers: { customerId: string; name: string }[];
   register: ReleaseNoteRegister | null;
   mode: 'list' | 'new' | 'edit' | 'view';
-  tab: 'notes' | 'memo' | 'sord' | 'register' | 'authority';
+  tab: 'notes' | 'memo' | 'sord' | 'loads' | 'register' | 'authority';
   /** Read only on the NOIC memo tab. */
   memos: NoicMemoScreen | null;
   /** Read on the memo and S-ORD tabs, and while a note is being made. */
   sords: NoicSordScreen | null;
+  /** Read only on the customer deliveries tab. */
+  loads: CustomerLoadScreen | null;
   detail: ReleaseNoteDetail | null;
   today: string;
 };
@@ -65,6 +69,7 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
   // A memo being made or read has the screen to itself, without the tabs.
   const openMemo = initial.tab === 'memo' ? params.get('memo') : null;
   const openSord = initial.tab === 'sord' ? params.get('sord') : null;
+  const openLoad = initial.tab === 'loads' ? params.get('load') : null;
   const locations = [
     ...new Set(['Feruka', 'Msasa', ...(initial.register?.depots.map((depot) => depot.name) ?? [])]),
   ];
@@ -114,6 +119,7 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
     { value: 'notes' as const, label: 'Release notes' },
     { value: 'memo' as const, label: 'NOIC memo' },
     { value: 'sord' as const, label: 'S-ORD numbers' },
+    { value: 'loads' as const, label: 'Customer deliveries' },
     { value: 'register' as const, label: 'Depots, trucks & drivers' },
     ...(capabilities.manageAuthority
       ? [{ value: 'authority' as const, label: 'Stamp & signatures' }]
@@ -128,7 +134,10 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
         ) : null}
         {openMemo ? <ShellBack label="All NOIC memos" onClick={() => go('tab=memo')} /> : null}
         {openSord ? <ShellBack label="All S-ORD numbers" onClick={() => go('tab=sord')} /> : null}
-        {initial.mode === 'list' && !openMemo && !openSord ? (
+        {openLoad ? (
+          <ShellBack label="All customer deliveries" onClick={() => go('tab=loads')} />
+        ) : null}
+        {initial.mode === 'list' && !openMemo && !openSord && !openLoad ? (
           <TabSwitcher
             label="Release note views"
             tabs={tabs}
@@ -226,6 +235,31 @@ export function ReleaseNotesWorkspace({ initial }: { initial: ReleaseNotesInitia
             go(sord ? `tab=sord&sord=${sord}` : 'tab=sord');
           }}
           onOpenNote={(id) => go(`doc=${id}`)}
+          onChanged={(message) => {
+            setNotice(message);
+            reload();
+          }}
+        />
+      ) : null}
+
+      {initial.mode === 'list' && initial.tab === 'loads' && initial.loads && initial.register ? (
+        <LoadPanel
+          key={openLoad ?? 'list'}
+          tenantId={tenantId}
+          legalEntityId={legalEntityId}
+          screen={initial.loads}
+          register={initial.register}
+          fuels={initial.fuels}
+          customers={initial.customers}
+          locations={locations}
+          today={initial.today}
+          open={openLoad}
+          canCreate={capabilities.create}
+          canCancel={capabilities.void}
+          onOpen={(load) => {
+            setNotice(null);
+            go(load ? `tab=loads&load=${load}` : 'tab=loads');
+          }}
           onChanged={(message) => {
             setNotice(message);
             reload();

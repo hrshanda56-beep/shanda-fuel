@@ -949,4 +949,26 @@ describe('purchase orders PostgreSQL persistence', () => {
       allocations: 0,
     });
   });
+
+  it('keeps the depot on an order, and lets an amendment keep or clear it', async () => {
+    const order = await approved({ depotName: 'Msasa' });
+    const depotOf = async () => (await detail(order.id)).depotName;
+    expect(await depotOf()).toBe('Msasa');
+    const amend = (version: number, extra: Json) =>
+      transition('AmendPurchaseOrder', order.id, version, tokens.finance, {
+        reason: 'Depot check',
+        lines: order.lines.map((line) => ({
+          lineId: line.lineId,
+          productId: line.productId,
+          orderedLitres: line.orderedLitres,
+        })),
+        ...extra,
+      });
+    const kept = await amend(order.version, {});
+    expect(kept.status, JSON.stringify(kept.json)).toBe(200);
+    expect(await depotOf()).toBe('Msasa');
+    const cleared = await amend(kept.json.version as number, { depotName: null });
+    expect(cleared.status, JSON.stringify(cleared.json)).toBe(200);
+    expect(await depotOf()).toBeNull();
+  });
 });

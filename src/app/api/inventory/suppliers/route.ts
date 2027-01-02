@@ -13,8 +13,11 @@ export const GET = withRequestObservability(async (request: Request): Promise<Re
       stationId: url.searchParams.get('stationId') ?? '',
     };
     const data = await queryDeliverySuppliers(scope);
-    const trucks = await queryDeliveryTrucks(scope);
-    return NextResponse.json({ data, trucks }, { headers: { 'Cache-Control': 'no-store' } });
+    const { trucks, mayRecordCustomerLoad } = await queryDeliveryTrucks(scope);
+    return NextResponse.json(
+      { data, trucks, mayRecordCustomerLoad },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch (error) {
     return apiErrorResponse(request, error, { includeDetails: true });
   }
