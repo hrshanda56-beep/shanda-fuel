@@ -126,7 +126,7 @@ describe('local step-up fallback gate', () => {
   });
 
   it.each([
-    ['a public host', 'https://fuel.shandahr.com/api/auth/step-up', { host: 'fuel.shandahr.com' }],
+    ['a public host', 'https://shandafuel.com/api/auth/step-up', { host: 'shandafuel.com' }],
     ['a LAN address', 'http://192.168.1.20:3000/x', { host: '192.168.1.20:3000' }],
     ['a look-alike name', 'http://localhost.evil.example/x', { host: 'localhost.evil.example' }],
     [
@@ -162,13 +162,13 @@ describe('browser step-up fallback gate', () => {
     expect(clientStepUpFallbackAllowed({ ...ok, hostname: '127.0.0.1' })).toBe(true);
     expect(clientStepUpFallbackAllowed({ ...ok, clerkLoaded: true })).toBe(false);
     expect(clientStepUpFallbackAllowed({ ...ok, nodeEnv: 'production' })).toBe(false);
-    expect(clientStepUpFallbackAllowed({ ...ok, hostname: 'fuel.shandahr.com' })).toBe(false);
+    expect(clientStepUpFallbackAllowed({ ...ok, hostname: 'shandafuel.com' })).toBe(false);
     expect(clientStepUpFallbackAllowed({ ...ok, hostname: '192.168.1.20' })).toBe(false);
     expect(clientStepUpFallbackAllowed({ ...ok, hostname: '' })).toBe(false);
   });
 
   it('is never used in a production build, on any host, whether or not Clerk loaded', () => {
-    for (const hostname of ['localhost', '127.0.0.1', '[::1]', 'fuel.shandahr.com', '']) {
+    for (const hostname of ['localhost', '127.0.0.1', '[::1]', 'shandafuel.com', '']) {
       for (const clerkLoaded of [true, false]) {
         expect(clientStepUpFallbackAllowed({ clerkLoaded, hostname, nodeEnv: 'production' })).toBe(
           false,

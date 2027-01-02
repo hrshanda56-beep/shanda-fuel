@@ -51,7 +51,7 @@ describe('staging rate-limit proof safety', () => {
     for (const invalidOrigin of [
       'https://shanda-fuel-staging-git-feature.vercel.app',
       'https://staging.example.test',
-      'https://fuel.shandahr.com',
+      'https://shandafuel.com',
       'http://shanda-fuel-staging.vercel.app',
       'https://user:password@shanda-fuel-staging.vercel.app',
       'https://shanda-fuel-staging.vercel.app/app',

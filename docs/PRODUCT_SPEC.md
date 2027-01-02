@@ -487,7 +487,7 @@ A release is acceptable only when, where applicable:
 10. Relevant unit, integration, browser, accessibility, typecheck, lint, formatting, and build gates pass or have an explicitly recorded exception.
 11. Production is verified at the exact approved release SHA.
 12. Final owner review finds no unresolved P0/P1 issue.
-13. Owner handoff uses the production URL only: `https://fuel.shandahr.com`.
+13. Owner handoff uses the production URL only: `https://shandafuel.com`.
 
 ## 18. TODO — requires confirmation
 

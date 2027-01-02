@@ -8,13 +8,19 @@ Owners and administrators can add, rename and retime shifts on a live station; r
 
 # Shanda Fuel — Current Status
 
-## Depot, transport charges, customer deliveries, logistics reports (DEC-074) — 2027-01-02 (branch `feat/logistics-reports-and-transport`, uncommitted, not pushed)
+## Depot, transport charges, customer deliveries, logistics reports (DEC-074) — 2027-01-02 (branch `feat/logistics-reports-and-transport`, PR #378, not merged)
 
-Built on top of PR #377, which must merge first. **Migration 0138 is applied to local test databases only and must be applied to production before this code is deployed.** Also fixes the Chinese report filter button, which showed the category name in English. Checks: typecheck, lint, format, unit tests, production build and integration tests on a fresh local database pass (7 opt-in integration files skipped, not counted as passes). Checked in a local browser: purchase order with depot, transport price entered and changed, customer delivery, the four reports, 360px width, Chinese, and owner, finance and supervisor access. Playwright end-to-end tests have not run on this work. Chinese wording needs review by a native speaker.
+Built on top of PR #377, merged 2027-01-02. **Migration 0138 is applied to local test databases only and must be applied to production before this code is deployed.** Also fixes the Chinese report filter button, which showed the category name in English. Checks: typecheck, lint, format, unit tests, production build and integration tests on a fresh local database pass (7 opt-in integration files skipped, not counted as passes). Checked in a local browser: purchase order with depot, transport price entered and changed, customer delivery, the four reports, 360px width, Chinese, and owner, finance and supervisor access. Playwright end-to-end tests have not run on this work. Chinese wording needs review by a native speaker.
 
 Same day, from the client: transport is paid on litres received only (the "paid on" choice is gone) and a hand-written shorts / losses amount comes off the charge, on fuel and customer deliveries and in the transport report. Migration 0138 was edited in place for this, so a database that already ran the earlier copy needs its two tables changed or rebuilding. Typecheck, lint, format, unit tests, production build and integration tests on a fresh database pass (7 opt-in files skipped); changing transport on both delivery kinds, the new cost screen when recording a delivery, and the report checked in a local browser. Changing transport is now a guided flow on both screens, and recording a delivery asks cost on its own screen. The server refuses a delivery edit that would leave shorts above the charge or a price with no transporter, and refuses a fuel price save made from an out-of-date screen.
 
 ## Client feedback fixes and Logistics menu (DEC-072, DEC-073) — 2027-01-02 (branch `feat/retail-and-commercial-bulk`, PR #377, not merged, no migration)
+
+## Production domain moved to shandafuel.com (DEC-075) — 2027-01-01
+
+Operator-run cutover: Clerk production domain and DNS changed and verified, proxy set to `https://shandafuel.com/api/clerk`, `APP_URL` and the publishable key updated in Vercel with a redeploy, `fuel.shandahr.com` redirected, and `mail.shandafuel.com` verified in Resend. This entry records what the operator reported; it was not independently verified against production. **Not confirmed:** the signed-in smoke test on the new domain, and an email sent from the new address. The repository change is documentation, the sign-in `next` parsing base, a comment and test fixtures; no schema, RLS or auth-policy change. Entries below that name `fuel.shandahr.com` are history.
+
+## Client feedback fixes and Logistics menu (DEC-072, DEC-073) — 2027-01-02 (branch `feat/retail-and-commercial-bulk`, PR #377, merged 2027-01-02, no migration)
 
 Logistics menu, purchase orders up to 100,000,000 L, saved transporter and truck lists, 0 litres in opening balances, cancelling an unconfirmed delivery, Transporters page wording. This replaces the earlier "Commercial Bulk" version in PR #377. Checks: typecheck, lint, format, unit tests, production build and integration tests on a fresh local database pass; cancelling, the truck list and entering 0 litres checked in a local browser. Known limit: an empty tank still reads as "opening stock not recorded" (needs a migration). Playwright end-to-end tests run only in CI and have not run on this work. Not built: reports for logistics (next), depot on purchase orders, delivery destination and transport charges (need client answers and migrations).
 
@@ -1917,7 +1923,7 @@ Final owner handoff is not green because the following remain open:
 
 Owner handoff must use only:
 
-`https://fuel.shandahr.com`
+`https://shandafuel.com`
 
 ## 12. Observability
 

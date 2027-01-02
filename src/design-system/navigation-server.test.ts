@@ -61,7 +61,7 @@ describe('server shell session gate', () => {
     await expect(
       getServerShellAccess(
         new Headers({
-          host: 'fuel.shandahr.com',
+          host: 'shandafuel.com',
           cookie: '__session=opaque',
         }),
       ),
@@ -111,7 +111,7 @@ describe('server shell session gate', () => {
     await expect(
       getServerShellAccess(
         new Headers({
-          host: 'fuel.shandahr.com',
+          host: 'shandafuel.com',
           cookie: '__session=opaque; shanda-fuel-context=validated',
         }),
       ),
@@ -129,7 +129,7 @@ describe('server shell session gate', () => {
     await expect(
       getServerShellAccess(
         new Headers({
-          host: 'fuel.shandahr.com',
+          host: 'shandafuel.com',
           cookie: 'session_token=opaque',
         }),
       ),
@@ -143,7 +143,7 @@ describe('server shell session gate', () => {
     await expect(
       getServerShellAccess(
         new Headers({
-          host: 'fuel.shandahr.com',
+          host: 'shandafuel.com',
           cookie: '__session=opaque',
         }),
       ),
@@ -162,7 +162,7 @@ describe('server shell session gate', () => {
     await expect(
       getServerShellAccess(
         new Headers({
-          host: 'fuel.shandahr.com',
+          host: 'shandafuel.com',
           cookie: '__session=opaque',
         }),
       ),
@@ -188,7 +188,7 @@ describe('server shell session gate', () => {
     await expect(
       getServerShellAccess(
         new Headers({
-          host: 'fuel.shandahr.com',
+          host: 'shandafuel.com',
           cookie: '__session=opaque; shanda-fuel-context=validated',
         }),
       ),
@@ -200,9 +200,9 @@ describe('server shell session gate', () => {
   });
 
   it('returns signed-out for an unauthenticated request so the shell redirects', async () => {
-    await expect(getServerShellAccess(new Headers({ host: 'fuel.shandahr.com' }))).resolves.toEqual(
-      { status: 'signed-out' },
-    );
+    await expect(getServerShellAccess(new Headers({ host: 'shandafuel.com' }))).resolves.toEqual({
+      status: 'signed-out',
+    });
   });
 
   it('redirects only when verified session resolution reports unauthenticated', async () => {

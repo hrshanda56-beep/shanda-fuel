@@ -48,7 +48,7 @@ Nothing here is final until you mark it **Agree** or write your change.
 |---|---|---|---|---|
 | 20 | Starting alert numbers | Invoice due soon: 7 days. Daily report late: 1 day. Large expense: US$500. Tank difference: 20 litres. Tune after the shadow week with real figures. | Settings | |
 | 21 | Alert emails | Once a day at 07:00 Harare time. Titles and a link only, no amounts or names. Sent to the owner and finance, and each supervisor for their own station. Each person can switch it off. Starts switched off until you turn it on. | Built, switched off; needs a security check, the sending domain and your switch | |
-| 22 | Sending address | Which email address and domain should alerts come from? **alerts@fuel.shandahr.com** (a sub-address of the domain already used for the app, so it will not disturb the main company email) | Needs DNS set-up | |
+| 22 | Sending address | Which email address and domain should alerts come from? **alerts@mail.shandafuel.com** (a sub-address of the domain used for the app; DEC-072) | Needs DNS set-up | |
 
 ## Housekeeping
 

@@ -15,7 +15,7 @@ import {
 // to the route or service that consumes the authenticated request.
 const clerkProxy = clerkMiddleware({
   // Server-side auth talks directly to Clerk; the browser still uses the
-  // same-origin proxy configured by NEXT_PUBLIC_CLERK_PROXY_URL.
+  // same-origin proxy path passed to ClerkProvider in app/layout.tsx.
   proxyUrl: '',
   frontendApiProxy: { enabled: true, path: '/api/clerk' },
 });

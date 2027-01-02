@@ -43,8 +43,8 @@ const INVITE_PATH = /^\/invite\/[A-Za-z0-9_-]{1,512}$/;
 
 function safeStationPath(next: string): string | undefined {
   try {
-    const target = new URL(next, 'https://fuel.shandahr.com');
-    if (target.origin !== 'https://fuel.shandahr.com') return undefined;
+    const target = new URL(next, 'https://shandafuel.com');
+    if (target.origin !== 'https://shandafuel.com') return undefined;
     if (decodeURIComponent(target.pathname).includes('\\')) return undefined;
     if (!target.pathname.startsWith('/stations/')) return undefined;
     if (!target.searchParams.get('tenantId') || !target.searchParams.get('stationId')) {

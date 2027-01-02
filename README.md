@@ -6,7 +6,7 @@ Status: See [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) for the
 canonical implementation and release snapshot. This README is orientation
 material, not a source of truth.
 
-The initial operating context is TEI Oils / Triumph Energy Investments in Zimbabwe, while the product is designed as reusable SaaS for multiple fuel businesses. Product domain: `fuel.shandahr.com`. Tenant isolation and traceable source-of-truth ledgers are foundational requirements.
+The initial operating context is TEI Oils / Triumph Energy Investments in Zimbabwe, while the product is designed as reusable SaaS for multiple fuel businesses. Product domain: `shandafuel.com`. Tenant isolation and traceable source-of-truth ledgers are foundational requirements.
 
 ## Start here
 
