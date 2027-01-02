@@ -5022,7 +5022,7 @@
   "The delivery is already linked to a purchase order line": "该到货已关联采购订单行",
   "A {} purchase order keeps its delivery links": "{}状态的采购订单保留其到货关联",
   "The delivery is not linked to this order": "该到货未关联到此订单",
-  "Enter litres between 1 and 100,000, for example 10,000.": "请输入 1 到 100,000 之间的升数，例如 10,000。",
+  "Enter litres between 1 and 100,000,000, for example 10,000.": "请输入 1 到 100,000,000 之间的升数，例如 10,000。",
   "Use at most 3 decimals, for example 10,000.5.": "最多 3 位小数，例如 10,000.5。",
   "The purchase order was not found": "未找到采购订单",
   "The invoice checks could not be loaded.": "无法加载发票核对。",

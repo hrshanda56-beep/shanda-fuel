@@ -8,9 +8,13 @@ Owners and administrators can add, rename and retime shifts on a live station; r
 
 # Shanda Fuel — Current Status
 
-## Production domain moved to shandafuel.com (DEC-072) — 2027-01-01
+## Production domain moved to shandafuel.com (DEC-075) — 2027-01-01
 
 Operator-run cutover: Clerk production domain and DNS changed and verified, proxy set to `https://shandafuel.com/api/clerk`, `APP_URL` and the publishable key updated in Vercel with a redeploy, `fuel.shandahr.com` redirected, and `mail.shandafuel.com` verified in Resend. This entry records what the operator reported; it was not independently verified against production. **Not confirmed:** the signed-in smoke test on the new domain, and an email sent from the new address. The repository change is documentation, the sign-in `next` parsing base, a comment and test fixtures; no schema, RLS or auth-policy change. Entries below that name `fuel.shandahr.com` are history.
+
+## Client feedback fixes and Logistics menu (DEC-072, DEC-073) — 2027-01-02 (branch `feat/retail-and-commercial-bulk`, PR #377, merged 2027-01-02, no migration)
+
+Logistics menu, purchase orders up to 100,000,000 L, saved transporter and truck lists, 0 litres in opening balances, cancelling an unconfirmed delivery, Transporters page wording. This replaces the earlier "Commercial Bulk" version in PR #377. Checks: typecheck, lint, format, unit tests, production build and integration tests on a fresh local database pass; cancelling, the truck list and entering 0 litres checked in a local browser. Known limit: an empty tank still reads as "opening stock not recorded" (needs a migration). Playwright end-to-end tests run only in CI and have not run on this work. Not built: reports for logistics (next), depot on purchase orders, delivery destination and transport charges (need client answers and migrations).
 
 ## English and Chinese (DEC-069) — 2027-01-01 (branch `bi-lingual`, uncommitted, not pushed, no migration)
 

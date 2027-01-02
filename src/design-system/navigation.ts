@@ -27,7 +27,11 @@ export type NavigationKey =
   | 'purchasing'
   | 'expenses'
   | 'sales-documents'
+  | 'noic-memo'
+  | 'sord-numbers'
   | 'release-notes'
+  | 'release-register'
+  | 'release-authority'
   | 'profitability'
   | 'fuel-deliveries'
   | 'payments-due'
@@ -36,7 +40,14 @@ export type NavigationKey =
   | 'settings';
 
 export type NavigationSectionKey =
-  'my-shift' | 'today' | 'operations' | 'finance' | 'suppliers' | 'reports' | 'settings';
+  | 'my-shift'
+  | 'today'
+  | 'operations'
+  | 'finance'
+  | 'logistics'
+  | 'suppliers'
+  | 'reports'
+  | 'settings';
 
 export type NavigationProjection = {
   key: NavigationKey;
@@ -109,7 +120,7 @@ export const navigationSections: readonly NavigationSection[] = [
   },
   {
     key: 'operations',
-    label: 'Operations',
+    label: 'Retail',
     icon: 'fuel',
     items: [
       {
@@ -204,15 +215,6 @@ export const navigationSections: readonly NavigationSection[] = [
         match: [/^\/sales-documents(\/|$)/],
       },
       {
-        key: 'release-notes',
-        label: 'Release notes',
-        searchLabel: 'Release notes',
-        icon: 'truck',
-        destination: { kind: 'route', path: '/release-notes' },
-        availability: 'active',
-        match: [/^\/release-notes(\/|$)/],
-      },
-      {
         key: 'profitability',
         label: 'Profits',
         searchLabel: 'Profits',
@@ -238,6 +240,59 @@ export const navigationSections: readonly NavigationSection[] = [
         destination: { kind: 'route', path: '/customers/staff-benefit' },
         availability: 'active',
         match: [/^\/customers\/staff-benefit(\/|$)/],
+      },
+    ],
+  },
+  {
+    key: 'logistics',
+    label: 'Logistics',
+    icon: 'truck',
+    // One screen with tabs: each entry is a tab of it, told apart by navigationLocation().
+    items: [
+      {
+        key: 'noic-memo',
+        label: 'NOIC memo',
+        searchLabel: 'NOIC memo',
+        icon: 'clipboard-check',
+        destination: { kind: 'route', path: '/release-notes?tab=memo' },
+        availability: 'active',
+        match: [/^\/release-notes\?tab=memo$/],
+      },
+      {
+        key: 'sord-numbers',
+        label: 'S-ORD numbers',
+        searchLabel: 'S-ORD numbers',
+        icon: 'drop',
+        destination: { kind: 'route', path: '/release-notes?tab=sord' },
+        availability: 'active',
+        match: [/^\/release-notes\?tab=sord$/],
+      },
+      {
+        key: 'release-notes',
+        label: 'Release notes',
+        searchLabel: 'Release notes',
+        icon: 'receipt',
+        destination: { kind: 'route', path: '/release-notes' },
+        availability: 'active',
+        match: [/^\/release-notes(\/|$)/],
+      },
+      {
+        key: 'release-register',
+        label: 'Depots, trucks & drivers',
+        searchLabel: 'Depots, trucks & drivers',
+        icon: 'truck',
+        destination: { kind: 'route', path: '/release-notes?tab=register' },
+        availability: 'active',
+        match: [/^\/release-notes\?tab=register$/],
+      },
+      {
+        key: 'release-authority',
+        label: 'Stamp & signatures',
+        searchLabel: 'Stamp & signatures',
+        icon: 'user-check',
+        destination: { kind: 'route', path: '/release-notes?tab=authority' },
+        availability: 'active',
+        match: [/^\/release-notes\?tab=authority$/],
       },
     ],
   },
@@ -498,8 +553,9 @@ export function resolveNavigationItem(
   }
 }
 
-function withQuery(path: string, context: WorkContext, includeStation: boolean) {
-  const query = new URLSearchParams();
+function withQuery(destination: string, context: WorkContext, includeStation: boolean) {
+  const [path = destination, own] = destination.split('?');
+  const query = new URLSearchParams(own);
   for (const name of FORWARDED_PARAMS) {
     const value = context[name];
     if (value) query.set(name, value);
@@ -528,14 +584,15 @@ export function resolveNavigation(
 }
 
 /**
- * The phone bottom bar mirrors the desktop top-level groups: Today, Operations and Finance, with
- * My Shift first for staff who have one. Suppliers, Reports and Settings live behind "More".
+ * The phone bottom bar mirrors the desktop top-level groups: Today, Retail, Finance and
+ * Logistics, with My Shift first for staff who have one. Suppliers, Reports and Settings live behind "More".
  */
 const MOBILE_NAVIGATION_SECTIONS: readonly NavigationSectionKey[] = [
   'my-shift',
   'today',
   'operations',
   'finance',
+  'logistics',
 ];
 
 export type MobileNavigationItem = Extract<ResolvedNavigationItem, { state: 'link' }> & {
@@ -567,6 +624,16 @@ export function selectMobileNavigationItems(
       },
     ];
   });
+}
+
+/**
+ * What `match` patterns are tested against: the pathname, plus the tab on the one screen whose
+ * tabs are separate menu entries (Release notes).
+ */
+export function navigationLocation(pathname: string | null, search: string): string | null {
+  if (pathname !== '/release-notes') return pathname;
+  const tab = new URLSearchParams(search).get('tab');
+  return tab ? `${pathname}?tab=${tab}` : pathname;
 }
 
 export function isNavigationItemActive(

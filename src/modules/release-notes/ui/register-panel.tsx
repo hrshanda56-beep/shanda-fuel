@@ -55,6 +55,7 @@ export function RegisterPanel({
       <div className={styles.page}>
         <TruckWizard
           row={editing.row}
+          transporters={register.transporters}
           command={command}
           scope={scope}
           onCancel={() => setEditing(null)}

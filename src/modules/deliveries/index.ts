@@ -16,6 +16,7 @@ export type {
   WaterTestResult,
 } from './domain';
 export {
+  cancelDeliveryFromRequest,
   recordDeliveryCompartmentsFromRequest,
   recordDeliveryDriverConfirmationFromRequest,
   recordDeliveryLossClaimFromRequest,

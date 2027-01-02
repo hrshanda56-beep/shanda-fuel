@@ -8,7 +8,7 @@ import { Checkbox, OTHER_VALUE, Select } from '@/design-system/forms';
 import { formatQuantity, type QuantityUnit } from '@/design-system/formatters';
 import { useToast } from '@/design-system/feedback-provider';
 import { Modal } from '@/design-system/modal';
-import { Button, StatusBadge } from '@/design-system/primitives';
+import { Button, Field, StatusBadge } from '@/design-system/primitives';
 import { StepUpDialog } from '../../setup/ui/step-up-dialog';
 import { RecordDelivery, type DeliveryEdit } from './record-delivery';
 import { PurchaseOrderChoice } from './purchase-order-choice';
@@ -264,6 +264,12 @@ export function DeliveryDetails({
   }, []);
   /** One key per confirm attempt, so a retry after the identity check is not a second confirm. */
   const confirmKey = useRef(crypto.randomUUID());
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelStepUp, setCancelStepUp] = useState(false);
+  const cancelKey = useRef({ reason: '', key: '' });
   const [message, setMessage] = useState<{ tone: 'positive' | 'critical'; text: string } | null>(
     null,
   );
@@ -281,6 +287,44 @@ export function DeliveryDetails({
   const waterChanged = editable && JSON.stringify(water) !== saved.water;
   const driverChanged = driverEditable && JSON.stringify(driver) !== saved.driver;
   const hasChanges = compartmentsChanged || waterChanged || driverChanged;
+
+  async function cancelDelivery() {
+    const reason = cancelReason.trim();
+    if (reason.length < 3) {
+      setCancelError('Say why this delivery is being cancelled.');
+      return;
+    }
+    setCancelling(true);
+    setCancelError(null);
+    // The same reason retried is the same request; a new reason is a new one.
+    if (cancelKey.current.reason !== reason) {
+      cancelKey.current = { reason, key: crypto.randomUUID() };
+    }
+    try {
+      await send(
+        'CancelDelivery',
+        {
+          tenantId: context.tenantId,
+          stationId: context.stationId,
+          deliveryId: delivery.id,
+          reason,
+        },
+        { key: cancelKey.current.key },
+      );
+      setCancelOpen(false);
+      await reload();
+      toast.success('The delivery is cancelled.');
+    } catch (error) {
+      if (error instanceof CommandError && error.code === 'STEP_UP_REQUIRED') {
+        setCancelOpen(false);
+        setCancelStepUp(true);
+      } else {
+        setCancelError(error instanceof Error ? error.message : 'It could not be cancelled.');
+      }
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   async function reload() {
     const params = new URLSearchParams({
@@ -553,6 +597,11 @@ export function DeliveryDetails({
           {!canEdit && !editing && canEditDriver ? (
             <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
               Update driver confirmation
+            </Button>
+          ) : null}
+          {!editing && canEdit && data.canCancel ? (
+            <Button variant="quiet" size="sm" onClick={() => setCancelOpen(true)}>
+              Cancel delivery
             </Button>
           ) : null}
           {!editing && canEdit && data.canConfirm ? (
@@ -1080,6 +1129,46 @@ export function DeliveryDetails({
           </Notice>
         ) : null}
       </Modal>
+
+      <Modal
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        title="Cancel this delivery?"
+        description="Use this for an entry made by mistake or as a trial. No fuel was added to the tank. It leaves the list of deliveries but stays on record, and it cannot be brought back."
+        size="sm"
+        footer={
+          <>
+            <Button variant="quiet" disabled={cancelling} onClick={() => setCancelOpen(false)}>
+              Keep it
+            </Button>
+            <Button loading={cancelling} onClick={() => void cancelDelivery()}>
+              Cancel delivery
+            </Button>
+          </>
+        }
+      >
+        <Field id="dd-cancel-reason" label="Why?" error={cancelError ?? undefined} required>
+          <textarea
+            id="dd-cancel-reason"
+            value={cancelReason}
+            maxLength={500}
+            onChange={(event) => setCancelReason(event.target.value)}
+          />
+        </Field>
+      </Modal>
+
+      <StepUpDialog
+        open={cancelStepUp}
+        tenantId={context.tenantId}
+        description="Cancelling this delivery needs a fresh identity check. Nothing is cancelled until you do."
+        confirmLabel="Confirm and continue"
+        onCancel={() => setCancelStepUp(false)}
+        onVerified={() => {
+          setCancelStepUp(false);
+          setCancelOpen(true);
+          void cancelDelivery();
+        }}
+      />
 
       <StepUpDialog
         open={stepUpOpen}

@@ -87,7 +87,7 @@ for (const width of [390, 1280])
     await expect(trigger).toHaveAttribute('aria-label', /Alpha station/);
     const stationNavigation = page.locator(width < 700 ? '.shell-mobile-nav' : '.shell-sidebar');
     await stationNavigation
-      .getByRole('link', { name: width < 700 ? 'Operations' : 'Customers', exact: true })
+      .getByRole('link', { name: width < 700 ? 'Retail' : 'Customers', exact: true })
       .click();
     await expect(page).toHaveURL(new RegExp(`stationId=${station}`));
     await expect(trigger).toHaveAttribute('aria-label', /Alpha station/);
@@ -104,7 +104,7 @@ for (const width of [390, 1280])
     expect(posts.at(-1)?.pathname).toBe('/cash');
     const nav = page.locator(width < 700 ? '.shell-mobile-nav' : '.shell-sidebar');
     await nav
-      .getByRole('link', { name: width < 700 ? 'Operations' : 'Customers', exact: true })
+      .getByRole('link', { name: width < 700 ? 'Retail' : 'Customers', exact: true })
       .click();
     await expect(page).toHaveURL(/allStations=true/);
     await expect(page.locator('.shell-context-pill')).toHaveAttribute('aria-label', /All stations/);

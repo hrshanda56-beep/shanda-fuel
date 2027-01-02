@@ -91,7 +91,7 @@ export async function getNoicMemoScreenFromRequest(
     `);
     const suppliers = await transaction.execute<{ id: string; legal_name: string }>(sql`
       select id, legal_name from app.suppliers
-      where tenant_id = ${context.tenantId} order by legal_name limit 500
+      where tenant_id = ${context.tenantId} and provides_fuel order by legal_name limit 500
     `);
     return {
       memos: memos.map(toMemo),

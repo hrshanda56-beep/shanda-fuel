@@ -14,6 +14,7 @@ import { Button, Card, ErrorState, Field, SuccessState } from '@/design-system/p
 import { DocumentAttachments } from '../../documents/ui/document-attachments';
 import { StepUpDialog } from '../../setup/ui/step-up-dialog';
 import type { DeliveryTank } from '../queries';
+import { TruckField, type SavedTruck } from './truck-field';
 import {
   clearDraft,
   draftStorageKey,
@@ -331,6 +332,7 @@ export function RecordDelivery({
       }[]
     | null
   >(null);
+  const [savedTrucks, setSavedTrucks] = useState<readonly SavedTruck[]>([]);
   const [supplierId, setSupplierId] = useState(start?.supplierId ?? '');
   // A tank is chosen on purpose, unless the station has only one (then there is nothing to choose).
   const [tankId, setTankId] = useState(start?.tankId ?? (tanks.length === 1 ? tanks[0]!.id : ''));
@@ -589,6 +591,7 @@ export function RecordDelivery({
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('failed'))))
       .then(
         (body: {
+          trucks?: SavedTruck[];
           data: {
             id: string;
             code: string;
@@ -596,7 +599,8 @@ export function RecordDelivery({
             providesFuel?: boolean;
             providesTransport?: boolean;
           }[];
-        }) =>
+        }) => {
+          setSavedTrucks(body.trucks ?? []);
           setSuppliers(
             body.data.map((row) => ({
               id: row.id,
@@ -605,7 +609,8 @@ export function RecordDelivery({
               providesFuel: row.providesFuel ?? true,
               providesTransport: row.providesTransport ?? false,
             })),
-          ),
+          );
+        },
       )
       .catch(() => {
         if (!controller.signal.aborted) setSuppliers([]);
@@ -1208,14 +1213,13 @@ export function RecordDelivery({
         <WizardStep wizard={wizard} title="Who brought it?" hint="Optional.">
           {carrierField('rd-transporter', 'Who is the transporter?')}
           <WizardPair>
-            <Field id="rd-truck" label="Truck registration" optional>
-              <input
-                id="rd-truck"
-                autoComplete="off"
-                value={truck}
-                onChange={(event) => setTruck(event.target.value)}
-              />
-            </Field>
+            <TruckField
+              id="rd-truck"
+              trucks={savedTrucks}
+              carrier={carrierName}
+              value={truck}
+              onChange={setTruck}
+            />
             <Field id="rd-driver" label="Driver" optional>
               <input
                 id="rd-driver"
@@ -1530,13 +1534,13 @@ export function RecordDelivery({
               >
                 <div className="rd-grid">
                   {carrierField('rd-transporter', 'Transporter')}
-                  <Field id="rd-truck" label="Truck registration" optional>
-                    <input
-                      id="rd-truck"
-                      value={truck}
-                      onChange={(event) => setTruck(event.target.value)}
-                    />
-                  </Field>
+                  <TruckField
+                    id="rd-truck"
+                    trucks={savedTrucks}
+                    carrier={carrierName}
+                    value={truck}
+                    onChange={setTruck}
+                  />
                   <Field id="rd-driver" label="Driver" optional>
                     <input
                       id="rd-driver"

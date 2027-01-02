@@ -99,18 +99,28 @@ export function checkAsOf(asOf: string, today?: string): Errors {
   return problem ? { asOf: problem } : {};
 }
 
+/** A tank said to hold 0: the same as "None", so nothing is recorded for it. */
+export function isEmptyTank(litres: string): boolean {
+  const value = decimal(litres, 3);
+  return value !== null && isZero(value);
+}
+
 export function checkLitres(entry: TankEntry, capacityLitres: string, word = 'litres'): Errors {
   const errors: Errors = {};
   const litres = decimal(entry.litres, 3);
-  if (litres === null || isZero(litres)) {
+  if (litres === null) {
     errors.litres = `Enter how many ${word} are in the tank, or choose None.`;
   } else if (exceeds(litres, capacityLitres)) {
     errors.litres = `The tank only holds ${Number(capacityLitres).toLocaleString('en-US')} ${word}.`;
   }
   if (entry.value.trim()) {
     const value = decimal(entry.value, 4);
-    if (value === null || isZero(value)) {
+    // An empty tank may say it is worth 0; fuel that is there may not.
+    const empty = litres !== null && isZero(litres);
+    if (value === null || (isZero(value) && !empty)) {
       errors.value = 'Enter the value in US$, or leave this empty.';
+    } else if (empty && !isZero(value)) {
+      errors.value = 'An empty tank has no value. Enter 0 or leave this empty.';
     }
   }
   return errors;

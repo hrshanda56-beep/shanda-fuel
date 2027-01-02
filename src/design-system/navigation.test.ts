@@ -5,6 +5,7 @@ import {
   homeRouteFor,
   isNavigationItemActive,
   isSingleDestinationSection,
+  navigationLocation,
   navigationSections,
   readWorkContext,
   navigationWorkContext,
@@ -23,8 +24,9 @@ describe('grouped navigation model', () => {
     expect(navigationSections.map((section) => section.label)).toEqual([
       'My shift',
       'Today',
-      'Operations',
+      'Retail',
       'Finance',
+      'Logistics',
       'Suppliers',
       'Reports',
       'Settings',
@@ -34,7 +36,7 @@ describe('grouped navigation model', () => {
   it('renders single-destination sections as links and multi-item sections as groups', () => {
     expect(
       navigationSections.filter((s) => !isSingleDestinationSection(s)).map((s) => s.key),
-    ).toEqual(['operations', 'finance', 'suppliers', 'reports']);
+    ).toEqual(['operations', 'finance', 'logistics', 'suppliers', 'reports']);
   });
 
   it('uses unique keys so projections are unambiguous', () => {
@@ -51,7 +53,6 @@ describe('navigation projection', () => {
       entry.key === 'settlements' ||
       entry.key === 'expenses' ||
       entry.key === 'sales-documents' ||
-      entry.key === 'release-notes' ||
       entry.key === 'profitability' ||
       entry.key === 'customers' ||
       entry.key === 'staff-benefit'
@@ -127,10 +128,14 @@ describe('navigation destinations', () => {
       'Provider payouts',
       'Expenses',
       'Quotes & invoices',
-      'Release notes',
       'Profits',
       'Customers',
       'Staff fuel benefit',
+      'NOIC memo',
+      'S-ORD numbers',
+      'Release notes',
+      'Depots, trucks & drivers',
+      'Stamp & signatures',
       'Suppliers',
       'Transporters',
       'Payments due',
@@ -143,15 +148,21 @@ describe('navigation destinations', () => {
 });
 
 describe('mobile navigation projection', () => {
-  it('mirrors the desktop groups: Today, Operations and Finance', () => {
+  it('mirrors the desktop groups: Today, Retail, Finance and Logistics', () => {
     const items = selectMobileNavigationItems(resolveNavigation(syntheticNavigationProjection, {}));
 
     expect(items.map((entry) => [entry.key, entry.mobileLabel])).toEqual([
       ['today', 'Today'],
-      ['operations', 'Operations'],
+      ['operations', 'Retail'],
       ['finance', 'Finance'],
+      ['logistics', 'Logistics'],
     ]);
-    expect(items.map((entry) => entry.href)).toEqual(['/', '/operations/daily', '/finance']);
+    expect(items.map((entry) => entry.href)).toEqual([
+      '/',
+      '/operations/daily',
+      '/finance',
+      '/release-notes?tab=memo',
+    ]);
     expect(items.every((entry) => entry.state === 'link')).toBe(true);
   });
 
@@ -164,7 +175,12 @@ describe('mobile navigation projection', () => {
     const items = selectMobileNavigationItems(resolveNavigation(projection, {}));
 
     // Operations opens its next usable page; Finance has no usable first page, so it opens Cash.
-    expect(items.map((entry) => entry.key)).toEqual(['today', 'operations', 'finance']);
+    expect(items.map((entry) => entry.key)).toEqual([
+      'today',
+      'operations',
+      'finance',
+      'logistics',
+    ]);
     expect(items.map((entry) => entry.href)).not.toContain('/operations/daily');
     expect(items.map((entry) => entry.href)).not.toContain('/finance');
   });
@@ -203,6 +219,26 @@ describe('current-route indication', () => {
   ])('%s marks %s as current', (pathname, key) => {
     const active = allItems.filter((entry) => isNavigationItemActive(entry, pathname));
     expect(active.map((entry) => entry.key)).toEqual([key]);
+  });
+
+  it.each([
+    ['', 'release-notes'],
+    ['?doc=abc', 'release-notes'],
+    ['?new=1', 'release-notes'],
+    ['?tab=memo&memo=new', 'noic-memo'],
+    ['?tab=sord', 'sord-numbers'],
+    ['?tab=register&tenantId=t', 'release-register'],
+    ['?tab=authority', 'release-authority'],
+  ])('/release-notes%s marks %s as current', (search, key) => {
+    const location = navigationLocation('/release-notes', search);
+    const active = allItems.filter((entry) => isNavigationItemActive(entry, location));
+    expect(active.map((entry) => entry.key)).toEqual([key]);
+  });
+
+  it('keeps the tab and the work context together in a menu link', () => {
+    expect(resolveNavigationItem(item('noic-memo'), { tenantId: 't-1' })).toMatchObject({
+      href: '/release-notes?tab=memo&tenantId=t-1',
+    });
   });
 
   it('does not mark Today for nested routes', () => {

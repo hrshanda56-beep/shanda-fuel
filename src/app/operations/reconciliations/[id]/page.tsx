@@ -37,10 +37,7 @@ export default async function OperationsReconciliationPage({
 
   return (
     <AppShell
-      breadcrumbs={[
-        { label: 'Operations', href: '/operations/daily' },
-        { label: 'Reconciliation' },
-      ]}
+      breadcrumbs={[{ label: 'Retail', href: '/operations/daily' }, { label: 'Reconciliation' }]}
     >
       {context ? (
         <DailyOperationsWorkspace context={context} />

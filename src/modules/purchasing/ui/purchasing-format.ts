@@ -293,7 +293,7 @@ export function checkOrderLines(
     const word = kg ? 'kilograms' : 'litres';
     const one = kg ? 'kilogram' : 'litre';
     const litres = line.litres.trim().replace(/,/g, '');
-    // The allowed range is the one the server enforces: 1 to 100,000, up to 3 decimals.
+    // The allowed range is the one the server enforces: 1 to 100,000,000, up to 3 decimals.
     const litresProblem = EXACT_NUMBER.test(litres) ? checkPoLitres(litres) : PO_LITRES_RANGE;
     if (litresProblem) {
       return {

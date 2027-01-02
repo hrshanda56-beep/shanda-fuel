@@ -421,6 +421,16 @@
   white-space: nowrap;
 }
 
+/* A long page name inside a section takes a second line instead of spilling out of the sidebar. */
+.nav-group-items,
+.nav-group-items > li {
+  min-width: 0;
+}
+
+.nav-group-items .nav-label {
+  white-space: normal;
+}
+
 /* Current route: a raised neutral surface, heavier weight, accent icon. */
 .nav-row[aria-current='page'],
 .nav-group-toggle[data-contains-current][aria-expanded='false'] {

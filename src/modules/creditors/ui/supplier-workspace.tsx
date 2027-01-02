@@ -350,7 +350,9 @@ export function SupplierWorkspace({
       const result: unknown = await response.json();
       if (!response.ok) throw new Error(getErrorMessage(result, 'Supplier could not be created'));
 
-      setCreateSuccess(`Supplier ${code} was created.`);
+      setCreateSuccess(
+        transportersOnly ? `Transporter ${code} was created.` : `Supplier ${code} was created.`,
+      );
       setCreateOpen(false);
       await loadSummary(current);
     } catch (cause) {
@@ -385,11 +387,20 @@ export function SupplierWorkspace({
       {!contextLoading && !contextError && !hasRequiredContext ? (
         <ContextRequiredState
           title="Select a legal entity"
-          message="Choose a company from the work context to see what it owes suppliers."
+          message={
+            transportersOnly
+              ? 'Choose a company from the work context to see its transporters.'
+              : 'Choose a company from the work context to see what it owes suppliers.'
+          }
         />
       ) : null}
 
-      {createSuccess ? <SuccessState title="Supplier created" message={createSuccess} /> : null}
+      {createSuccess ? (
+        <SuccessState
+          title={transportersOnly ? 'Transporter created' : 'Supplier created'}
+          message={createSuccess}
+        />
+      ) : null}
 
       {hasRequiredContext && supplierSelection ? (
         <NotchedCard
@@ -416,14 +427,18 @@ export function SupplierWorkspace({
                   <input
                     id="supplier-search"
                     type="search"
-                    aria-label="Search suppliers"
+                    aria-label={transportersOnly ? 'Search transporters' : 'Search suppliers'}
                     value={searchTerm}
                     onChange={(event) => setSearchTerm(event.target.value)}
-                    placeholder="Search suppliers…"
+                    placeholder={transportersOnly ? 'Search transporters…' : 'Search suppliers…'}
                     autoComplete="off"
                   />
                 </label>
-                <div className="list-filters" role="group" aria-label="Filter suppliers">
+                <div
+                  className="list-filters"
+                  role="group"
+                  aria-label={transportersOnly ? 'Filter transporters' : 'Filter suppliers'}
+                >
                   {FILTERS.map((item) => (
                     <button
                       key={item.value}
@@ -432,7 +447,7 @@ export function SupplierWorkspace({
                       aria-pressed={filter === item.value}
                       onClick={() => setFilter(item.value)}
                     >
-                      {item.label}
+                      {transportersOnly && item.value === 'all' ? 'All transporters' : item.label}
                       <span>{filterCount(item.value)}</span>
                     </button>
                   ))}
@@ -441,7 +456,11 @@ export function SupplierWorkspace({
             ) : null}
           </div>
 
-          {loading ? <LoadingState label="Loading supplier balances" /> : null}
+          {loading ? (
+            <LoadingState
+              label={transportersOnly ? 'Loading transporters' : 'Loading supplier balances'}
+            />
+          ) : null}
           {error ? (
             <ErrorState
               message={error}
@@ -464,14 +483,14 @@ export function SupplierWorkspace({
             <EmptyState
               layout="block"
               icon="search"
-              title="No matching suppliers"
+              title={transportersOnly ? 'No matching transporters' : 'No matching suppliers'}
               message="Try a different name or code."
             />
           ) : null}
           {listReady && filteredRows.length > 0 ? (
             <div className="list-table supplier-table">
               <div className="list-head" aria-hidden="true">
-                <span>Supplier</span>
+                <span>{transportersOnly ? 'Transporter' : 'Supplier'}</span>
                 <span>Status</span>
                 <span>Not yet due</span>
                 <span>Overdue</span>
@@ -479,7 +498,10 @@ export function SupplierWorkspace({
                 <span>Credit</span>
                 <span />
               </div>
-              <ul className="list-rows" aria-label="Supplier balances">
+              <ul
+                className="list-rows"
+                aria-label={transportersOnly ? 'Transporters' : 'Supplier balances'}
+              >
                 {filteredRows.map((row) => {
                   const href = buildContextHref(
                     `/suppliers/${encodeURIComponent(row.supplierId)}`,
@@ -547,7 +569,7 @@ export function SupplierWorkspace({
         onClose={() => {
           if (!creating) setCreateOpen(false);
         }}
-        title="Add supplier"
+        title={transportersOnly ? 'Add transporter' : 'Add supplier'}
         presentation="page"
         backLabel={transportersOnly ? 'Transporters' : 'Suppliers'}
         dismissible={!creating}

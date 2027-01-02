@@ -270,6 +270,8 @@ export type DeliveryDetail = Readonly<{
   waterTestRequired: boolean;
   /** Only people who may manage deliveries are offered the Confirm button. */
   canConfirm: boolean;
+  /** Owner and administrator: may cancel a delivery that was never confirmed. */
+  canCancel: boolean;
   /** Tanks of this delivery's fuel that it can go into, for the edit form. */
   tanks: readonly DeliveryTank[];
   delivery: Readonly<{
@@ -559,6 +561,7 @@ export async function queryDeliveryDetail(input: {
         stationTimezone: context.stationTimezone,
         waterTestRequired: settings[0]?.water_test_required ?? false,
         canConfirm: roleAllows(context, 'inventory.delivery.manage'),
+        canCancel: roleAllows(context, 'tenant.manage'),
         tanks: tanks.map((row) => ({
           id: row.id,
           code: row.code,

@@ -15,7 +15,7 @@ const litres = z
   .string()
   .min(1)
   .max(24)
-  // 1 to 100,000 litres with at most 3 decimals: the same check, and words, as the order screen.
+  // 1 to 100,000,000 litres with at most 3 decimals: the same check, and words, as the order screen.
   .superRefine((value, ctx) => {
     const problem = checkPoLitres(value);
     if (problem) ctx.addIssue({ code: 'custom', message: problem });

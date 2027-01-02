@@ -40,6 +40,7 @@ import {
   checkBalance,
   checkDue,
   checkLitres,
+  isEmptyTank,
   checkPick,
   checkReference,
   countEntered,
@@ -504,7 +505,12 @@ function Questions({
               const found = checkLitres(entry, tank.capacityLitres);
               wizard.setErrors(found);
               if (Object.keys(found).length > 0) return wizard.setFocusId(Object.keys(found)[0]!);
-              record('tank', wizard.index, entry.litres, tank.code);
+              record(
+                'tank',
+                wizard.index,
+                isEmptyTank(entry.litres) ? null : entry.litres,
+                tank.code,
+              );
             }}
             extra={
               <Button
