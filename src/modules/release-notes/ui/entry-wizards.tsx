@@ -21,6 +21,7 @@ import type {
   ReleaseNoteSignatoryRow,
   ReleaseNoteTruckRow,
 } from '../queries';
+import { TransporterField } from './transporter-field';
 import type { useReleaseNoteCommand } from './use-release-note-command';
 import styles from './release-notes.module.css';
 
@@ -54,7 +55,8 @@ export function TruckWizard({
   scope,
   onCancel,
   onSaved,
-}: Common & { row: ReleaseNoteTruckRow | null }) {
+  transporters,
+}: Common & { row: ReleaseNoteTruckRow | null; transporters: readonly string[] }) {
   type Step = 'reg' | 'trailer' | 'transporter' | 'status' | 'review';
   const [reg, setReg] = useState(row?.truckReg ?? '');
   const [trailer, setTrailer] = useState(row?.trailerReg ?? '');
@@ -145,15 +147,12 @@ export function TruckWizard({
         ) : null}
         {step === 'transporter' ? (
           <WizardStep wizard={wizard} title="Which transport company owns it?">
-            <Field id="tw-transporter" label="Transporter" optional>
-              <input
-                id="tw-transporter"
-                value={transporter}
-                onChange={(e) => setTransporter(e.target.value)}
-                maxLength={120}
-                autoComplete="off"
-              />
-            </Field>
+            <TransporterField
+              id="tw-transporter"
+              transporters={transporters}
+              value={transporter}
+              onChange={setTransporter}
+            />
             <WizardActions wizard={wizard} onContinue={next} />
           </WizardStep>
         ) : null}

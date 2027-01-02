@@ -106,3 +106,48 @@ export async function queryDeliverySuppliers(input: {
     },
   );
 }
+
+export type DeliveryTruckOption = Readonly<{
+  /** As it is kept on a delivery: the truck, and its trailer when it pulls one. */
+  registration: string;
+  transporterName: string | null;
+}>;
+
+/**
+ * Trucks saved for the station's company, to pick from when recording a delivery. Registration and
+ * owner only. The same inventory.view read as the suppliers above.
+ */
+export async function queryDeliveryTrucks(input: {
+  request: Request;
+  tenantId: string;
+  stationId: string;
+}): Promise<DeliveryTruckOption[]> {
+  const parsed = z
+    .object({ tenantId: z.string().uuid(), stationId: z.string().uuid() })
+    .parse({ tenantId: input.tenantId, stationId: input.stationId });
+  return withInventoryReadContext(
+    input.request,
+    parsed.tenantId,
+    parsed.stationId,
+    async (transaction, context) => {
+      authorizeInventoryCommand(context, 'inventory.view');
+      const rows = await transaction.execute<{
+        truck_reg: string;
+        trailer_reg: string | null;
+        transporter_name: string | null;
+      }>(sql`
+        select t.truck_reg, t.trailer_reg, t.transporter_name
+        from app.release_note_trucks t
+        join app.stations s on s.tenant_id = t.tenant_id and s.legal_entity_id = t.legal_entity_id
+        where t.tenant_id = ${context.tenantId} and s.id = ${context.stationId}
+          and t.status = 'ACTIVE'
+        order by t.truck_reg
+        limit 500
+      `);
+      return rows.map((row) => ({
+        registration: row.trailer_reg ? `${row.truck_reg} + ${row.trailer_reg}` : row.truck_reg,
+        transporterName: row.transporter_name,
+      }));
+    },
+  );
+}

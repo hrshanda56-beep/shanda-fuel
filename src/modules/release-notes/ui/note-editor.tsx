@@ -20,6 +20,7 @@ import {
 } from '@/design-system/wizard';
 import { todayInBusinessTime } from '@/modules/expenses/ui/expense-format';
 import { formatAmount } from '../../sales-documents/format';
+import { TransporterField } from './transporter-field';
 import { useReleaseNoteCommand } from './use-release-note-command';
 import { MAX_RELEASE_NOTE_LINES } from '../contracts';
 import { MAX_SIGNERS, totalQuantity } from '../domain';
@@ -754,15 +755,12 @@ export function NoteEditor({
                     autoComplete="off"
                   />
                 </Field>
-                <Field id="rn-transporter" label="Transporter" optional>
-                  <input
-                    id="rn-transporter"
-                    value={transporter}
-                    onChange={(e) => setTransporter(e.target.value)}
-                    maxLength={120}
-                    autoComplete="off"
-                  />
-                </Field>
+                <TransporterField
+                  id="rn-transporter"
+                  transporters={register.transporters}
+                  value={transporter}
+                  onChange={setTransporter}
+                />
               </WizardPair>
               <Checkbox
                 label="Save this truck so it can be picked next time"

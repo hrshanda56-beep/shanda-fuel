@@ -27,7 +27,11 @@ export type NavigationKey =
   | 'purchasing'
   | 'expenses'
   | 'sales-documents'
+  | 'noic-memo'
+  | 'sord-numbers'
   | 'release-notes'
+  | 'release-register'
+  | 'release-authority'
   | 'profitability'
   | 'fuel-deliveries'
   | 'payments-due'
@@ -39,8 +43,8 @@ export type NavigationSectionKey =
   | 'my-shift'
   | 'today'
   | 'operations'
-  | 'commercial-bulk'
   | 'finance'
+  | 'logistics'
   | 'suppliers'
   | 'reports'
   | 'settings';
@@ -75,8 +79,6 @@ export type NavigationItem = {
 export type NavigationSection = {
   key: NavigationSectionKey;
   label: string;
-  /** Used on the phone bottom bar when the label is too long for a tab. */
-  shortLabel?: string;
   icon: IconName;
   items: readonly NavigationItem[];
   /** Settings sits apart at the foot of the navigation. */
@@ -163,24 +165,6 @@ export const navigationSections: readonly NavigationSection[] = [
     ],
   },
   {
-    key: 'commercial-bulk',
-    label: 'Commercial Bulk',
-    shortLabel: 'Bulk',
-    icon: 'truck',
-    items: [
-      {
-        // One destination named like its group, so the menu shows a single link.
-        key: 'release-notes',
-        label: 'Commercial Bulk',
-        searchLabel: 'Commercial Bulk',
-        icon: 'truck',
-        destination: { kind: 'route', path: '/release-notes' },
-        availability: 'active',
-        match: [/^\/release-notes(\/|$)/],
-      },
-    ],
-  },
-  {
     key: 'finance',
     label: 'Finance',
     icon: 'wallet',
@@ -256,6 +240,59 @@ export const navigationSections: readonly NavigationSection[] = [
         destination: { kind: 'route', path: '/customers/staff-benefit' },
         availability: 'active',
         match: [/^\/customers\/staff-benefit(\/|$)/],
+      },
+    ],
+  },
+  {
+    key: 'logistics',
+    label: 'Logistics',
+    icon: 'truck',
+    // One screen with tabs: each entry is a tab of it, told apart by navigationLocation().
+    items: [
+      {
+        key: 'noic-memo',
+        label: 'NOIC memo',
+        searchLabel: 'NOIC memo',
+        icon: 'clipboard-check',
+        destination: { kind: 'route', path: '/release-notes?tab=memo' },
+        availability: 'active',
+        match: [/^\/release-notes\?tab=memo$/],
+      },
+      {
+        key: 'sord-numbers',
+        label: 'S-ORD numbers',
+        searchLabel: 'S-ORD numbers',
+        icon: 'drop',
+        destination: { kind: 'route', path: '/release-notes?tab=sord' },
+        availability: 'active',
+        match: [/^\/release-notes\?tab=sord$/],
+      },
+      {
+        key: 'release-notes',
+        label: 'Release notes',
+        searchLabel: 'Release notes',
+        icon: 'receipt',
+        destination: { kind: 'route', path: '/release-notes' },
+        availability: 'active',
+        match: [/^\/release-notes(\/|$)/],
+      },
+      {
+        key: 'release-register',
+        label: 'Depots, trucks & drivers',
+        searchLabel: 'Depots, trucks & drivers',
+        icon: 'truck',
+        destination: { kind: 'route', path: '/release-notes?tab=register' },
+        availability: 'active',
+        match: [/^\/release-notes\?tab=register$/],
+      },
+      {
+        key: 'release-authority',
+        label: 'Stamp & signatures',
+        searchLabel: 'Stamp & signatures',
+        icon: 'user-check',
+        destination: { kind: 'route', path: '/release-notes?tab=authority' },
+        availability: 'active',
+        match: [/^\/release-notes\?tab=authority$/],
       },
     ],
   },
@@ -516,8 +553,9 @@ export function resolveNavigationItem(
   }
 }
 
-function withQuery(path: string, context: WorkContext, includeStation: boolean) {
-  const query = new URLSearchParams();
+function withQuery(destination: string, context: WorkContext, includeStation: boolean) {
+  const [path = destination, own] = destination.split('?');
+  const query = new URLSearchParams(own);
   for (const name of FORWARDED_PARAMS) {
     const value = context[name];
     if (value) query.set(name, value);
@@ -546,15 +584,15 @@ export function resolveNavigation(
 }
 
 /**
- * The phone bottom bar mirrors the desktop top-level groups: Today, Retail, Commercial Bulk and
- * Finance, with My Shift first for staff who have one. Suppliers, Reports and Settings live behind "More".
+ * The phone bottom bar mirrors the desktop top-level groups: Today, Retail, Finance and
+ * Logistics, with My Shift first for staff who have one. Suppliers, Reports and Settings live behind "More".
  */
 const MOBILE_NAVIGATION_SECTIONS: readonly NavigationSectionKey[] = [
   'my-shift',
   'today',
   'operations',
-  'commercial-bulk',
   'finance',
+  'logistics',
 ];
 
 export type MobileNavigationItem = Extract<ResolvedNavigationItem, { state: 'link' }> & {
@@ -582,10 +620,20 @@ export function selectMobileNavigationItems(
         key: section.key as NavigationKey,
         icon: section.icon,
         match: section.items.flatMap((item) => item.match),
-        mobileLabel: section.shortLabel ?? section.label,
+        mobileLabel: section.label,
       },
     ];
   });
+}
+
+/**
+ * What `match` patterns are tested against: the pathname, plus the tab on the one screen whose
+ * tabs are separate menu entries (Release notes).
+ */
+export function navigationLocation(pathname: string | null, search: string): string | null {
+  if (pathname !== '/release-notes') return pathname;
+  const tab = new URLSearchParams(search).get('tab');
+  return tab ? `${pathname}?tab=${tab}` : pathname;
 }
 
 export function isNavigationItemActive(

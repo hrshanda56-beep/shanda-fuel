@@ -136,6 +136,53 @@ describe('delivery loss: explain it and follow it up (PostgreSQL)', { timeout: 1
     expect(accepted.response.status, JSON.stringify(accepted.body)).toBe(200);
   });
 
+  it('does not cancel a delivery while a loss claim on it is waiting for approval', async () => {
+    const ctx = await createQa1ScenarioContext(client, 'var-cancel');
+    await postOpeningPosition(client, ctx, 'var-cancel-opening', '1000.000', '1000.0000');
+    const supplierId = await newSupplier(ctx, 'cancel');
+    const lost = await record(ctx, 'var-cancel-a', supplierId, '1000', '900', {
+      varianceCause: 'THEFT_SUSPECTED',
+    });
+    const deliveryId = lost.body.deliveryId as string;
+    const send = (key: string, body: Record<string, unknown>) =>
+      deliveryDetail(
+        ctx,
+        { tenantId: ctx.tenantId, stationId: ctx.stationId, deliveryId, ...body },
+        key,
+        'admin',
+      );
+    const raised = await deliveryDetail(
+      ctx,
+      {
+        commandType: 'RecordDeliveryLossClaim',
+        tenantId: ctx.tenantId,
+        stationId: ctx.stationId,
+        deliveryId,
+        liableParty: 'DRIVER',
+        status: 'RAISED',
+        expectedAmount: '120',
+        currency: 'USD',
+      },
+      'var-cancel-claim',
+      'supervisor',
+    );
+    expect(raised.response.status, JSON.stringify(raised.body)).toBe(200);
+    const cancel = { commandType: 'CancelDelivery', reason: 'Entered by mistake' };
+
+    const refused = await send('var-cancel-refused', cancel);
+    expect(refused.response.status, JSON.stringify(refused.body)).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain('loss claim');
+
+    const sentBack = await send('var-cancel-back', {
+      commandType: 'ReviewDeliveryLossClaim',
+      decision: 'REJECTED',
+      note: 'Trial entry',
+    });
+    expect(sentBack.response.status, JSON.stringify(sentBack.body)).toBe(200);
+    const cancelled = await send('var-cancel-run', cancel);
+    expect(cancelled.response.status, JSON.stringify(cancelled.body)).toBe(200);
+  });
+
   it('records a claim after confirmation, validates it, and refuses one where nothing was lost', async () => {
     const ctx = await createQa1ScenarioContext(client, 'var-claim');
     await postOpeningPosition(client, ctx, 'var-claim-opening', '1000.000', '1000.0000');

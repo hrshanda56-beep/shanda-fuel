@@ -2,7 +2,7 @@
 import { checkAmountText, type AmountSpec } from '../../platform/validation/amount-check';
 import { MAX_PO_LITRES, MIN_PO_LITRES, PO_LITRES_DECIMALS } from '../../platform/validation/limits';
 
-export const PO_LITRES_RANGE = 'Enter litres between 1 and 100,000, for example 10,000.';
+export const PO_LITRES_RANGE = 'Enter litres between 1 and 100,000,000, for example 10,000.';
 export const PO_LITRES_DECIMALS_MESSAGE = 'Use at most 3 decimals, for example 10,000.5.';
 
 export const PO_LITRES_SPEC: AmountSpec = {

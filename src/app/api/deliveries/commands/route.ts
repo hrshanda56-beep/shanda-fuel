@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuthenticatedActor } from '../../../../modules/identity';
 import {
+  cancelDeliveryFromRequest,
   recordDeliveryCompartmentsFromRequest,
   recordDeliveryDriverConfirmationFromRequest,
   recordDeliveryLossClaimFromRequest,
@@ -21,6 +22,7 @@ const COMMANDS = [
   'ReviewDeliveryLossClaim',
   'SetDeliveryNoPurchaseOrderReason',
   'SetWaterTestRequired',
+  'CancelDelivery',
 ] as const;
 
 type CommandType = (typeof COMMANDS)[number];
@@ -60,6 +62,9 @@ export const POST = withRequestObservability(
           break;
         case 'SetDeliveryNoPurchaseOrderReason':
           result = await setDeliveryNoPurchaseOrderReasonFromRequest(request, body);
+          break;
+        case 'CancelDelivery':
+          result = await cancelDeliveryFromRequest(request, body);
           break;
         case 'SetWaterTestRequired':
           result = await setWaterTestRequiredFromRequest(request, body);

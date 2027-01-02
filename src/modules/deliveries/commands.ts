@@ -90,6 +90,10 @@ const lossClaimReviewPayload = authorityPayload.extend({
   note: z.string().trim().max(500).nullish(),
 });
 
+const cancelDeliveryPayload = authorityPayload.extend({
+  reason: z.string().trim().min(3, 'Say why this delivery is being cancelled').max(500),
+});
+
 const waterTestRequiredPayload = z.object({
   tenantId: uuid,
   stationId: uuid,
@@ -366,6 +370,117 @@ export async function recordDeliveryDriverConfirmationFromRequest(
 ) {
   const payload = driverConfirmationPayload.parse(input);
   return recordDeliveryDriverConfirmationCommand(
+    await contextFor(request, payload),
+    payload,
+    requireIdempotency(request),
+  );
+}
+
+/**
+ * Cancels a delivery that was never confirmed, for an entry made by mistake or as a trial. It
+ * never reached stock, so nothing is posted or reversed. The record stays, and so does the reason
+ * in the audit log; its note number is marked so the real delivery can be entered under it.
+ * Owner and administrator only (tenant.manage).
+ */
+export function cancelDeliveryCommand(
+  context: InventoryCommandContext,
+  payload: z.infer<typeof cancelDeliveryPayload>,
+  key: string,
+) {
+  return executeInventoryCommand({
+    context,
+    commandType: 'CancelDelivery',
+    permissionCode: 'tenant.manage',
+    idempotencyKey: key,
+    requestHash: requestHash(payload),
+    audit: {
+      actionCode: 'INVENTORY.DELIVERY_CANCELLED',
+      subjectType: 'FuelDelivery',
+      subjectId: payload.deliveryId,
+      reason: payload.reason,
+      readBefore: async (transaction) => {
+        const rows = await transaction.execute(sql`
+          select status, delivery_note_number as "deliveryNoteNumber",
+            pre_delivery_dip_id as "preDeliveryDipId", post_delivery_dip_id as "postDeliveryDipId"
+          from app.fuel_deliveries
+          where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+            and id = ${payload.deliveryId}
+        `);
+        return rows[0];
+      },
+    },
+    execute: async (transaction) => {
+      const delivery = await loadDeliveryForUpdate(
+        transaction,
+        scopeOf(context, payload.deliveryId),
+      );
+      if (delivery.status === 'CANCELLED') {
+        throw new AppError('CONFLICT', 'This delivery is already cancelled.');
+      }
+      if (delivery.status !== 'DRAFT') {
+        throw new AppError(
+          'CONFLICT',
+          'This delivery is confirmed and its fuel is in the tank, so it cannot be cancelled.',
+        );
+      }
+      const linked = await transaction.execute(sql`
+        select 1 from app.purchase_order_delivery_links
+        where tenant_id = ${context.tenantId} and delivery_id = ${delivery.id} and state = 'ACTIVE'
+      `);
+      if (linked.length > 0) {
+        throw new AppError(
+          'CONFLICT',
+          'This delivery is linked to a purchase order. Unlink it in Purchasing first.',
+        );
+      }
+      const openClaim = await transaction.execute(sql`
+        select 1 from app.fuel_delivery_loss_claims
+        where tenant_id = ${context.tenantId} and delivery_id = ${delivery.id}
+          and approval_status in ('PENDING', 'APPROVED')
+      `);
+      if (openClaim.length > 0) {
+        throw new AppError(
+          'CONFLICT',
+          'This delivery has a loss claim that is approved or waiting for approval, so it cannot be cancelled.',
+        );
+      }
+      // Note numbers are unique at a station; number the marker in case one was cancelled before.
+      const marked = `${delivery.deliveryNoteNumber} (cancelled`;
+      const taken = await transaction.execute<{ delivery_note_number: string }>(sql`
+        select delivery_note_number from app.fuel_deliveries
+        where tenant_id = ${context.tenantId} and station_id = ${context.stationId}
+          and starts_with(delivery_note_number, ${marked})
+      `);
+      const used = new Set(taken.map((row) => row.delivery_note_number));
+      let deliveryNoteNumber = `${marked})`;
+      for (let next = 2; used.has(deliveryNoteNumber); next += 1) {
+        deliveryNoteNumber = `${marked} ${next})`;
+      }
+      await transaction
+        .update(fuelDeliveries)
+        .set({
+          status: 'CANCELLED',
+          deliveryNoteNumber,
+          // The dip readings stay as tank readings; nothing should still tie them to this entry.
+          preDeliveryDipId: null,
+          postDeliveryDipId: null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(fuelDeliveries.tenantId, context.tenantId),
+            eq(fuelDeliveries.stationId, context.stationId),
+            eq(fuelDeliveries.id, delivery.id),
+          ),
+        );
+      return { deliveryId: delivery.id, status: 'CANCELLED', deliveryNoteNumber };
+    },
+  });
+}
+
+export async function cancelDeliveryFromRequest(request: Request, input: unknown) {
+  const payload = cancelDeliveryPayload.parse(input);
+  return cancelDeliveryCommand(
     await contextFor(request, payload),
     payload,
     requireIdempotency(request),

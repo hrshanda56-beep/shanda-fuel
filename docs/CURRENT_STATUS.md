@@ -8,6 +8,10 @@ Owners and administrators can add, rename and retime shifts on a live station; r
 
 # Shanda Fuel — Current Status
 
+## Client feedback fixes and Logistics menu (DEC-072, DEC-073) — 2027-01-02 (branch `feat/retail-and-commercial-bulk`, PR #377, not merged, no migration)
+
+Logistics menu, purchase orders up to 100,000,000 L, saved transporter and truck lists, 0 litres in opening balances, cancelling an unconfirmed delivery, Transporters page wording. This replaces the earlier "Commercial Bulk" version in PR #377. Checks: typecheck, lint, format, unit tests, production build and integration tests on a fresh local database pass; cancelling, the truck list and entering 0 litres checked in a local browser. Known limit: an empty tank still reads as "opening stock not recorded" (needs a migration). Playwright end-to-end tests run only in CI and have not run on this work. Not built: reports for logistics (next), depot on purchase orders, delivery destination and transport charges (need client answers and migrations).
+
 ## English and Chinese (DEC-069) — 2027-01-01 (branch `bi-lingual`, uncommitted, not pushed, no migration)
 
 Language button in the top bar and on signed-out screens; screens, tab titles, downloads and emails sent by a person in Simplified Chinese. Checks: typecheck, lint, format, 3,094 unit tests (388 files) and production build pass. In the local app, buttons and wizards were opened in Chinese as owner, finance, supervisor and attendant (without finishing any action), and pages were crawled in light and dark at 1440px and 360px with no sideways overflow. Report CSV, Excel and PDF, invoice, quotation, release-note and ZERA files and the invitation email were generated directly from their builders, because the local sign-in cannot pass the step-up check on the download routes. **Not run:** integration, E2E and accessibility suites; no email was sent. UI lock manifest re-baselined. Translation needs review by a native speaker.

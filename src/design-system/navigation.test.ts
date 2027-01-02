@@ -5,6 +5,7 @@ import {
   homeRouteFor,
   isNavigationItemActive,
   isSingleDestinationSection,
+  navigationLocation,
   navigationSections,
   readWorkContext,
   navigationWorkContext,
@@ -24,8 +25,8 @@ describe('grouped navigation model', () => {
       'My shift',
       'Today',
       'Retail',
-      'Commercial Bulk',
       'Finance',
+      'Logistics',
       'Suppliers',
       'Reports',
       'Settings',
@@ -35,7 +36,7 @@ describe('grouped navigation model', () => {
   it('renders single-destination sections as links and multi-item sections as groups', () => {
     expect(
       navigationSections.filter((s) => !isSingleDestinationSection(s)).map((s) => s.key),
-    ).toEqual(['operations', 'finance', 'suppliers', 'reports']);
+    ).toEqual(['operations', 'finance', 'logistics', 'suppliers', 'reports']);
   });
 
   it('uses unique keys so projections are unambiguous', () => {
@@ -122,7 +123,6 @@ describe('navigation destinations', () => {
       'Reconciliations',
       'Inventory',
       'Fuel deliveries',
-      'Commercial Bulk',
       'Finance overview',
       'Cash & Banking',
       'Provider payouts',
@@ -131,6 +131,11 @@ describe('navigation destinations', () => {
       'Profits',
       'Customers',
       'Staff fuel benefit',
+      'NOIC memo',
+      'S-ORD numbers',
+      'Release notes',
+      'Depots, trucks & drivers',
+      'Stamp & signatures',
       'Suppliers',
       'Transporters',
       'Payments due',
@@ -143,20 +148,20 @@ describe('navigation destinations', () => {
 });
 
 describe('mobile navigation projection', () => {
-  it('mirrors the desktop groups: Today, Retail, Bulk and Finance', () => {
+  it('mirrors the desktop groups: Today, Retail, Finance and Logistics', () => {
     const items = selectMobileNavigationItems(resolveNavigation(syntheticNavigationProjection, {}));
 
     expect(items.map((entry) => [entry.key, entry.mobileLabel])).toEqual([
       ['today', 'Today'],
       ['operations', 'Retail'],
-      ['commercial-bulk', 'Bulk'],
       ['finance', 'Finance'],
+      ['logistics', 'Logistics'],
     ]);
     expect(items.map((entry) => entry.href)).toEqual([
       '/',
       '/operations/daily',
-      '/release-notes',
       '/finance',
+      '/release-notes?tab=memo',
     ]);
     expect(items.every((entry) => entry.state === 'link')).toBe(true);
   });
@@ -173,8 +178,8 @@ describe('mobile navigation projection', () => {
     expect(items.map((entry) => entry.key)).toEqual([
       'today',
       'operations',
-      'commercial-bulk',
       'finance',
+      'logistics',
     ]);
     expect(items.map((entry) => entry.href)).not.toContain('/operations/daily');
     expect(items.map((entry) => entry.href)).not.toContain('/finance');
@@ -214,6 +219,26 @@ describe('current-route indication', () => {
   ])('%s marks %s as current', (pathname, key) => {
     const active = allItems.filter((entry) => isNavigationItemActive(entry, pathname));
     expect(active.map((entry) => entry.key)).toEqual([key]);
+  });
+
+  it.each([
+    ['', 'release-notes'],
+    ['?doc=abc', 'release-notes'],
+    ['?new=1', 'release-notes'],
+    ['?tab=memo&memo=new', 'noic-memo'],
+    ['?tab=sord', 'sord-numbers'],
+    ['?tab=register&tenantId=t', 'release-register'],
+    ['?tab=authority', 'release-authority'],
+  ])('/release-notes%s marks %s as current', (search, key) => {
+    const location = navigationLocation('/release-notes', search);
+    const active = allItems.filter((entry) => isNavigationItemActive(entry, location));
+    expect(active.map((entry) => entry.key)).toEqual([key]);
+  });
+
+  it('keeps the tab and the work context together in a menu link', () => {
+    expect(resolveNavigationItem(item('noic-memo'), { tenantId: 't-1' })).toMatchObject({
+      href: '/release-notes?tab=memo&tenantId=t-1',
+    });
   });
 
   it('does not mark Today for nested routes', () => {

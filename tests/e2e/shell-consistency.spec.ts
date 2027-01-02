@@ -138,7 +138,12 @@ test.describe('shared shell consistency', () => {
     await prepareShell(page, { width: 390, height: 844 });
     const bottomNav = page.getByRole('navigation', { name: 'Mobile navigation' });
     await expect(bottomNav).toBeVisible();
-    await expect(bottomNav.getByRole('link')).toHaveText(['Today', 'Retail', 'Bulk', 'Finance']);
+    await expect(bottomNav.getByRole('link')).toHaveText([
+      'Today',
+      'Retail',
+      'Finance',
+      'Logistics',
+    ]);
     await expect(bottomNav.getByRole('link', { name: 'Retail' })).toHaveAttribute(
       'href',
       '/operations/daily',

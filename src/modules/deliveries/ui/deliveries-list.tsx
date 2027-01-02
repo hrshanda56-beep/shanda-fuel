@@ -83,10 +83,15 @@ export function DeliveriesList({
         .includes(needle),
     );
   }, [deliveries, search]);
+  // Cancelled entries are kept out of the way; the "Cancelled" filter shows them.
   const visible = useMemo(
-    () => (status === 'ALL' ? searched : searched.filter((delivery) => delivery.status === status)),
+    () =>
+      searched.filter((delivery) =>
+        status === 'ALL' ? delivery.status !== 'CANCELLED' : delivery.status === status,
+      ),
     [searched, status],
   );
+  const liveCount = deliveries.filter((delivery) => delivery.status !== 'CANCELLED').length;
   const page = usePagination(visible, { resetKey: `${search}|${status}` });
   const missing = (delivery: (typeof deliveries)[number]) =>
     [
@@ -100,9 +105,7 @@ export function DeliveriesList({
         title={
           <>
             Deliveries
-            {deliveries.length > 0 ? (
-              <span className="deliveries-count"> {deliveries.length}</span>
-            ) : null}
+            {liveCount > 0 ? <span className="deliveries-count"> {liveCount}</span> : null}
           </>
         }
         titleId="deliveries-title"
@@ -156,16 +159,24 @@ export function DeliveriesList({
                   >
                     {label}
                     <span>
-                      {value === 'ALL'
-                        ? searched.length
-                        : searched.filter((delivery) => delivery.status === value).length}
+                      {
+                        searched.filter((delivery) =>
+                          value === 'ALL'
+                            ? delivery.status !== 'CANCELLED'
+                            : delivery.status === value,
+                        ).length
+                      }
                     </span>
                   </button>
                 ))}
               </div>
             </div>
             {visible.length === 0 ? (
-              <p className="deliveries-empty table-secondary">No deliveries match.</p>
+              <p className="deliveries-empty table-secondary">
+                {liveCount === 0 && status === 'ALL' && !search
+                  ? 'No deliveries yet. Record one when a fuel truck arrives.'
+                  : 'No deliveries match.'}
+              </p>
             ) : null}
             <TableScrollRegion label="Fuel deliveries">
               <table className="data-table">
@@ -226,7 +237,7 @@ export function DeliveriesList({
                                 ? 'Not confirmed yet'
                                 : 'Cancelled'}
                           </StatusBadge>
-                          {gaps.length > 0 ? (
+                          {delivery.status !== 'CANCELLED' && gaps.length > 0 ? (
                             <span className="table-secondary">Still needs: {gaps.join(', ')}</span>
                           ) : null}
                         </td>

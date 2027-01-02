@@ -5,8 +5,9 @@ export const zh: Readonly<Record<string, string>> = {
   Today: '今日',
   Operations: '运营',
   Retail: '零售',
-  'Commercial Bulk': '商业批发',
-  Bulk: '批发',
+  Logistics: '物流',
+  'Depots, trucks & drivers': '油库、车辆与司机',
+  'Stamp & signatures': '印章与签名',
   'Daily operations': '日常运营',
   Reconciliations: '对账',
   Inventory: '库存',
@@ -1165,4 +1166,33 @@ export const zh: Readonly<Record<string, string>> = {
   'Only {left} litres are left on {number}, and this note takes {taken}':
     '{number} 仅剩 {left} 升，而本放行单提取 {taken} 升',
   '{left} litres left on {number}.': '{number} 剩余 {left} 升。',
+  'Transporter {code} was created.': '承运商 {code} 已创建。',
+  'Choose a company from the work context to see its transporters.':
+    '请从工作范围中选择公司，以查看其承运商。',
+  'Transporter created': '承运商已创建',
+  'Search transporters': '搜索承运商',
+  'Search transporters…': '搜索承运商…',
+  'Filter transporters': '筛选承运商',
+  'All transporters': '全部承运商',
+  'Loading transporters': '正在加载承运商',
+  'No matching transporters': '没有匹配的承运商',
+  'Say why this delivery is being cancelled': '请说明取消此次到货的原因',
+  'Say why this delivery is being cancelled.': '请说明取消此次到货的原因。',
+  'This delivery is already cancelled.': '此次到货已经取消。',
+  'This delivery is confirmed and its fuel is in the tank, so it cannot be cancelled.':
+    '此次到货已确认，燃油已入罐，因此无法取消。',
+  'This delivery is linked to a purchase order. Unlink it in Purchasing first.':
+    '此次到货已关联采购订单。请先在采购中解除关联。',
+  'This delivery has a loss claim that is approved or waiting for approval, so it cannot be cancelled.':
+    '此次到货有已批准或待审批的损耗索赔，因此无法取消。',
+  'It could not be cancelled.': '无法取消。',
+  'The delivery is cancelled.': '此次到货已取消。',
+  'Use this for an entry made by mistake or as a trial. No fuel was added to the tank. It leaves the list of deliveries but stays on record, and it cannot be brought back.':
+    '用于录错或试录的记录。油罐中没有增加燃油。它会从到货列表中移除，但记录仍会保留，且无法恢复。',
+  'Cancelling this delivery needs a fresh identity check. Nothing is cancelled until you do.':
+    '取消此次到货需要重新验证身份。验证完成前不会取消任何内容。',
+  'Another truck': '其他车辆',
+  Registration: '车牌号',
+  'An empty tank has no value. Enter 0 or leave this empty.': '空油罐没有价值。请输入 0 或留空。',
+  'Add transporter': '添加承运商',
 };

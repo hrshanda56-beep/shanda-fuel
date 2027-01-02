@@ -4,6 +4,7 @@ import { createQa1ScenarioContext, QA1_TIMES, type Qa1ScenarioContext } from './
 import {
   confirmDelivery,
   createDelivery,
+  deliveryDetail,
   inventory,
   postOpeningPosition,
   supplier,
@@ -47,6 +48,26 @@ function update(ctx: Qa1ScenarioContext, key: string, deliveryId: string, extra:
       ...extra,
     },
     key,
+  );
+}
+
+function cancel(
+  ctx: Qa1ScenarioContext,
+  key: string,
+  deliveryId: string,
+  actor: 'admin' | 'supervisor' = 'admin',
+) {
+  return deliveryDetail(
+    ctx,
+    {
+      commandType: 'CancelDelivery',
+      tenantId: ctx.tenantId,
+      stationId: ctx.stationId,
+      deliveryId,
+      reason: 'Entered by mistake',
+    },
+    key,
+    actor,
   );
 }
 
@@ -154,5 +175,59 @@ describe('editing a draft delivery (PostgreSQL)', { timeout: 120_000 }, () => {
     });
     expect(attempt.response.status, JSON.stringify(attempt.body)).toBe(409);
     expect(JSON.stringify(attempt.body)).toContain('already confirmed or cancelled');
+  });
+
+  it('lets an administrator cancel an unconfirmed delivery and frees its note number', async () => {
+    const ctx = await createQa1ScenarioContext(client, 'edit-cancel');
+    await postOpeningPosition(client, ctx, 'edit-cancel-opening', '1000.000', '1000.0000');
+    const supplierId = await createSupplier(ctx, 'can', 'Supplier C');
+    const enter = (key: string) =>
+      createDelivery(ctx, key, {
+        quantityLitres: '100.000',
+        deliveredAt: hoursAfterOpening(2),
+        supplierId,
+      });
+    const first = await enter('edit-cancel');
+
+    const refused = await cancel(ctx, 'edit-cancel-sup', first.deliveryId, 'supervisor');
+    expect(refused.response.status, JSON.stringify(refused.body)).toBe(403);
+
+    const cancelled = await cancel(ctx, 'edit-cancel-run', first.deliveryId);
+    expect(cancelled.response.status, JSON.stringify(cancelled.body)).toBe(200);
+    const again = await cancel(ctx, 'edit-cancel-again', first.deliveryId);
+    expect(again.response.status, JSON.stringify(again.body)).toBe(409);
+
+    // The same delivery note can be entered again, and cancelled again.
+    const second = await enter('edit-cancel-2');
+    await client`
+      update app.fuel_deliveries set delivery_note_number = 'QA1-DN-edit-cancel'
+      where id = ${second.deliveryId}
+    `;
+    const twice = await cancel(ctx, 'edit-cancel-twice', second.deliveryId);
+    expect(twice.response.status, JSON.stringify(twice.body)).toBe(200);
+    const rows = await client<{ status: string; delivery_note_number: string }[]>`
+      select status, delivery_note_number from app.fuel_deliveries
+      where id in ${client([first.deliveryId, second.deliveryId])}
+      order by delivery_note_number
+    `;
+    expect(rows.map((row) => [row.status, row.delivery_note_number])).toEqual([
+      ['CANCELLED', 'QA1-DN-edit-cancel (cancelled 2)'],
+      ['CANCELLED', 'QA1-DN-edit-cancel (cancelled)'],
+    ]);
+  });
+
+  it('refuses to cancel a confirmed delivery', async () => {
+    const ctx = await createQa1ScenarioContext(client, 'edit-cancel-done');
+    await postOpeningPosition(client, ctx, 'edit-cancel-done-opening', '1000.000', '1000.0000');
+    const supplierId = await createSupplier(ctx, 'cd', 'Supplier K');
+    const delivery = await createDelivery(ctx, 'edit-cancel-done', {
+      quantityLitres: '100.000',
+      deliveredAt: hoursAfterOpening(2),
+      supplierId,
+    });
+    await confirmDelivery(ctx, delivery.deliveryId, 'edit-cancel-done-confirm');
+    const attempt = await cancel(ctx, 'edit-cancel-done-run', delivery.deliveryId);
+    expect(attempt.response.status, JSON.stringify(attempt.body)).toBe(409);
+    expect(JSON.stringify(attempt.body)).toContain('its fuel is in the tank');
   });
 });

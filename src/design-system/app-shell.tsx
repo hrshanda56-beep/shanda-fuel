@@ -42,6 +42,7 @@ import {
   homeRouteFor,
   isNavigationItemActive,
   isSingleDestinationSection,
+  navigationLocation,
   navigationWorkContext,
   resolveNavigation,
   selectMobileNavigationItems,
@@ -206,6 +207,8 @@ export function AppShell({
   const t = useT();
   const pathname = usePathname();
   const search = useLocationSearch();
+  // The menu marks the current entry by this, so tabs listed as entries light up on their own.
+  const location = navigationLocation(pathname, search);
   const workContext = useMemo(() => {
     const params = new URLSearchParams(search);
     return navigationWorkContext(pathname, params, navigationContext);
@@ -229,16 +232,16 @@ export function AppShell({
     () => false,
   );
   const [closedGroupState, setClosedGroupState] = useState<ClosedGroupState>(() => ({
-    pathname,
+    pathname: location,
     sections,
-    closedGroups: closedGroupsForRoute(sections, pathname),
+    closedGroups: closedGroupsForRoute(sections, location),
   }));
   const closedGroups =
-    closedGroupState.pathname === pathname && closedGroupState.sections === sections
+    closedGroupState.pathname === location && closedGroupState.sections === sections
       ? closedGroupState.closedGroups
-      : closedGroupsForRoute(sections, pathname);
+      : closedGroupsForRoute(sections, location);
   const rail = shellMode === 'tablet' || (shellMode === 'desktop' && collapsed);
-  const resolvedPageTitle = pageTitleOverride ?? pageTitleForRoute(sections, pathname);
+  const resolvedPageTitle = pageTitleOverride ?? pageTitleForRoute(sections, location);
 
   // False during server render and hydration, true once client handlers are live.
   const hydrated = useSyncExternalStore(
@@ -311,15 +314,15 @@ export function AppShell({
     (key: string) =>
       setClosedGroupState((current) => {
         const base =
-          current.pathname === pathname && current.sections === sections
+          current.pathname === location && current.sections === sections
             ? current.closedGroups
-            : closedGroupsForRoute(sections, pathname);
+            : closedGroupsForRoute(sections, location);
         const next = new Set(base);
         if (next.has(key)) next.delete(key);
         else next.add(key);
-        return { pathname, sections, closedGroups: next };
+        return { pathname: location, sections, closedGroups: next };
       }),
-    [pathname, sections],
+    [location, sections],
   );
 
   // From the desktop rail, a group opens the full sidebar with that group
@@ -357,7 +360,7 @@ export function AppShell({
 
   const navigationProps = {
     sections,
-    pathname,
+    pathname: location,
     closedGroups,
     onToggleGroup: toggleGroup,
     onWip: openWip,
@@ -504,7 +507,7 @@ export function AppShell({
 
         <MobileBottomNavigation
           items={mobileNavigationItems}
-          pathname={pathname}
+          pathname={location}
           moreRef={moreButtonRef}
           moreOpen={menuOpen}
           onMore={() => {
